@@ -1,0 +1,34 @@
+import AppKit
+
+/// Ventana transparente, fija y siempre encima de la barra de menú.
+/// Nunca se anima su frame: lo que se anima es la forma de SwiftUI que vive adentro.
+/// Los píxeles transparentes dejan pasar los clics a las apps de abajo.
+final class NotchPanel: NSPanel {
+    init(contentRect: NSRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isFloatingPanel = true
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isMovable = false
+        isReleasedWhenClosed = false
+        level = .mainMenu + 3
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        appearance = NSAppearance(named: .darkAqua)
+    }
+
+    // Deja que la ventana sobresalga por encima de la pantalla (ver NotchGeometry.topOverflow).
+    // Sin esto, macOS la empuja hacia abajo para que quede entera dentro de la pantalla.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+
+    // Nunca roba el foco a la app que estás usando.
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}

@@ -1,0 +1,21 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Videos y capturas de referencia (pesadas, y la UI de otras apps no es nuestra para redistribuir)
+referencias/videos/
+referencias/frames/
+referencias/capturas/
+
+# Proyecto generado por xcodegen (la fuente es project.yml)
+Notchy.xcodeproj/
