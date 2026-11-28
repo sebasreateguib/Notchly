@@ -30,7 +30,6 @@ struct CalendarEvent: Identifiable, Equatable, Sendable {
     }
 
     func isPast(at date: Date) -> Bool { end <= date }
-    func isOngoing(at date: Date) -> Bool { start <= date && date < end }
 
     // MARK: - Links de reunión
 

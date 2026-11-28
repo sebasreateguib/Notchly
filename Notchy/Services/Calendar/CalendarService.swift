@@ -13,14 +13,15 @@ final class CalendarService {
         case denied
     }
 
-    /// Cuántos días muestra la tira, empezando por hoy.
-    static let dayCount = 7
+    /// Días que muestra la rueda antes y después de hoy (los mismos que boring.notch).
+    static let pastDays = 7
+    static let futureDays = 14
 
     private(set) var access: Access
-    /// Primer día de la tira: hoy a medianoche.
-    private(set) var startDate: Date
+    /// Hoy a medianoche.
+    private(set) var today: Date
     var selectedDate: Date
-    /// Eventos de todos los días de la tira, con los de todo el día primero y luego por hora.
+    /// Eventos de todos los días de la rueda, con los de todo el día primero y luego por hora.
     private(set) var events: [CalendarEvent] = []
 
     private let store = EKEventStore()
@@ -30,7 +31,7 @@ final class CalendarService {
     init() {
         access = Self.currentAccess()
         let today = Calendar.current.startOfDay(for: Date())
-        startDate = today
+        self.today = today
         selectedDate = today
     }
 
@@ -58,10 +59,14 @@ final class CalendarService {
     }
 
     var days: [Date] {
-        (0..<Self.dayCount).compactMap { calendar.date(byAdding: .day, value: $0, to: startDate) }
+        (-Self.pastDays...Self.futureDays).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 
-    func isToday(_ day: Date) -> Bool { calendar.isDateInToday(day) }
+    func isToday(_ day: Date) -> Bool { calendar.isDate(day, inSameDayAs: today) }
+
+    func selectToday() {
+        selectedDate = today
+    }
 
     func events(on day: Date, includeAllDay: Bool) -> [CalendarEvent] {
         guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
@@ -106,9 +111,9 @@ final class CalendarService {
     // MARK: - Privado
 
     private func reload() {
-        let today = calendar.startOfDay(for: Date())
-        if today != startDate {
-            startDate = today
+        let now = calendar.startOfDay(for: Date())
+        if now != today {
+            today = now
         }
         if !days.contains(selectedDate) {
             selectedDate = today
@@ -116,12 +121,13 @@ final class CalendarService {
 
         access = Self.currentAccess()
         guard access == .granted,
-              let end = calendar.date(byAdding: .day, value: Self.dayCount, to: startDate) else {
+              let start = days.first,
+              let end = days.last.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) else {
             events = []
             return
         }
 
-        let predicate = store.predicateForEvents(withStart: startDate, end: end, calendars: nil)
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         events = store.events(matching: predicate)
             .filter { !Self.isDeclined($0) }
             .map(CalendarEvent.init)

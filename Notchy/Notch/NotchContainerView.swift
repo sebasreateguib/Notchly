@@ -73,6 +73,9 @@ struct NotchContainerView: View {
         .onChange(of: showCalendar, initial: true) { _, shows in
             model.showsCalendar = shows
         }
+        .onChange(of: model.state) { _, state in
+            if state == .open { model.calendar.selectToday() }
+        }
     }
 
     /// Reproductor a la izquierda y, si está activado, el calendario a la derecha con una línea en medio.
