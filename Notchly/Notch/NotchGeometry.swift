@@ -23,7 +23,7 @@ enum NotchGeometry {
     /// Cuánto se superpone esa franja con la forma.
     static let topSeam: CGFloat = 2
 
-    // Tamaños medidos en Droppy (docs/referencias/droppy-animaciones.md).
+    // Tamaños medidos en un video de Droppy.
     static let hoverGrowth = CGSize(width: 32, height: 4)
     /// Ancho de cada ala del `peek`. Droppy usa ~40 pt; con 30 queda más compacto, como boring.notch.
     static let peekWingWidth: CGFloat = 30

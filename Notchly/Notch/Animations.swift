@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Todos los valores de animación viven aquí, para afinarlos en un solo lugar.
-/// Punto de partida medido en un video de Droppy: docs/referencias/droppy-animaciones.md
+/// Punto de partida medido cuadro por cuadro en un video de Droppy.
 enum NotchAnimation {
     static let hoverSwell = Animation.spring(response: 0.28, dampingFraction: 0.63)
     static let open = Animation.spring(response: 0.39, dampingFraction: 0.72)

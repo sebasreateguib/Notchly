@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Fondo del notch. Cerrado: negro puro, para fundirse con el notch físico.
 ///
-/// Abierto con cristal, como en Droppy (docs/referencias/droppy-animaciones.md):
+/// Abierto con cristal, como en Droppy (medido en su video):
 /// Liquid Glass transparente (`.clear`) con un degradado negro encima que se desvanece hacia abajo.
 /// Arriba es negro sólido; abajo se ve lo que hay detrás a través del cristal, nítido, y con la
 /// refracción del cristal en los bordes (el texto de atrás se curva en las orillas).

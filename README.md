@@ -46,9 +46,8 @@ correr `xcodegen`. Para cerrar la app: icono de cápsula en la barra de menú �
 | Paquetes (opcionales) | `KeyboardShortcuts`, `Defaults`, `Sparkle` | Atajos, preferencias, auto-update |
 | Referencia | [DynamicNotchKit](https://github.com/MrKai77/DynamicNotchKit) | Para estudiar cómo resuelve ventana y posicionamiento |
 
-> Los valores reales de boring.notch (ventana, forma, springs, hover) ya están verificados en
-> [`docs/referencias/boring-notch.md`](docs/referencias/boring-notch.md). Droppy se estudia solo
-> por video, sin tocar su código.
+> Los valores reales de boring.notch (ventana, forma, springs, hover) ya están verificados en su
+> código. Droppy se estudia solo por video, sin tocar su código.
 
 ---
 
@@ -113,7 +112,7 @@ Regla: **todos los valores de animación viven en `Animations.swift`.** Así se 
 
 ### 3.3 Valores de partida (a afinar a ojo)
 
-Medidos en un video de Droppy: ver [`docs/referencias/droppy-animaciones.md`](docs/referencias/droppy-animaciones.md).
+Medidos cuadro por cuadro en un video de Droppy.
 
 ```swift
 enum NotchAnimation {
