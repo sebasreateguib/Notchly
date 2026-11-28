@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum NotchState {
@@ -115,11 +116,26 @@ final class NotchViewModel {
 
     // MARK: - Hover, abrir y cerrar
 
+    /// Si el cursor está en la zona que abre o mantiene abierto el notch.
+    private var isPointerInside = false
+
+    /// La vista lo llama en cada movimiento del cursor; solo se actúa cuando entra o sale de la zona.
+    func pointerMoved(inside: Bool) {
+        guard inside != isPointerInside else { return }
+        isPointerInside = inside
+        hoverChanged(inside)
+    }
+
     func hoverChanged(_ hovering: Bool) {
         pending?.cancel()
         if hovering {
             withAnimation(NotchAnimation.hoverSwell) { isHovering = true }
             guard state == .closed else { return }
+            // Toque en el trackpad apenas el cursor llega al notch (no al terminar de abrirse),
+            // como boring.notch. Solo con el notch cerrado.
+            if NotchSettings.haptics {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
             pending = Task {
                 try? await Task.sleep(for: NotchAnimation.hoverOpenDelay)
                 guard !Task.isCancelled else { return }

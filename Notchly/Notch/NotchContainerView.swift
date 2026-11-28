@@ -73,7 +73,16 @@ struct NotchContainerView: View {
             .clipShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
             .shadow(color: .black.opacity(model.state == .open ? 0.5 : 0), radius: 8, y: 2)
             .contentShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
-            .onHover { model.hoverChanged($0) }
+            // Cerrado, solo abre el cursor sobre el notch físico (no las alas ni las orejas);
+            // abierto, lo mantiene abierto todo el cuerpo.
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    model.pointerMoved(inside: hoverZone(size: size, radii: radii).contains(point))
+                case .ended:
+                    model.pointerMoved(inside: false)
+                }
+            }
 
             Spacer(minLength: 0)
         }
@@ -86,6 +95,19 @@ struct NotchContainerView: View {
         }
         .onChange(of: model.state) { _, state in
             if state == .open { model.calendar.selectToday() }
+        }
+    }
+
+    /// Zona de hover, en las coordenadas del cuerpo con sus orejas (el ancho incluye `radii.top`
+    /// a cada lado). Cerrado: el rectángulo del notch físico, centrado arriba. Abierto: el cuerpo.
+    private func hoverZone(size: CGSize, radii: (top: CGFloat, bottom: CGFloat)) -> CGRect {
+        let frameWidth = size.width + 2 * radii.top
+        switch model.state {
+        case .closed:
+            let notch = model.notchSize
+            return CGRect(x: (frameWidth - notch.width) / 2, y: 0, width: notch.width, height: notch.height)
+        case .open:
+            return CGRect(x: radii.top, y: 0, width: size.width, height: size.height)
         }
     }
 

@@ -18,6 +18,14 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: hiResArtworkKey) as? Bool ?? hiResArtworkDefault
     }
 
+    /// Vibración del trackpad al desplegar el notch.
+    static let hapticsKey = "haptics"
+    static let hapticsDefault = true
+
+    static var haptics: Bool {
+        UserDefaults.standard.object(forKey: hapticsKey) as? Bool ?? hapticsDefault
+    }
+
     /// Columna de calendario en el notch abierto.
     static let showCalendarKey = "showCalendar"
     static let showCalendarDefault = true
