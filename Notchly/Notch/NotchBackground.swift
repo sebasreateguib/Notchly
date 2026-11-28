@@ -11,6 +11,8 @@ import SwiftUI
 struct NotchBackground: View {
     let shape: NotchShape
     let glass: Bool
+    /// El estilo del cristal, elegido en Ajustes → General.
+    @AppStorage(NotchSettings.notchGlassKey) private var glassLook = NotchSettings.notchGlassDefault
 
     var body: some View {
         if #available(macOS 26.0, *) {
@@ -20,7 +22,9 @@ struct NotchBackground: View {
                 // El notch vive en un Space privado por encima de todo (NotchSpace): desde ahí el cristal
                 // normal no ve lo de atrás y no lo deforma. Como en la pantalla bloqueada, la imagen de
                 // atrás la toma el servidor de ventanas.
-                LockScreenGlass(cornerRadius: NotchGeometry.openRadii.bottom, look: .liquid, seesLockScreen: true)
+                LockScreenGlass(cornerRadius: NotchGeometry.openRadii.bottom,
+                                look: LockScreenGlass.Look(rawValue: glassLook) ?? .liquid, seesLockScreen: true)
+                    .id(glassLook)  // un cristal nuevo por estilo: algunas variantes no cambian en vivo
                     .opacity(glass ? 1 : 0)
 
                 shape

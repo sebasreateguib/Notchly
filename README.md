@@ -147,6 +147,7 @@ Two details about Cursor:
 ```sh
 python3 tools/simular-agente.py              # a full task, step by step
 python3 tools/simular-agente.py --demo       # every state and animation, one by one
+python3 tools/simular-agente.py --explosion  # the light burst when Claude Code and then Cursor finish
 python3 tools/simular-agente.py --permiso    # asks for permission halfway through
 python3 tools/simular-agente.py --permiso-notch  # waits for your answer in the notch
 python3 tools/simular-agente.py --falla      # ends with an API error

@@ -34,7 +34,8 @@ struct NotchRipple: Identifiable, Equatable {
     let color: Color
     let start = Date()
 
-    static let duration: TimeInterval = 1.4
+    /// Sale rápido como en Glance, pero con una curva suave.
+    static let duration: TimeInterval = 1.2
 }
 
 /// El borde de luz: de qué color y si late (te necesita).
@@ -55,28 +56,65 @@ private struct RippleView: View {
         TimelineView(.animation) { context in
             let elapsed = context.date.timeIntervalSince(ripple.start)
             Canvas { graphics, size in
-                // Dos anillos: el segundo sale un poco después y más tenue.
-                draw(&graphics, size: size, progress: elapsed / NotchRipple.duration, strength: 1)
-                draw(&graphics, size: size, progress: (elapsed - 0.12) / NotchRipple.duration, strength: 0.55)
+                flash(&graphics, size: size, elapsed: elapsed)
+                // Un borde doble, como en Glance: la segunda línea va pegada por dentro de la primera,
+                // a una distancia fija (si saliera un instante después, al principio se separarían
+                // mucho y parecerían dos barridas).
+                draw(&graphics, size: size, progress: elapsed / NotchRipple.duration, strength: 1, inset: 0)
+                draw(&graphics, size: size, progress: elapsed / NotchRipple.duration, strength: 0.45, inset: 9)
             }
         }
     }
 
-    private func draw(_ graphics: inout GraphicsContext, size: CGSize, progress: Double, strength: Double) {
+    /// La "explosión", como en el video de Glance: la onda sale rápido con forma de cuenco, termina
+    /// más ancha que la pantalla y casi hasta abajo, brillante casi hasta el final antes de apagarse.
+    /// La curva arranca rápido pero sin brusquedad y frena de a poco.
+    private func draw(_ graphics: inout GraphicsContext, size: CGSize, progress: Double, strength: Double,
+                      inset: CGFloat) {
         guard progress > 0, progress < 1 else { return }
-        let grow = 1 - pow(1 - progress, 3)  // sale rápido y frena
-        let width = start.width + (size.width * 0.82 - start.width) * grow
-        let height = start.height + (size.height * 0.5 - start.height) * grow
-        let radius = min(14 + 250 * grow, height, width / 2)
+        // Ease-out suave (seno): sin el tirón del arranque y sin frenar de golpe.
+        let grow = sin(progress * .pi / 2)
+        // `inset`: la línea de adentro, unos puntos más chica (crece junto con la onda).
+        let gap = inset * min(1, grow * 4)
+        let width = start.width + (size.width * 1.5 - start.width) * grow - 2 * gap
+        let height = start.height + (size.height * 0.92 - start.height) * grow - gap
+        let radius = max(0, min(14 + size.width * 0.45 * grow - gap, height, width / 2))
         let path = Self.uShape(centerX: size.width / 2, width: width, height: height, radius: radius)
 
-        // Entra en 0,08 s y se apaga mientras crece.
-        let fade = min(1, progress / 0.06) * pow(1 - progress, 1.3) * strength
+        let fade = min(1, progress / 0.06) * (1 - pow(progress, 1.8)) * strength
+
+        // Estela, como en Glance: lo que el anillo ya recorrió queda un poco más claro, más pegado
+        // al borde y casi nada cerca del notch. Solo la línea de afuera la deja.
+        if inset == 0 {
+            var inside = path
+            inside.closeSubpath()
+            var trail = graphics
+            trail.clip(to: inside)
+            trail.addFilter(.blur(radius: 50))
+            trail.stroke(path, with: .color(ripple.color.opacity(0.5 * fade)), lineWidth: 190)
+            trail.fill(inside, with: .color(ripple.color.opacity(0.1 * fade)))
+        }
+
         var halo = graphics
-        halo.addFilter(.blur(radius: 16))
-        halo.stroke(path, with: .color(ripple.color.opacity(fade)), lineWidth: 20)
-        graphics.stroke(path, with: .color(ripple.color.opacity(fade)), lineWidth: 4)
-        graphics.stroke(path, with: .color(.white.opacity(0.85 * fade)), lineWidth: 1.8)
+        halo.addFilter(.blur(radius: 20))
+        halo.stroke(path, with: .color(ripple.color.opacity(fade)), lineWidth: 30)
+        var glow = graphics
+        glow.addFilter(.blur(radius: 4))
+        glow.stroke(path, with: .color(ripple.color.opacity(fade)), lineWidth: 7)
+        graphics.stroke(path, with: .color(.white.opacity(0.9 * fade)), lineWidth: 2.2)
+    }
+
+    /// El destello del contorno del notch justo cuando sale la onda.
+    private func flash(_ graphics: inout GraphicsContext, size: CGSize, elapsed: Double) {
+        let progress = elapsed / 0.35
+        guard progress > 0, progress < 1 else { return }
+        let strength = sin(.pi * progress)
+        let path = Self.uShape(centerX: size.width / 2, width: start.width + 4, height: start.height + 2,
+                               radius: NotchGeometry.closedRadii.bottom + 2)
+        var halo = graphics
+        halo.addFilter(.blur(radius: 14))
+        halo.stroke(path, with: .color(ripple.color.opacity(strength)), lineWidth: 18)
+        graphics.stroke(path, with: .color(.white.opacity(0.9 * strength)), lineWidth: 2)
     }
 
     /// Una "U" colgando del borde de arriba, como el contorno del notch.

@@ -8,6 +8,7 @@ Uso:  python3 tools/simular-agente.py [--rapido] [--permiso] [--agente NOMBRE]
   --falla           la tarea termina con un error de la API (StopFailure) en vez de Stop
   --cursor          manda los eventos con el formato de los hooks de Cursor (implica --agente cursor)
   --demo            pasa por todos los estados (y animaciones) del agente, uno por uno, con pausas largas
+  --explosion       solo la explosión de luz al terminar: primero Claude Code y después Cursor
   --permiso-notch   a mitad de la tarea pide permiso para un comando, como el hook real: espera lo que
                     elijas en el notch (Allow, Always allow, Deny o Terminal) y lo muestra
   --agente NOMBRE   claude (por defecto), codex, cursor, opencode o antigravity
@@ -131,6 +132,49 @@ def enviar_rapido(evento, **campos):
 
 if "--demo" in sys.argv:
     demo()
+
+
+def explosion():
+    """La explosión de luz al terminar, de Claude Code y después de Cursor.
+
+    Manda el final de la tarea sin el mensaje del principio: Notchly no sabe cuánto duró, así que
+    avisa (y explota) al instante, sin esperar los 5 s mínimos de una tarea."""
+    def mandar(mensaje):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(SOCKET)
+                s.sendall(json.dumps(mensaje).encode())
+        except (FileNotFoundError, ConnectionRefusedError):
+            sys.exit("Notchly is not running (socket not found).")
+
+    claude = f"explosion-claude-{uuid.uuid4().hex[:6]}"
+    cursor = f"explosion-cursor-{uuid.uuid4().hex[:6]}"
+
+    print("Claude Code termina…")
+    mandar({"session_id": claude, "hook_event_name": "SessionStart", "cwd": CWD, "notchly_agent": "claude"})
+    time.sleep(0.3)
+    mandar({"session_id": claude, "hook_event_name": "Stop", "cwd": CWD, "notchly_agent": "claude",
+            "last_assistant_message": "Done: Claude Code finished the task."})
+    time.sleep(4)
+
+    print("Cursor termina…")
+    comunes = {"conversation_id": cursor, "workspace_roots": [CWD], "cursor_version": "3.32.10",
+               "notchly_agent": "cursor"}
+    mandar({"hook_event_name": "sessionStart", "session_id": cursor, **comunes})
+    time.sleep(0.3)
+    mandar({"hook_event_name": "afterAgentResponse", "text": "Done: Cursor finished the task.", **comunes})
+    mandar({"hook_event_name": "stop", "status": "completed", "loop_count": 0, **comunes})
+    time.sleep(4)
+
+    # Se quitan las dos sesiones de prueba.
+    mandar({"session_id": claude, "hook_event_name": "SessionEnd", "notchly_agent": "claude"})
+    mandar({"hook_event_name": "sessionEnd", "session_id": cursor, "reason": "completed", **comunes})
+    print("Done.")
+    sys.exit(0)
+
+
+if "--explosion" in sys.argv:
+    explosion()
 
 
 HELPER = os.path.expanduser("~/Library/Application Support/com.notchly.Notchly/bin/notchly-hook")

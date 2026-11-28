@@ -81,4 +81,8 @@ enum NotchSettings {
     static var edgeGlowEnabled: Bool {
         UserDefaults.standard.object(forKey: edgeGlowKey) as? Bool ?? lightEffectsDefault
     }
+
+    /// Cómo se ve el cristal de la parte de abajo del notch abierto (`LockScreenGlass.Look`).
+    static let notchGlassKey = "notchGlass"
+    static let notchGlassDefault = LockScreenGlass.Look.liquid.rawValue
 }

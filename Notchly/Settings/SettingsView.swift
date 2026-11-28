@@ -30,6 +30,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.hapticsKey) private var haptics = NotchSettings.hapticsDefault
+    @AppStorage(NotchSettings.notchGlassKey) private var notchGlass = NotchSettings.notchGlassDefault
 
     var body: some View {
         Form {
@@ -41,6 +42,22 @@ private struct GeneralSettings: View {
                 Toggle(isOn: $haptics) {
                     Text("Haptic feedback")
                     Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
+                }
+            }
+            if #available(macOS 26.0, *), glassBottom {
+                Section {
+                    Picker("Style", selection: $notchGlass) {
+                        ForEach(LockScreenGlass.Look.allCases) { look in
+                            Text(look.name).tag(look.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    GlassPreview(look: LockScreenGlass.Look(rawValue: notchGlass) ?? .liquid)
+                } header: {
+                    Text("Notch glass")
+                } footer: {
+                    Text("Liquid bends what's behind it, like the original Liquid Glass. Clear is almost invisible; Smoked is the darkest.")
                 }
             }
         }
