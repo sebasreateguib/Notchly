@@ -39,7 +39,7 @@ struct ShelfItem: Identifiable, Codable, Equatable, Sendable {
 
     var title: String {
         switch kind {
-        case .file: fileURL?.lastPathComponent ?? "Archivo no encontrado"
+        case .file: fileURL?.lastPathComponent ?? "File not found"
         case .link(let url): url.host() ?? url.absoluteString
         case .text(let text): text.trimmingCharacters(in: .whitespacesAndNewlines)
         }

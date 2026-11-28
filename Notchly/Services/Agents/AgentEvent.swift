@@ -1,0 +1,258 @@
+import Foundation
+import SwiftUI
+
+/// Un evento de un agente, tal como lo mandan los hooks de Claude Code por stdin
+/// (https://docs.claude.com/en/docs/claude-code/hooks). El helper de Notchly lo reenvía sin cambios
+/// por el socket, y le agrega `notchly_agent` para saber de qué agente viene.
+///
+/// Los de Cursor (https://cursor.com/docs/agent/hooks) se traducen aquí mismo a los de Claude Code,
+/// así el resto de Notchly no distingue entre los dos (ver `CursorHooks`).
+struct AgentEvent: Decodable, Sendable {
+    let sessionID: String
+    let hookEventName: String
+    let cwd: String?
+    let transcriptPath: String?
+    let toolName: String?
+    let toolInput: [String: JSONValue]?
+    let toolResponse: JSONValue?
+    /// `UserPromptSubmit`: lo que le escribiste.
+    let prompt: String?
+    /// `Notification`: el aviso (por ejemplo, que necesita permiso o que espera tu respuesta).
+    let message: String?
+    /// `Notification`: `permission_prompt`, `idle_prompt`, `elicitation_dialog`…
+    let notificationType: String?
+    /// `Stop` / `StopFailure`: el texto del último mensaje del agente (Claude Code lo corta a ~1000 caracteres).
+    let lastAssistantMessage: String?
+    /// `StopFailure`: qué falló (`rate_limit`, `authentication_failed`…) y el detalle.
+    let error: String?
+    let errorDetails: String?
+    let agent: AgentKind
+
+    enum CodingKeys: String, CodingKey {
+        case sessionID = "session_id"
+        case hookEventName = "hook_event_name"
+        case cwd
+        case transcriptPath = "transcript_path"
+        case toolName = "tool_name"
+        case toolInput = "tool_input"
+        case toolResponse = "tool_response"
+        case prompt
+        case message
+        case notificationType = "notification_type"
+        case lastAssistantMessage = "last_assistant_message"
+        case error
+        case errorDetails = "error_details"
+        case agent = "notchly_agent"
+        // Solo Cursor.
+        case conversationID = "conversation_id"
+        case workspaceRoots = "workspace_roots"
+        case status
+        case text
+        case filePath = "file_path"
+        case edits
+        case errorMessage = "error_message"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let event = try container.decode(String.self, forKey: .hookEventName)
+        // Cursor: el id estable de la conversación es `conversation_id` (`session_id` solo viene al
+        // empezar y al terminar, y es el mismo).
+        let conversation = try? container.decodeIfPresent(String.self, forKey: .conversationID)
+        sessionID = try (try? container.decodeIfPresent(String.self, forKey: .sessionID)) ?? conversation
+            ?? container.decode(String.self, forKey: .sessionID)
+        let roots = try? container.decodeIfPresent([String].self, forKey: .workspaceRoots)
+        cwd = (try? container.decodeIfPresent(String.self, forKey: .cwd)) ?? roots?.first
+        transcriptPath = try? container.decodeIfPresent(String.self, forKey: .transcriptPath)
+        let tool = try? container.decodeIfPresent(String.self, forKey: .toolName)
+        var input = try? container.decodeIfPresent([String: JSONValue].self, forKey: .toolInput)
+        toolResponse = try? container.decodeIfPresent(JSONValue.self, forKey: .toolResponse)
+        prompt = try? container.decodeIfPresent(String.self, forKey: .prompt)
+        message = try? container.decodeIfPresent(String.self, forKey: .message)
+        notificationType = try? container.decodeIfPresent(String.self, forKey: .notificationType)
+        var lastMessage = try? container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)
+        var errorKind = try? container.decodeIfPresent(String.self, forKey: .error)
+        var details = try? container.decodeIfPresent(String.self, forKey: .errorDetails)
+        agent = (try? container.decodeIfPresent(AgentKind.self, forKey: .agent)) ?? .claude
+
+        guard let cursorEvent = CursorHooks.claudeEvent(for: event) else {
+            hookEventName = event
+            toolName = tool
+            toolInput = input
+            lastAssistantMessage = lastMessage
+            error = errorKind
+            errorDetails = details
+            return
+        }
+
+        // Cursor → Claude Code.
+        var name = cursorEvent
+        var toolName = tool.map(CursorHooks.claudeTool)
+        switch event {
+        case "stop":
+            let status = try? container.decodeIfPresent(String.self, forKey: .status)
+            if status == "error" {
+                name = "StopFailure"
+                errorKind = "unknown"
+            } else if status == "aborted" {
+                name = "Interrupted"
+            }
+        case "afterAgentResponse":
+            lastMessage = try? container.decodeIfPresent(String.self, forKey: .text)
+        case "afterFileEdit":
+            // Como un MultiEdit de Claude Code: el archivo y sus cambios.
+            toolName = "MultiEdit"
+            var fileInput: [String: JSONValue] = [:]
+            if let path = try? container.decodeIfPresent(String.self, forKey: .filePath) {
+                fileInput["file_path"] = .string(path)
+            }
+            if let edits = try? container.decodeIfPresent(JSONValue.self, forKey: .edits) {
+                fileInput["edits"] = edits
+            }
+            input = fileInput
+        case "postToolUseFailure":
+            details = try? container.decodeIfPresent(String.self, forKey: .errorMessage)
+        default:
+            break
+        }
+        // El archivo puede venir con otro nombre: se deja también en `file_path`.
+        if var fields = input, fields["file_path"] == nil,
+           let path = fields["path"] ?? fields["target_file"] ?? fields["file"] {
+            fields["file_path"] = path
+            input = fields
+        }
+        hookEventName = name
+        self.toolName = toolName
+        toolInput = input
+        lastAssistantMessage = lastMessage
+        error = errorKind
+        errorDetails = details
+    }
+
+    /// Un campo de texto de `tool_input` (`file_path`, `command`, `pattern`…).
+    func input(_ key: String) -> String? {
+        toolInput?[key]?.string
+    }
+}
+
+/// Traducción de los hooks de Cursor (https://cursor.com/docs/agent/hooks) a los de Claude Code.
+///
+/// No se usan los hooks de permisos de Cursor (`preToolUse`, `beforeShellExecution`…): si no
+/// contestan un JSON válido, Cursor bloquea la acción, y Notchly solo mira. Por eso los pasos de
+/// Cursor llegan cuando la herramienta ya terminó (`postToolUse`).
+enum CursorHooks {
+    /// Los eventos que Notchly escucha, con su equivalente en Claude Code. `Interrupted` (detenido
+    /// a mano) y `AgentResponse` (el último mensaje, que llega justo antes de `stop`) no existen en
+    /// Claude Code.
+    static let events: [String: String] = [
+        "sessionStart": "SessionStart",
+        "sessionEnd": "SessionEnd",
+        "beforeSubmitPrompt": "UserPromptSubmit",
+        "postToolUse": "PostToolUse",
+        "postToolUseFailure": "PostToolUseFailure",
+        "afterFileEdit": "FileEdit",
+        "afterAgentResponse": "AgentResponse",
+        "stop": "Stop",
+    ]
+
+    static func claudeEvent(for cursorEvent: String) -> String? {
+        events[cursorEvent]
+    }
+
+    /// Las herramientas de Cursor con el nombre que usa Claude Code (para el título y el estado).
+    static func claudeTool(_ tool: String) -> String {
+        switch tool {
+        case "Shell": "Bash"
+        case "Delete": "Delete"
+        case "MultiEdit", "StrReplace", "search_replace", "edit_file": "Edit"
+        case "Search", "codebase_search": "Grep"
+        case "LS", "list_dir": "LS"
+        case "Glob", "glob_file_search", "file_search": "Glob"
+        default: tool
+        }
+    }
+}
+
+/// Los agentes que Notchly reconoce. El helper de cada uno manda su nombre en `notchly_agent`
+/// (Claude Code por defecto). El icono de cada uno sale de `assets/<rawValue>.svg` (AgentIconLibrary).
+enum AgentKind: String, Codable, Sendable, CaseIterable {
+    case claude
+    case codex
+    case cursor
+    case opencode
+    case antigravity
+
+    var displayName: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case .cursor: "Cursor"
+        case .opencode: "OpenCode"
+        case .antigravity: "Antigravity"
+        }
+    }
+
+    /// Color de acento: los puntos de las alas, el paso en curso y el archivo actual.
+    var color: Color {
+        switch self {
+        case .claude: AgentSession.claudeOrange
+        case .codex, .cursor, .opencode: Color(white: 0.92)
+        case .antigravity: Color(red: 0.45, green: 0.65, blue: 1)
+        }
+    }
+
+    /// Logos de un solo color oscuro: sobre el notch negro serían invisibles, se pintan de blanco.
+    var hasMonochromeIcon: Bool {
+        switch self {
+        case .codex, .opencode: true
+        default: false
+        }
+    }
+}
+
+/// JSON cualquiera (`tool_input` cambia según la herramienta).
+enum JSONValue: Codable, Sendable, Equatable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: JSONValue])
+    case array([JSONValue])
+    case null
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() { self = .null }
+        else if let value = try? container.decode(Bool.self) { self = .bool(value) }
+        else if let value = try? container.decode(Double.self) { self = .number(value) }
+        else if let value = try? container.decode(String.self) { self = .string(value) }
+        else if let value = try? container.decode([JSONValue].self) { self = .array(value) }
+        else { self = .object(try container.decode([String: JSONValue].self)) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .bool(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .null: try container.encodeNil()
+        }
+    }
+
+    var string: String? {
+        if case .string(let value) = self { return value }
+        return nil
+    }
+
+    var array: [JSONValue]? {
+        if case .array(let value) = self { return value }
+        return nil
+    }
+
+    subscript(key: String) -> JSONValue? {
+        if case .object(let value) = self { return value[key] }
+        return nil
+    }
+}

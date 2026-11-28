@@ -247,7 +247,7 @@ struct LockScreenMusicView: View {
                     .overlay(Circle().strokeBorder(.white.opacity(0.24), lineWidth: 0.75))
 
                 if hoveringDismiss {
-                    Text(isPreview ? "Cerrar vista previa" : "Mostrar inicio de sesión")
+                    Text(isPreview ? "Close preview" : "Show login")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.9))
                         .padding(.horizontal, 10)

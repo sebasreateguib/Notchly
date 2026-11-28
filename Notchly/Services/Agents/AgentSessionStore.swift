@@ -1,0 +1,517 @@
+import Foundation
+import os
+import SwiftUI
+
+/// Qué está haciendo el agente. Cada estado tiene su animación alrededor del logo (AgentGlyph).
+enum AgentState: Equatable, Sendable {
+    /// Abierto, esperando que le escribas.
+    case idle
+    case thinking
+    case reading
+    case editing
+    case running
+    /// Te pidió permiso o te hizo una pregunta.
+    case waiting
+    case done
+    case error
+
+    var label: String {
+        switch self {
+        case .idle: "Idle"
+        case .thinking: "Thinking…"
+        case .reading: "Reading…"
+        case .editing: "Editing…"
+        case .running: "Running…"
+        case .waiting: "Needs your answer"
+        case .done: "Done"
+        case .error: "Error"
+        }
+    }
+
+    /// Trabajando de verdad (no esperando ni terminado).
+    var isWorking: Bool {
+        switch self {
+        case .thinking, .reading, .editing, .running: true
+        default: false
+        }
+    }
+
+    /// La tarea terminó, bien o mal.
+    var isFinished: Bool {
+        self == .done || self == .error
+    }
+
+    var tint: Color { tint(for: .claude) }
+
+    /// Amarillo, verde o rojo para esperar, terminar o fallar; trabajando, el color del agente.
+    func tint(for agent: AgentKind) -> Color {
+        switch self {
+        case .waiting: .yellow
+        case .done: .green
+        case .error: .red
+        default: agent.color
+        }
+    }
+}
+
+/// Un paso del agente: una herramienta que usó (leer un archivo, editar, ejecutar un comando…).
+struct AgentStep: Identifiable, Equatable, Sendable {
+    enum Status: Equatable, Sendable { case running, done, failed }
+
+    let id = UUID()
+    let tool: String
+    let title: String
+    var status: Status
+}
+
+/// El archivo que está tocando, con las líneas agregadas y quitadas en esta tarea.
+struct AgentFileChange: Equatable, Sendable {
+    let path: String
+    var added: Int
+    var removed: Int
+    var isWriting: Bool
+
+    var name: String { (path as NSString).lastPathComponent }
+}
+
+/// Una sesión de un agente (una ventana de Claude Code).
+struct AgentSession: Identifiable, Equatable, Sendable {
+    static let claudeOrange = Color(red: 0.85, green: 0.47, blue: 0.34)
+
+    let id: String
+    let agent: AgentKind
+    var cwd: String?
+    var branch: String?
+    var state: AgentState = .idle
+    var steps: [AgentStep] = []
+    var currentFile: AgentFileChange?
+    /// Esperando: el aviso ("Claude needs your permission…"). Terminado: el último mensaje del agente.
+    /// Falló: qué pasó.
+    var lastMessage: String?
+    /// Archivos que tocó en esta tarea y el total de líneas agregadas y quitadas.
+    var filesTouched: Set<String> = []
+    var linesAdded = 0
+    var linesRemoved = 0
+    /// Cursor: el último mensaje del agente llega en su propio evento, justo antes de `stop`.
+    var lastResponse: String?
+    /// Cuándo le escribiste por última vez (para el tiempo de la tarea).
+    var taskStartedAt: Date?
+    var taskEndedAt: Date?
+    var lastEventAt = Date()
+
+    var projectName: String {
+        cwd.map { ($0 as NSString).lastPathComponent } ?? agent.displayName
+    }
+}
+
+/// Un aviso: el agente terminó, falló o te necesita. Con él el notch se abre solo
+/// (NotchViewModel.presentAlert).
+struct AgentAlert: Equatable, Sendable {
+    enum Kind: Sendable { case done, error, waiting }
+
+    let sessionID: String
+    let kind: Kind
+}
+
+/// Las sesiones de agentes que están corriendo y lo que hace cada una.
+///
+/// Recibe los eventos de los hooks (por el socket o el simulador) y los convierte en estado:
+/// | Evento | Estado |
+/// |---|---|
+/// | `UserPromptSubmit` | pensando |
+/// | `PreToolUse` Read, Grep, Glob, LS, WebFetch, WebSearch | leyendo |
+/// | `PreToolUse` Edit, MultiEdit, Write, NotebookEdit | editando |
+/// | `PreToolUse` Bash | ejecutando |
+/// | `PostToolUse` | pensando (el paso queda ✓) |
+/// | `Notification` | necesita tu respuesta (aviso) |
+/// | `Stop` | terminado (aviso) |
+/// | `StopFailure` | error (aviso) |
+/// | `SessionEnd` | se quita |
+///
+/// Cursor llega traducido a estos mismos eventos (ver `CursorHooks`), más `FileEdit` (el archivo y
+/// sus cambios), `AgentResponse` (su último mensaje) e `Interrupted` (lo detuviste).
+@MainActor
+@Observable
+final class AgentSessionStore {
+    private(set) var sessions: [String: AgentSession] = [:]
+
+    /// Pasos que se guardan por tarea (la vista muestra los últimos).
+    private static let maxSteps = 30
+    /// Una sesión sin eventos por este tiempo se quita (Claude Code no siempre avisa al cerrarse).
+    private static let staleAfter: TimeInterval = 30 * 60
+    /// Una tarea más corta que esto no avisa al terminar: seguramente la estabas mirando.
+    private static let minTaskForAlert: TimeInterval = 5
+
+    /// El agente terminó, falló o te necesita.
+    var onAlert: ((AgentAlert) -> Void)?
+    /// Una sesión que te esperaba ya siguió (respondiste en la terminal) o se cerró.
+    var onAlertResolved: ((String) -> Void)?
+    /// La sesión del aviso que abrió el notch: se muestra mientras sigue abierto (ver `focus`).
+    private(set) var focusedSessionID: String?
+    /// La sesión que elegiste en la lista del área de agentes. Dura hasta que se cierra el notch.
+    private(set) var pinnedSessionID: String?
+    /// La sesión que se está mostrando (ver `resolveDisplayed`).
+    private(set) var displayedSessionID: String?
+
+    private let log = Logger(subsystem: "com.notchly.Notchly", category: "Agents")
+    private var cleanupTask: Task<Void, Never>?
+
+    init() {
+        cleanupTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                self?.removeStaleSessions()
+            }
+        }
+    }
+
+    // MARK: - Para la UI
+
+    /// La sesión que se muestra, en las alas y en el área de agentes.
+    var current: AgentSession? {
+        displayedSessionID.flatMap { sessions[$0] }
+    }
+
+    /// Todas las sesiones para la lista: primero las que te necesitan, después las que trabajan,
+    /// después las demás; dentro de cada grupo, la de actividad más reciente primero.
+    var orderedSessions: [AgentSession] {
+        sessions.values.sorted { a, b in
+            let (ra, rb) = (Self.rank(a.state), Self.rank(b.state))
+            return ra != rb ? ra < rb : a.lastEventAt > b.lastEventAt
+        }
+    }
+
+    /// Cuántos agentes están trabajando o esperándote (el número junto a los puntos en las alas).
+    var activeCount: Int {
+        sessions.values.filter { $0.state.isWorking || $0.state == .waiting }.count
+    }
+
+    /// El notch se abrió por un aviso de esta sesión: se muestra ella hasta que se cierre.
+    func focus(_ id: String) {
+        guard sessions[id] != nil else { return }
+        focusedSessionID = id
+        resolveDisplayed()
+    }
+
+    /// Mostrar esta sesión (elegida en la lista) hasta que se cierre el notch.
+    func pin(_ id: String) {
+        guard sessions[id] != nil else { return }
+        pinnedSessionID = id
+        resolveDisplayed()
+    }
+
+    private static func rank(_ state: AgentState) -> Int {
+        state == .waiting ? 0 : state.isWorking ? 1 : 2
+    }
+
+    /// Elige qué sesión se muestra. No salta de un agente a otro con cada evento: se queda con la que
+    /// ya se mostraba mientras siga trabajando.
+    /// 1. La que te necesita (si la que se muestra también te necesita, se queda esa).
+    /// 2. La que elegiste en la lista.
+    /// 3. La del último aviso, mientras el notch está abierto por él.
+    /// 4. La que se mostraba, si sigue trabajando.
+    /// 5. Otra que esté trabajando (la de actividad más reciente).
+    /// 6. La que se mostraba (por ejemplo, la que acaba de terminar), o si ya no está, la más reciente.
+    private func resolveDisplayed() {
+        let displayed = displayedSessionID.flatMap { sessions[$0] }
+        let recent = sessions.values.sorted { $0.lastEventAt > $1.lastEventAt }
+        let chosen: AgentSession?
+        if let waiting = recent.first(where: { $0.state == .waiting }) {
+            chosen = displayed?.state == .waiting ? displayed : waiting
+        } else if let pinned = pinnedSessionID.flatMap({ sessions[$0] }) {
+            chosen = pinned
+        } else if let focused = focusedSessionID.flatMap({ sessions[$0] }) {
+            chosen = focused
+        } else if let displayed, displayed.state.isWorking {
+            chosen = displayed
+        } else {
+            chosen = recent.first { $0.state.isWorking } ?? displayed ?? recent.first
+        }
+        if chosen?.id != displayedSessionID {
+            log.debug("Showing \(chosen?.id ?? "none", privacy: .public)")
+            withAnimation(.smooth(duration: 0.3)) { displayedSessionID = chosen?.id }
+        }
+    }
+
+    /// Alguna sesión te está esperando.
+    var isWaiting: Bool {
+        sessions.values.contains { $0.state == .waiting }
+    }
+
+    /// El notch se cerró: deja de mostrar primero la sesión del aviso o la que elegiste.
+    func clearFocus() {
+        focusedSessionID = nil
+        pinnedSessionID = nil
+        resolveDisplayed()
+    }
+
+    var hasSessions: Bool { !sessions.isEmpty }
+
+    /// Hay un agente trabajando o esperándote: se muestra en las alas del notch cerrado.
+    var isActive: Bool {
+        sessions.values.contains { $0.state.isWorking || $0.state == .waiting }
+    }
+
+    // MARK: - Eventos
+
+    /// Un mensaje crudo del socket.
+    func handle(_ data: Data) {
+        do {
+            apply(try JSONDecoder().decode(AgentEvent.self, from: data))
+        } catch {
+            log.error("Invalid agent event: \(error.localizedDescription)")
+        }
+    }
+
+    func apply(_ event: AgentEvent) {
+        log.debug("\(event.hookEventName, privacy: .public) \(event.toolName ?? "", privacy: .public) in \(event.sessionID, privacy: .public)")
+        var session = sessions[event.sessionID] ?? AgentSession(id: event.sessionID, agent: event.agent)
+        if let cwd = event.cwd, cwd != session.cwd {
+            session.cwd = cwd
+            session.branch = Self.gitBranch(in: cwd)
+        }
+        session.lastEventAt = Date()
+        let wasWaiting = session.state == .waiting
+        var alert: AgentAlert.Kind?
+
+        switch event.hookEventName {
+        case "SessionStart":
+            session.state = .idle
+
+        case "UserPromptSubmit":
+            // Tarea nueva: empieza de cero.
+            session.state = .thinking
+            session.steps = []
+            session.currentFile = nil
+            session.lastMessage = nil
+            session.filesTouched = []
+            session.linesAdded = 0
+            session.linesRemoved = 0
+            session.lastResponse = nil
+            session.taskStartedAt = Date()
+            session.taskEndedAt = nil
+
+        case "PreToolUse":
+            let tool = event.toolName ?? "Tool"
+            session.state = Self.state(for: tool)
+            appendStep(AgentStep(tool: tool, title: Self.title(for: event), status: .running), to: &session)
+            Self.trackFile(event, in: &session)
+
+        case "PostToolUse", "PostToolUseFailure":
+            let tool = event.toolName ?? "Tool"
+            let failed = event.hookEventName == "PostToolUseFailure" || Self.failed(event)
+            var next = AgentState.thinking
+            if let index = session.steps.lastIndex(where: { $0.tool == tool && $0.status == .running }) {
+                session.steps[index].status = failed ? .failed : .done
+            } else {
+                // Cursor no avisa antes de usar una herramienta: el paso llega ya terminado, y el
+                // estado queda en lo que estaba haciendo (leyendo, ejecutando…) hasta el próximo.
+                appendStep(AgentStep(tool: tool, title: Self.title(for: event), status: failed ? .failed : .done),
+                           to: &session)
+                next = Self.state(for: tool)
+            }
+            session.currentFile?.isWriting = false
+            session.state = next
+
+        case "Notification":
+            // "Esperando tu mensaje" (idle_prompt) llega un rato después de terminar: no es una pregunta.
+            guard event.notificationType != "idle_prompt", event.notificationType != "auth_success" else { break }
+            session.state = .waiting
+            session.lastMessage = event.message
+            alert = .waiting
+
+        case "Stop", "StopFailure":
+            let failed = event.hookEventName == "StopFailure"
+            session.state = failed ? .error : .done
+            session.taskEndedAt = Date()
+            // Lo que quedó corriendo ya terminó.
+            for index in session.steps.indices where session.steps[index].status == .running {
+                session.steps[index].status = failed ? .failed : .done
+            }
+            if failed {
+                session.lastMessage = Self.errorMessage(for: event)
+                alert = .error
+            } else {
+                session.lastMessage = (event.lastAssistantMessage ?? session.lastResponse).flatMap(Self.summary)
+                let duration = session.taskStartedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+                if duration >= Self.minTaskForAlert { alert = .done }
+            }
+
+        case "FileEdit":
+            // Cursor: el archivo que acaba de editar, con sus líneas.
+            Self.trackFile(event, in: &session)
+            session.currentFile?.isWriting = false
+            session.state = .editing
+
+        case "AgentResponse":
+            session.lastResponse = event.lastAssistantMessage
+
+        case "Interrupted":
+            // Lo detuviste tú: queda esperando, sin aviso.
+            session.state = .idle
+            session.taskEndedAt = Date()
+            for index in session.steps.indices where session.steps[index].status == .running {
+                session.steps[index].status = .failed
+            }
+
+        case "SessionEnd":
+            withAnimation(.smooth) { sessions[event.sessionID] = nil }
+            if focusedSessionID == event.sessionID { focusedSessionID = nil }
+            if pinnedSessionID == event.sessionID { pinnedSessionID = nil }
+            resolveDisplayed()
+            if wasWaiting { onAlertResolved?(event.sessionID) }
+            return
+
+        default:
+            break
+        }
+
+        withAnimation(.smooth(duration: 0.3)) { sessions[event.sessionID] = session }
+        resolveDisplayed()
+
+        if let alert {
+            log.info("Alert \(String(describing: alert), privacy: .public) from \(event.sessionID, privacy: .public)")
+            onAlert?(AgentAlert(sessionID: event.sessionID, kind: alert))
+        } else if wasWaiting, session.state != .waiting {
+            log.info("Answered \(event.sessionID, privacy: .public)")
+            onAlertResolved?(event.sessionID)
+        }
+    }
+
+    private func appendStep(_ step: AgentStep, to session: inout AgentSession) {
+        session.steps.append(step)
+        if session.steps.count > Self.maxSteps { session.steps.removeFirst(session.steps.count - Self.maxSteps) }
+    }
+
+    private func removeStaleSessions() {
+        let limit = Date().addingTimeInterval(-Self.staleAfter)
+        let stale = sessions.values.filter { $0.lastEventAt < limit && $0.state != .waiting }
+        guard !stale.isEmpty else { return }
+        if let focusedSessionID, stale.contains(where: { $0.id == focusedSessionID }) {
+            self.focusedSessionID = nil
+        }
+        if let pinnedSessionID, stale.contains(where: { $0.id == pinnedSessionID }) {
+            self.pinnedSessionID = nil
+        }
+        withAnimation(.smooth) { stale.forEach { sessions[$0.id] = nil } }
+        resolveDisplayed()
+    }
+
+    // MARK: - De herramienta a estado y texto
+
+    private static func state(for tool: String) -> AgentState {
+        switch tool {
+        case "Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "NotebookRead": .reading
+        case "Edit", "MultiEdit", "Write", "NotebookEdit": .editing
+        case "Bash", "BashOutput", "KillShell": .running
+        default: .thinking
+        }
+    }
+
+    /// "Leer README.md", "Editar NotchView.swift", "Ejecutar xcodebuild…".
+    private static func title(for event: AgentEvent) -> String {
+        let file = event.input("file_path").map { ($0 as NSString).lastPathComponent }
+        switch event.toolName ?? "" {
+        case "Read": return "Read \(file ?? "file")"
+        case "Edit", "MultiEdit": return "Edit \(file ?? "file")"
+        case "Write": return "Write \(file ?? "file")"
+        case "Delete": return "Delete \(file ?? "file")"
+        case "NotebookEdit": return "Edit notebook"
+        case "Bash":
+            let command = event.input("description") ?? event.input("command") ?? "command"
+            return "Run \(command)"
+        case "Grep": return "Search \"\(event.input("pattern") ?? "")\""
+        case "Glob": return "Find files \(event.input("pattern") ?? "")"
+        case "WebFetch":
+            let host = event.input("url").flatMap { URL(string: $0)?.host() }
+            return "Read \(host ?? "a web page")"
+        case "WebSearch": return "Search the web \"\(event.input("query") ?? "")\""
+        case "Task", "Agent": return "Subagent: \(event.input("description") ?? "task")"
+        case "TodoWrite": return "Update the to-do list"
+        case let tool where tool.hasPrefix("MCP:"): return String(tool.dropFirst(4))
+        case let tool: return tool
+        }
+    }
+
+    /// Para el archivo actual: cuál es y cuántas líneas cambian (Edit: viejo vs. nuevo; Write: todo nuevo).
+    private static func trackFile(_ event: AgentEvent, in session: inout AgentSession) {
+        guard let path = event.input("file_path") else { return }
+        let before = session.currentFile?.path == path ? session.currentFile : nil
+        var change = session.currentFile?.path == path
+            ? session.currentFile!
+            : AgentFileChange(path: path, added: 0, removed: 0, isWriting: false)
+
+        switch event.toolName {
+        case "Edit":
+            change.removed += lineCount(event.input("old_string"))
+            change.added += lineCount(event.input("new_string"))
+            change.isWriting = true
+        case "MultiEdit":
+            for edit in event.toolInput?["edits"]?.array ?? [] {
+                change.removed += lineCount(edit["old_string"]?.string)
+                change.added += lineCount(edit["new_string"]?.string)
+            }
+            change.isWriting = true
+        case "Write":
+            change.added += lineCount(event.input("content"))
+            change.isWriting = true
+        default:
+            change.isWriting = false
+        }
+        session.currentFile = change
+        if change.isWriting {
+            session.filesTouched.insert(path)
+            session.linesAdded += change.added - (before?.added ?? 0)
+            session.linesRemoved += change.removed - (before?.removed ?? 0)
+        }
+    }
+
+    /// El último mensaje del agente tal cual, con sus saltos de línea: la vista lo ordena en titular y
+    /// viñetas (AgentSummary).
+    private static func summary(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : String(trimmed.prefix(1200))
+    }
+
+    /// `StopFailure`: qué falló, en palabras.
+    private static func errorMessage(for event: AgentEvent) -> String {
+        let reason: String = switch event.error ?? "" {
+        case "rate_limit": "You hit your usage limit."
+        case "authentication_failed": "You need to log in again."
+        case "billing_error": "There's a billing problem."
+        case "server_error", "overloaded": "The server didn't respond."
+        case "max_output_tokens": "The response was too long."
+        default: "Stopped by an API error."
+        }
+        guard let details = event.errorDetails?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !details.isEmpty else { return reason }
+        return "\(reason) \(details.prefix(200))"
+    }
+
+    private static func lineCount(_ text: String?) -> Int {
+        guard let text, !text.isEmpty else { return 0 }
+        return text.split(separator: "\n", omittingEmptySubsequences: false).count
+    }
+
+    private static func failed(_ event: AgentEvent) -> Bool {
+        if case .bool(true) = event.toolResponse?["is_error"] ?? .null { return true }
+        if case .bool(true) = event.toolResponse?["interrupted"] ?? .null { return true }
+        return false
+    }
+
+    /// La rama de git del proyecto, leyendo `.git/HEAD` (sin ejecutar git).
+    private static func gitBranch(in directory: String) -> String? {
+        var url = URL(fileURLWithPath: directory)
+        for _ in 0..<12 {
+            let head = url.appendingPathComponent(".git/HEAD")
+            if let text = try? String(contentsOf: head, encoding: .utf8) {
+                let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return line.hasPrefix("ref: refs/heads/") ? String(line.dropFirst(16)) : String(line.prefix(7))
+            }
+            let parent = url.deletingLastPathComponent()
+            if parent == url { break }
+            url = parent
+        }
+        return nil
+    }
+}

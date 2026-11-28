@@ -30,6 +30,12 @@ struct NowPlaying: Equatable, Sendable {
         return max(0, position)
     }
 
+    /// Apps de música que se muestran en el notch. Lo demás (videos de YouTube en el navegador,
+    /// podcasts, etc.) MediaRemote también lo informa, pero Notchly lo ignora.
+    static let musicApps: Set<String> = ["com.apple.Music", "com.spotify.client"]
+
+    var isFromMusicApp: Bool { Self.musicApps.contains(bundleIdentifier) }
+
     /// Identifica la canción, para saber cuándo cambió.
     var trackID: String { "\(bundleIdentifier)|\(title)|\(artist ?? "")|\(album ?? "")" }
 

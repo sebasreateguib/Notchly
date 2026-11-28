@@ -20,7 +20,7 @@ struct CalendarEvent: Identifiable, Equatable, Sendable {
     init(_ event: EKEvent) {
         id = "\(event.calendarItemIdentifier)|\(event.startDate.timeIntervalSince1970)"
         eventIdentifier = event.eventIdentifier
-        title = event.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Sin título"
+        title = event.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled"
         start = event.startDate
         end = event.endDate
         isAllDay = event.isAllDay

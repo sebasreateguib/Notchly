@@ -82,7 +82,7 @@ struct CalendarView: View {
             Button {
                 calendar.requestAccess()
             } label: {
-                Text(calendar.access == .denied ? "Abrir Ajustes" : "Dar acceso al Calendario")
+                Text(calendar.access == .denied ? "Open Settings" : "Allow Calendar Access")
                     .font(.caption)
                     .fontWeight(.semibold)
                     .foregroundStyle(.white)
@@ -295,12 +295,12 @@ private struct EventRow: View {
                         .background(event.color, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .help("Unirse a la reunión")
+                .help("Join meeting")
             }
 
             VStack(alignment: .trailing, spacing: 4) {
                 if event.isAllDay {
-                    Text("Todo el día")
+                    Text("All day")
                         .fontWeight(.medium)
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -330,10 +330,10 @@ private struct EmptyEventsView: View {
                 .font(.title)
                 .foregroundStyle(Color(white: 0.65))
                 .padding(.bottom, 2)
-            Text(isToday ? "No hay eventos hoy" : "No hay eventos")
+            Text(isToday ? "No events today" : "No events")
                 .font(.subheadline)
                 .foregroundStyle(.white)
-            Text("¡Disfruta tu tiempo libre!")
+            Text("Enjoy your free time!")
                 .font(.caption)
                 .foregroundStyle(Color(white: 0.65))
         }

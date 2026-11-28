@@ -71,7 +71,7 @@ final class FileDragDetector {
             timer?.invalidate()
             timer = nil
             if isDragActive {
-                log.debug("arrastre terminado")
+                log.debug("drag ended")
                 onDragEnded()
             }
             isDragActive = false
@@ -86,13 +86,13 @@ final class FileDragDetector {
             let types = pasteboard.types ?? []
             isDragActive = !isDraggingFromShelf()
                 && (types.contains(.fileURL) || types.contains(.URL) || types.contains(.string))
-            log.debug("arrastre empezado (válido: \(self.isDragActive), tipos: \(types.map(\.rawValue), privacy: .public))")
+            log.debug("drag started (valid: \(self.isDragActive), types: \(types.map(\.rawValue), privacy: .public))")
         }
         guard isDragActive else { return }
 
         let inside = zone().contains(NSEvent.mouseLocation)
         if inside, !isInside {
-            log.debug("arrastre llegó al notch")
+            log.debug("drag reached the notch")
             onEnterZone()
         }
         isInside = inside

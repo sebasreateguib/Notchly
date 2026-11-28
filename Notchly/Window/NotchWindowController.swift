@@ -15,15 +15,18 @@ final class NotchWindowController {
     private let swipe = TabSwipeDetector()
     private let fileDrag = FileDragDetector()
     private var clearShelfObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
 
-    init(music: MusicService, calendar: CalendarService) {
-        model = NotchViewModel(music: music, calendar: calendar, shelf: ShelfStore())
+    init(music: MusicService, calendar: CalendarService, agents: AgentSessionStore) {
+        model = NotchViewModel(music: music, calendar: calendar, shelf: ShelfStore(), agents: agents)
     }
 
     func tearDown() {
         fileDrag.stop()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        spaceObserver = nil
         if let panel { space.remove(panel) }
         space.destroy()
     }
@@ -37,7 +40,8 @@ final class NotchWindowController {
         } else {
             reposition()
             panel.orderFrontRegardless()
-            space.add(panel)
+            // Al volver a mostrarse, macOS la mete otra vez en todos los escritorios: hay que sacarla.
+            space.moveExclusively(panel)
         }
     }
 
@@ -57,7 +61,17 @@ final class NotchWindowController {
         reposition()
         panel.orderFrontRegardless()
         // Fijo sobre el notch físico al cambiar de escritorio (ver NotchSpace).
-        space.add(panel)
+        space.moveExclusively(panel)
+        // macOS a veces la vuelve a meter en los escritorios (al crear uno de pantalla completa, por
+        // ejemplo) y entonces se desliza con el cambio de escritorio. Se corrige en cada cambio.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel, panel.isVisible else { return }
+                self.space.moveExclusively(panel)
+            }
+        }
 
         startFileDragDetection()
         clearShelfObserver = NotificationCenter.default.addObserver(

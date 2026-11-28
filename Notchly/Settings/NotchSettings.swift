@@ -36,4 +36,24 @@ enum NotchSettings {
     /// Oculta los eventos de todo el día (cumpleaños, feriados…).
     static let hideAllDayEventsKey = "hideAllDayEvents"
     static let hideAllDayEventsDefault = false
+
+    /// Avisos de agentes: el notch se abre solo cuando el agente termina, falla o te necesita.
+    static let agentAlertDoneKey = "agentAlertDone"
+    static let agentAlertErrorKey = "agentAlertError"
+    static let agentAlertWaitingKey = "agentAlertWaiting"
+    static let agentAlertSoundKey = "agentAlertSound"
+    static let agentAlertDefault = true
+
+    static func agentAlertEnabled(_ kind: AgentAlert.Kind) -> Bool {
+        let key = switch kind {
+        case .done: agentAlertDoneKey
+        case .error: agentAlertErrorKey
+        case .waiting: agentAlertWaitingKey
+        }
+        return UserDefaults.standard.object(forKey: key) as? Bool ?? agentAlertDefault
+    }
+
+    static var agentAlertSound: Bool {
+        UserDefaults.standard.object(forKey: agentAlertSoundKey) as? Bool ?? agentAlertDefault
+    }
 }

@@ -9,7 +9,7 @@ struct NotchlyApp: App {
         MenuBarExtra("Notchly", systemImage: "capsule.fill") {
             OpenSettingsButton()
             Divider()
-            Button("Salir de Notchly") { NSApp.terminate(nil) }
+            Button("Quit Notchly") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
 
@@ -25,7 +25,7 @@ private struct OpenSettingsButton: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Button("Ajustes…") {
+        Button("Settings…") {
             NSApp.activate()
             openSettings()
         }

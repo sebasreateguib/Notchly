@@ -68,7 +68,7 @@ struct NotchContainerView: View {
             .animation(NotchAnimation.tabSwitch, value: model.tabs)
             .overlay(alignment: .top) {
                 // Alas con el notch cerrado.
-                MusicPeekView(music: model.music)
+                NotchPeekView(music: model.music, agents: model.agents)
                     .frame(width: size.width, height: model.notchSize.height)
                     .opacity(model.isPeekContentVisible ? 1 : 0)
                     .blur(radius: model.isPeekContentVisible ? 0 : NotchAnimation.contentBlur)
@@ -100,7 +100,7 @@ struct NotchContainerView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onChange(of: model.music.showsLiveActivity, initial: true) { _, active in
+        .onChange(of: model.hasLiveActivity, initial: true) { _, active in
             model.liveActivityChanged(active)
         }
         .onChange(of: showCalendar, initial: true) { _, shows in
@@ -159,6 +159,9 @@ struct NotchContainerView: View {
                 }
                 .transition(Self.tabTransition(slide))
                 .onDisappear { model.swipeExclusionFrame = .null }
+            case .agents:
+                AgentsView(store: model.agents, isVisible: model.isContentVisible)
+                    .transition(Self.tabTransition(slide))
             }
         }
         .frame(width: NotchGeometry.playerWidth, alignment: .top)

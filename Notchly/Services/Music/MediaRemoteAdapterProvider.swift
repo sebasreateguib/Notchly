@@ -60,7 +60,7 @@ final class MediaRemoteAdapterProvider: NowPlayingProvider {
         do {
             try process.run()
         } catch {
-            log.error("No se pudo lanzar el adaptador: \(error.localizedDescription)")
+            log.error("Couldn't launch the adapter: \(error.localizedDescription)")
             return
         }
         self.process = process
@@ -114,7 +114,7 @@ final class MediaRemoteAdapterProvider: NowPlayingProvider {
         guard !isStopping else { return }
         restartAttempts += 1
         let delay = min(30, pow(2, Double(restartAttempts - 1)))
-        log.warning("El adaptador terminó; reintento en \(delay) s")
+        log.warning("Adapter exited; retrying in \(delay) s")
         Task {
             try? await Task.sleep(for: .seconds(delay))
             guard !self.isStopping else { return }

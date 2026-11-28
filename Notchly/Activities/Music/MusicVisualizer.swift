@@ -61,7 +61,7 @@ private final class AudioSpectrum: NSView {
         }
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// Las barras ocupan todo el alto que le dé SwiftUI, centradas a lo ancho.
     override func layout() {

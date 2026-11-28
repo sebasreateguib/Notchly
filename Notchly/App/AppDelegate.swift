@@ -4,6 +4,8 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let music = MusicService()
     private let calendar = CalendarService()
+    private let agents = AgentSessionStore()
+    private var agentServer: AgentSocketServer?
     private var notchController: NotchWindowController?
     private var lockScreenController: LockScreenWindowController?
 
@@ -11,7 +13,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         music.start()
         calendar.start()
 
-        let notch = NotchWindowController(music: music, calendar: calendar)
+        // Los hooks de los agentes mandan sus eventos a este socket (ver AgentSocketServer).
+        let agents = self.agents
+        let server = AgentSocketServer { data in
+            Task { @MainActor in agents.handle(data) }
+        }
+        server.start()
+        agentServer = server
+        AgentHookInstaller.updateHelper()
+
+        let notch = NotchWindowController(music: music, calendar: calendar, agents: agents)
         notch.show()
         notchController = notch
 
@@ -27,5 +38,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchController?.tearDown()
         music.stop()
         calendar.stop()
+        agentServer?.stop()
     }
 }

@@ -35,7 +35,7 @@ struct ShelfView: View {
                     Image(systemName: "tray.and.arrow.down.fill")
                         .font(.system(size: 22))
                         .symbolRenderingMode(.hierarchical)
-                    Text("Suelta archivos aquí")
+                    Text("Drop files here")
                         .font(.system(size: 13, weight: .medium))
                 }
                 .foregroundStyle(.white.opacity(0.5))
@@ -59,8 +59,8 @@ struct ShelfView: View {
                     }
                 }
                 .contextMenu {
-                    Button("Enviar todo por AirDrop") { shelf.airDrop(shelf.items) }
-                    Button("Vaciar shelf", role: .destructive) { shelf.removeAll() }
+                    Button("AirDrop All") { shelf.airDrop(shelf.items) }
+                    Button("Clear Shelf", role: .destructive) { shelf.removeAll() }
                 }
             }
         }
@@ -113,16 +113,16 @@ private struct ShelfItemTile: View {
             return item.itemProvider
         }
         .contextMenu {
-            Button("Abrir") { shelf.open(item) }
+            Button("Open") { shelf.open(item) }
             if item.fileURL != nil {
-                Button("Mostrar en Finder") { shelf.revealInFinder(item) }
+                Button("Show in Finder") { shelf.revealInFinder(item) }
             }
-            Button("Copiar") { shelf.copy(item) }
+            Button("Copy") { shelf.copy(item) }
             if item.shareableURL != nil {
-                Button("Enviar por AirDrop") { shelf.airDrop([item]) }
+                Button("Send with AirDrop") { shelf.airDrop([item]) }
             }
             Divider()
-            Button("Quitar del shelf", role: .destructive) { shelf.remove(item) }
+            Button("Remove from Shelf", role: .destructive) { shelf.remove(item) }
         }
         .onAppear { shelf.loadThumbnail(for: item) }
     }

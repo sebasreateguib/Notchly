@@ -189,7 +189,7 @@ final class ShelfStore {
         do {
             items = try JSONDecoder().decode([ShelfItem].self, from: data)
         } catch {
-            log.error("No se pudo leer el shelf: \(error.localizedDescription)")
+            log.error("Couldn't read the shelf: \(error.localizedDescription)")
         }
     }
 
@@ -198,7 +198,7 @@ final class ShelfStore {
         do {
             try JSONEncoder().encode(items).write(to: url, options: .atomic)
         } catch {
-            log.error("No se pudo guardar el shelf: \(error.localizedDescription)")
+            log.error("Couldn't save the shelf: \(error.localizedDescription)")
         }
     }
 }

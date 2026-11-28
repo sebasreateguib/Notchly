@@ -93,7 +93,7 @@ actor ITunesArtworkLookup {
             guard let artwork = URL(string: big) else { return nil }
             return (artwork, best.collectionViewUrl.flatMap(URL.init(string:)))
         } catch {
-            log.debug("Búsqueda en iTunes falló: \(error.localizedDescription)")
+            log.debug("iTunes lookup failed: \(error.localizedDescription)")
             return nil
         }
     }
@@ -257,6 +257,6 @@ actor ITunesArtworkLookup {
                 total -= pageEntry.size
             }
         }
-        log.debug("Caché de carátulas recortada a \(total / 1024 / 1024) MB")
+        log.debug("Artwork cache trimmed to \(total / 1024 / 1024) MB")
     }
 }

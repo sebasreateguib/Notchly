@@ -15,6 +15,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
     case music
     case calendar
     case shelf
+    case agents
 
     var id: Int { rawValue }
 
@@ -23,6 +24,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
         case .music: "music.note"
         case .calendar: "calendar"
         case .shelf: "tray.full"
+        case .agents: "sparkle"
         }
     }
 
@@ -31,7 +33,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
     var side: Side {
         switch self {
         case .music, .calendar: .left
-        case .shelf: .right
+        case .shelf, .agents: .right
         }
     }
 }
@@ -45,6 +47,7 @@ final class NotchViewModel {
     let music: MusicService
     let calendar: CalendarService
     let shelf: ShelfStore
+    let agents: AgentSessionStore
 
     var notchSize = CGSize(width: 185, height: 32)
     /// Pestaña de calendario (preferencia del menú).
@@ -53,6 +56,9 @@ final class NotchViewModel {
     }
     /// Área que se ve con el notch abierto.
     private(set) var tab: NotchTab = .music
+    /// La última área que elegiste tú (con los iconos o deslizando). Los avisos y las actividades en
+    /// vivo cambian `tab` sin tocar esta.
+    private var chosenTab: NotchTab = .music
     /// Hacia dónde fue el último cambio (1: a la derecha, -1: a la izquierda), para la transición.
     private(set) var tabDirection: CGFloat = 1
     /// Zona donde el deslizamiento lateral es de la vista y no cambia de pestaña (la rueda de días),
@@ -69,10 +75,18 @@ final class NotchViewModel {
     private var pending: Task<Void, Never>?
     private var peekTask: Task<Void, Never>?
 
-    init(music: MusicService, calendar: CalendarService, shelf: ShelfStore) {
+    init(music: MusicService, calendar: CalendarService, shelf: ShelfStore, agents: AgentSessionStore) {
         self.music = music
         self.calendar = calendar
         self.shelf = shelf
+        self.agents = agents
+        agents.onAlert = { [weak self] alert in self?.presentAlert(alert) }
+        agents.onAlertResolved = { [weak self] _ in self?.alertResolved() }
+    }
+
+    /// Hay algo en vivo para las alas del notch cerrado: música o un agente trabajando.
+    var hasLiveActivity: Bool {
+        music.showsLiveActivity || agents.isActive
     }
 
     /// Tamaño del cuerpo (sin contar las orejas de arriba).
@@ -95,9 +109,15 @@ final class NotchViewModel {
     // MARK: - Pestañas
 
     /// Áreas con icono. El shelf está siempre, aunque esté vacío (para ir a soltar algo).
-    /// Los agentes, cuando lleguen, solo aparecerán con una sesión activa.
+    /// Los agentes solo aparecen con una sesión abierta (o mientras estás en su área).
     var tabs: [NotchTab] {
-        NotchTab.allCases.filter { $0 != .calendar || showsCalendar }
+        NotchTab.allCases.filter { tab in
+            switch tab {
+            case .music, .shelf: true
+            case .calendar: showsCalendar
+            case .agents: agents.hasSessions || self.tab == .agents
+            }
+        }
     }
 
     func tabs(on side: NotchTab.Side) -> [NotchTab] {
@@ -105,6 +125,13 @@ final class NotchViewModel {
     }
 
     func select(_ newTab: NotchTab) {
+        guard tabs.contains(newTab) else { return }
+        chosenTab = newTab
+        show(newTab)
+    }
+
+    /// Cambia de área sin que cuente como elegida por ti.
+    private func show(_ newTab: NotchTab) {
         guard newTab != tab, tabs.contains(newTab) else { return }
         tabDirection = newTab.rawValue > tab.rawValue ? 1 : -1
         withAnimation(NotchAnimation.tabSwitch) { tab = newTab }
@@ -151,6 +178,71 @@ final class NotchViewModel {
         }
     }
 
+    // MARK: - Avisos de agentes
+
+    /// El notch se abrió solo por un aviso, no porque pasaste el cursor.
+    private(set) var isOpenedByAlert = false
+    /// Cierre automático del aviso (aparte de `pending`, para no cortar una apertura a medias).
+    private var alertTask: Task<Void, Never>?
+    /// Cuánto queda abierto un aviso que no pide nada.
+    private static let alertDuration: Duration = .seconds(5)
+
+    /// El agente terminó, falló o te necesita: el notch se abre solo en el área de agentes.
+    /// - Terminó o falló: se cierra a los 5 s, salvo que tengas el cursor encima.
+    /// - Te necesita: queda abierto hasta que respondas (o pases el cursor y lo saques).
+    /// - Si lo abriste tú, no te cambia de área: solo suena.
+    private func presentAlert(_ alert: AgentAlert) {
+        guard NotchSettings.agentAlertEnabled(alert.kind) else { return }
+        if NotchSettings.agentAlertSound, let sound = NSSound(named: Self.soundName(alert.kind)) {
+            sound.volume = 0.6
+            sound.play()
+        }
+        if NotchSettings.haptics {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+        guard !isFileDragActive else { return }
+
+        switch state {
+        case .closed:
+            tabDirection = tab.rawValue < NotchTab.agents.rawValue ? 1 : -1
+            tab = .agents
+            isOpenedByAlert = true
+            pending?.cancel()
+            pending = Task { await open() }
+        case .open:
+            guard isOpenedByAlert else { return }
+            show(.agents)
+        }
+        // Se muestra el agente que avisó (no otro que esté trabajando) mientras siga abierto.
+        agents.focus(alert.sessionID)
+        scheduleAlertClose(after: alert.kind == .waiting ? nil : Self.alertDuration)
+    }
+
+    /// Respondiste en la terminal (o se cerró la sesión): si el notch se abrió por el aviso, se cierra.
+    private func alertResolved() {
+        scheduleAlertClose(after: .milliseconds(800))
+    }
+
+    /// `nil`: no se cierra solo.
+    private func scheduleAlertClose(after delay: Duration?) {
+        alertTask?.cancel()
+        guard let delay else { return }
+        alertTask = Task {
+            try? await Task.sleep(for: delay)
+            // Otra sesión te sigue esperando: queda abierto para ella.
+            guard !Task.isCancelled, isOpenedByAlert, state == .open, !isPointerInside, !agents.isWaiting else { return }
+            await close()
+        }
+    }
+
+    private static func soundName(_ kind: AgentAlert.Kind) -> NSSound.Name {
+        switch kind {
+        case .done: "Glass"
+        case .error: "Basso"
+        case .waiting: "Tink"
+        }
+    }
+
     // MARK: - Actividad en vivo (alas)
 
     /// Lo llama la vista cuando la música empieza o deja de sonar.
@@ -186,6 +278,9 @@ final class NotchViewModel {
     func hoverChanged(_ hovering: Bool) {
         pending?.cancel()
         if hovering {
+            // Llegaste al aviso con el cursor: desde ahora es un notch abierto normal.
+            alertTask?.cancel()
+            isOpenedByAlert = false
             withAnimation(NotchAnimation.hoverSwell) { isHovering = true }
             guard state == .closed else { return }
             // Toque en el trackpad apenas el cursor llega al notch (no al terminar de abrirse),
@@ -196,6 +291,13 @@ final class NotchViewModel {
             pending = Task {
                 try? await Task.sleep(for: NotchAnimation.hoverOpenDelay)
                 guard !Task.isCancelled else { return }
+                // Se abre en el área de lo que está en vivo en las alas. El contenido está oculto,
+                // así que el cambio no se anima.
+                let target = openingTab
+                if target != tab, tabs.contains(target) {
+                    tabDirection = tab.rawValue < target.rawValue ? 1 : -1
+                    tab = target
+                }
                 await open()
             }
         } else {
@@ -207,6 +309,14 @@ final class NotchViewModel {
                 await close()
             }
         }
+    }
+
+    /// Dónde se abre el notch al pasar el cursor: lo que está en vivo en las alas (el agente
+    /// trabajando o esperándote, si no la música sonando); sin nada en vivo, la última área que elegiste.
+    private var openingTab: NotchTab {
+        if agents.isActive { return .agents }
+        if music.showsLiveActivity { return .music }
+        return tabs.contains(chosenTab) ? chosenTab : .music
     }
 
     func open() async {
@@ -232,8 +342,10 @@ final class NotchViewModel {
             state = .closed
             isHovering = false
         }
+        isOpenedByAlert = false
+        agents.clearFocus()
         // Segunda etapa: si hay música, le salen las alas.
-        guard music.showsLiveActivity else { return }
+        guard hasLiveActivity else { return }
         peekTask = Task {
             try? await Task.sleep(for: NotchAnimation.peekAfterCloseDelay)
             guard !Task.isCancelled, state == .closed else { return }

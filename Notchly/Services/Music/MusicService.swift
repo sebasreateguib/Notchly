@@ -109,6 +109,8 @@ final class MusicService {
     // MARK: - Privado
 
     private func update(_ new: NowPlaying?) {
+        // Solo Apple Music y Spotify: un video del navegador cuenta como que no suena nada.
+        let new = new.flatMap { $0.isFromMusicApp ? $0 : nil }
         nowPlaying = new
         updateHiResArtwork(for: new)
         updateArtwork(new?.artworkData)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Ventana de ajustes (⌘, o "Ajustes…" en el icono de la barra de menú).
 /// Una pestaña por función, con todo lo que se puede prender o apagar.
@@ -8,15 +9,17 @@ struct SettingsView: View {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
             MusicSettings()
-                .tabItem { Label("Música", systemImage: "music.note") }
+                .tabItem { Label("Music", systemImage: "music.note") }
             CalendarSettings()
-                .tabItem { Label("Calendario", systemImage: "calendar") }
+                .tabItem { Label("Calendar", systemImage: "calendar") }
             ShelfSettings()
                 .tabItem { Label("Shelf", systemImage: "tray.full") }
             LockScreenSettings()
-                .tabItem { Label("Bloqueo", systemImage: "lock") }
+                .tabItem { Label("Lock Screen", systemImage: "lock") }
+            AgentSettings()
+                .tabItem { Label("Agents", systemImage: "sparkle") }
             AboutSettings()
-                .tabItem { Label("Acerca de", systemImage: "info.circle") }
+                .tabItem { Label("About", systemImage: "info.circle") }
         }
         .frame(width: 480)
     }
@@ -32,12 +35,12 @@ private struct GeneralSettings: View {
         Form {
             Section("Notch") {
                 Toggle(isOn: $glassBottom) {
-                    Text("Parte de abajo de cristal")
-                    Text("Liquid Glass transparente en la parte de abajo del notch abierto. Solo en macOS 26 o más nuevo.")
+                    Text("Glass bottom")
+                    Text("Clear Liquid Glass at the bottom of the open notch. macOS 26 or later only.")
                 }
                 Toggle(isOn: $haptics) {
-                    Text("Vibración al tocar el notch")
-                    Text("Un toque en el trackpad (Force Touch) cuando el cursor llega al notch o le acercas un archivo.")
+                    Text("Haptic feedback")
+                    Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
                 }
             }
         }
@@ -51,20 +54,20 @@ private struct MusicSettings: View {
 
     var body: some View {
         Form {
-            Section("Carátulas") {
+            Section("Artwork") {
                 Toggle(isOn: $hiResArtwork) {
-                    Text("Carátulas en alta calidad")
-                    Text("Busca la carátula en iTunes (2000 × 2000) en vez de usar la de macOS (600 × 600). Le dice a Apple qué canción suena.")
+                    Text("High-resolution artwork")
+                    Text("Looks up the artwork on iTunes (2000 × 2000) instead of using the one from macOS (600 × 600). This tells Apple what song is playing.")
                 }
                 LabeledContent {
-                    Button("Borrar") {
+                    Button("Clear") {
                         ITunesArtworkLookup.clearCache()
                         cacheSize = ITunesArtworkLookup.cacheSize()
                     }
                     .disabled(cacheSize == 0)
                 } label: {
-                    Text("Caché de carátulas")
-                    Text("\(ByteCountFormatter.string(fromByteCount: Int64(cacheSize), countStyle: .file)) de 200 MB. Se vuelven a bajar cuando hagan falta.")
+                    Text("Artwork cache")
+                    Text("\(ByteCountFormatter.string(fromByteCount: Int64(cacheSize), countStyle: .file)) of 200 MB. Artwork is downloaded again when needed.")
                 }
             }
         }
@@ -80,12 +83,12 @@ private struct CalendarSettings: View {
         Form {
             Section {
                 Toggle(isOn: $showCalendar) {
-                    Text("Mostrar calendario")
-                    Text("El área de calendario en el notch abierto.")
+                    Text("Show calendar")
+                    Text("The calendar area in the open notch.")
                 }
                 Toggle(isOn: $hideAllDayEvents) {
-                    Text("Ocultar eventos de todo el día")
-                    Text("Cumpleaños, feriados y otros eventos sin hora.")
+                    Text("Hide all-day events")
+                    Text("Birthdays, holidays and other events without a time.")
                 }
                 .disabled(!showCalendar)
             }
@@ -101,22 +104,22 @@ private struct ShelfSettings: View {
         Form {
             Section {
                 LabeledContent {
-                    Button("Vaciar", role: .destructive) { confirmClear = true }
+                    Button("Clear", role: .destructive) { confirmClear = true }
                 } label: {
-                    Text("Vaciar shelf")
-                    Text("Quita todo lo guardado. Los archivos originales no se borran.")
+                    Text("Clear shelf")
+                    Text("Removes everything in the shelf. Your original files are not deleted.")
                 }
             } footer: {
-                Text("Arrastra un archivo, link o texto hasta el notch para guardarlo en el shelf.")
+                Text("Drag a file, link or text to the notch to keep it in the shelf.")
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("¿Vaciar el shelf?", isPresented: $confirmClear) {
-            Button("Vaciar", role: .destructive) {
+        .confirmationDialog("Clear the shelf?", isPresented: $confirmClear) {
+            Button("Clear", role: .destructive) {
                 NotificationCenter.default.post(name: NotchSettings.clearShelfNotification, object: nil)
             }
         } message: {
-            Text("Los archivos originales no se borran.")
+            Text("Your original files are not deleted.")
         }
     }
 }
@@ -128,20 +131,90 @@ private struct LockScreenSettings: View {
         Form {
             Section {
                 Toggle(isOn: $lockScreenPlayer) {
-                    Text("Carátula en la pantalla bloqueada")
-                    Text("Con música sonando, la carátula a pantalla completa al bloquear. Una tecla o un clic la reduce a un mini reproductor.")
+                    Text("Artwork on the lock screen")
+                    Text("While music is playing, shows the artwork full screen when you lock your Mac. Press a key or click to shrink it to a mini player.")
                 }
                 LabeledContent {
-                    Button("Probar") {
+                    Button("Preview") {
                         NotificationCenter.default.post(name: LockScreenWindowController.previewNotification, object: nil)
                     }
                 } label: {
-                    Text("Vista previa")
-                    Text("Muestra la carátula sin bloquear la Mac. Esc para cerrarla.")
+                    Text("Preview")
+                    Text("Shows the artwork without locking your Mac. Press Esc to close it.")
                 }
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct AgentSettings: View {
+    private let library = AgentIconLibrary.shared
+    @State private var error: String?
+    @AppStorage(NotchSettings.agentAlertDoneKey) private var alertDone = NotchSettings.agentAlertDefault
+    @AppStorage(NotchSettings.agentAlertErrorKey) private var alertError = NotchSettings.agentAlertDefault
+    @AppStorage(NotchSettings.agentAlertWaitingKey) private var alertWaiting = NotchSettings.agentAlertDefault
+    @AppStorage(NotchSettings.agentAlertSoundKey) private var alertSound = NotchSettings.agentAlertDefault
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $alertDone) {
+                    Text("When a task finishes")
+                    Text("With a summary of what it did. Closes after 5 seconds. Tasks shorter than 5 seconds don't notify.")
+                }
+                Toggle(isOn: $alertWaiting) {
+                    Text("When it asks for permission or asks you something")
+                    Text("Stays open until you answer in the terminal.")
+                }
+                Toggle(isOn: $alertError) {
+                    Text("When it fails")
+                    Text("For example, when you hit your usage limit or the connection drops.")
+                }
+                Toggle(isOn: $alertSound) {
+                    Text("Sound")
+                    Text("A different sound for each notification.")
+                }
+                .disabled(!alertDone && !alertWaiting && !alertError)
+            } header: {
+                Text("Open the notch")
+            } footer: {
+                Text("If the notch is already open, it stays on the current area and only plays the sound.")
+            }
+            Section {
+                LabeledContent {
+                    HStack(spacing: 10) {
+                        AgentGlyph(agent: .claude, state: .thinking, size: 24)
+                            .frame(width: 32, height: 32)
+                        Button("Choose…", action: pickIcon)
+                        if library.icon(for: .claude) != nil {
+                            Button("Remove") { library.removeIcon(for: .claude) }
+                        }
+                    }
+                } label: {
+                    Text("Claude icon")
+                    Text("An SVG, PDF or PNG. Stored only on your Mac. Without one, Notchly uses its own mascot.")
+                }
+                if let error {
+                    Text(error).foregroundStyle(.red).font(.caption)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func pickIcon() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.svg, .pdf, .png]
+        panel.allowsMultipleSelection = false
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try library.setIcon(from: url, for: .claude)
+            error = nil
+        } catch {
+            self.error = "Couldn't use that file: \(error.localizedDescription)"
+        }
     }
 }
 
@@ -152,19 +225,19 @@ private struct AboutSettings: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: "capsule.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 96, height: 96)
             Text("Notchly")
                 .font(.title2.bold())
-            Text("Versión \(version)")
+            Text("Version \(version)")
                 .foregroundStyle(.secondary)
             Text("Your notch was dead space. Now it plays music.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Link("github.com/sebasreateguib/Notchly", destination: URL(string: "https://github.com/sebasreateguib/Notchly")!)
                 .font(.callout)
-            Text("Open source, licencia GPL-3.0. Usa código de boring.notch y mediaremote-adapter.")
+            Text("Open source, GPL-3.0 license. Uses code from boring.notch and mediaremote-adapter.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

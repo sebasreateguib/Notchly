@@ -112,7 +112,7 @@ struct MusicPlayerView: View {
         VStack(spacing: 6) {
             Image(systemName: music.isAvailable ? "music.note" : "exclamationmark.triangle")
                 .font(.system(size: 22))
-            Text(music.isAvailable ? "No hay música sonando" : "Falta el adaptador de música")
+            Text(music.isAvailable ? "Nothing playing" : "Music adapter missing")
                 .font(.system(size: 13))
         }
         .foregroundStyle(.white.opacity(0.5))
