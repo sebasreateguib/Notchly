@@ -17,4 +17,12 @@ enum NotchSettings {
     static var hiResArtwork: Bool {
         UserDefaults.standard.object(forKey: hiResArtworkKey) as? Bool ?? hiResArtworkDefault
     }
+
+    /// Columna de calendario en el notch abierto.
+    static let showCalendarKey = "showCalendar"
+    static let showCalendarDefault = true
+
+    /// Oculta los eventos de todo el día (cumpleaños, feriados…).
+    static let hideAllDayEventsKey = "hideAllDayEvents"
+    static let hideAllDayEventsDefault = false
 }

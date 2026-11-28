@@ -24,6 +24,12 @@ targets:
         CFBundleDisplayName: Notchy
         LSUIElement: true          # sin icono en el Dock
         NSHumanReadableCopyright: "Licencia GPL-3.0"
+        NSCalendarsFullAccessUsageDescription: "Notchy muestra tus próximos eventos en el notch."
+    entitlements:
+      path: Notchy/Notchy.entitlements
+      properties:
+        # Con Hardened Runtime, macOS no pide permiso de Calendario sin este entitlement.
+        com.apple.security.personal-information.calendars: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.notchy.Notchy

@@ -6,6 +6,8 @@ struct NotchyApp: App {
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.lockScreenPlayerKey) private var lockScreenPlayer = NotchSettings.lockScreenPlayerDefault
     @AppStorage(NotchSettings.hiResArtworkKey) private var hiResArtwork = NotchSettings.hiResArtworkDefault
+    @AppStorage(NotchSettings.showCalendarKey) private var showCalendar = NotchSettings.showCalendarDefault
+    @AppStorage(NotchSettings.hideAllDayEventsKey) private var hideAllDayEvents = NotchSettings.hideAllDayEventsDefault
 
     var body: some Scene {
         // App sin Dock (LSUIElement): el único menú es este icono en la barra.
@@ -16,6 +18,10 @@ struct NotchyApp: App {
             Button("Probar pantalla bloqueada") {
                 NotificationCenter.default.post(name: LockScreenWindowController.previewNotification, object: nil)
             }
+            Divider()
+            Toggle("Mostrar calendario", isOn: $showCalendar)
+            Toggle("Ocultar eventos de todo el día", isOn: $hideAllDayEvents)
+                .disabled(!showCalendar)
             Divider()
             Button("Salir de Notchy") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")

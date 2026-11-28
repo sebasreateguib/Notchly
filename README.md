@@ -313,7 +313,10 @@ Escucha `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked` por `Distribut
 - [ ] Otros agentes más adelante (Codex, Gemini CLI, Cursor).
 
 ### Fase 5: Calendario y shelf (**prioridad #4**)
-- [ ] Calendario (EventKit): eventos de hoy y mañana.
+- [x] Calendario (EventKit): tira de 7 días y eventos del día elegido, a la derecha del reproductor (primera versión).
+- [ ] Elegir qué calendarios se muestran.
+- [ ] Recordatorios con checkbox.
+- [ ] Aviso en el `peek` antes de una reunión, con botón para unirse.
 - [ ] Shelf de archivos (drag & drop, AirDrop y compartir).
 
 ### Fase 6: Pantalla bloqueada (**prioridad #5**)
