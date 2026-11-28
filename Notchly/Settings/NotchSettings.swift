@@ -56,4 +56,12 @@ enum NotchSettings {
     static var agentAlertSound: Bool {
         UserDefaults.standard.object(forKey: agentAlertSoundKey) as? Bool ?? agentAlertDefault
     }
+
+    /// Contestar los permisos de los agentes desde el notch (Allow / Deny).
+    static let permissionsFromNotchKey = "permissionsFromNotch"
+    static let permissionsFromNotchDefault = true
+
+    static var permissionsFromNotch: Bool {
+        UserDefaults.standard.object(forKey: permissionsFromNotchKey) as? Bool ?? permissionsFromNotchDefault
+    }
 }

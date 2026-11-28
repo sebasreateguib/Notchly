@@ -21,7 +21,13 @@ struct AgentsView: View {
             if let session = store.current {
                 VStack(alignment: .leading, spacing: 10) {
                     header(session)
-                    if showsSessions {
+                    if let permission = store.permission(for: session.id) {
+                        // Un permiso pendiente gana a todo: es lo único que necesita algo de ti.
+                        PermissionCard(permission: permission, accent: session.agent.color) { answer in
+                            store.answer(permission, with: answer)
+                        }
+                        .transition(.blurReplace)
+                    } else if showsSessions {
                         sessionList(current: session)
                             .transition(.blurReplace)
                     } else {
@@ -30,6 +36,7 @@ struct AgentsView: View {
                     }
                 }
                 .animation(.smooth(duration: 0.25), value: showsSessions)
+                .animation(.smooth(duration: 0.25), value: store.permission(for: session.id)?.id)
             } else {
                 emptyState
             }
@@ -358,5 +365,80 @@ private struct WorkingBar: View {
             }
             .frame(height: 3)
         }
+    }
+}
+
+/// Lo que el agente quiere hacer, con los botones para contestar:
+/// - **Allow**: solo esta vez.
+/// - **Always allow**: agrega la regla que sugiere Claude Code (si hay una).
+/// - **Deny**: el agente sigue sin hacerlo.
+/// - **Terminal**: no decide aquí; Claude Code pregunta en la terminal como siempre.
+private struct PermissionCard: View {
+    let permission: AgentPermission
+    let accent: Color
+    let onAnswer: (AgentPermission.Answer) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: permission.symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.yellow)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(.yellow.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(permission.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if !permission.detail.isEmpty {
+                        Text(permission.detail)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.72))
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 6) {
+                Button("Terminal") { onAnswer(.terminal) }
+                    .buttonStyle(PermissionButtonStyle(kind: .quiet))
+                    .help("Answer in the terminal instead")
+                Spacer(minLength: 4)
+                if let rule = permission.alwaysRule {
+                    Button("Always allow") { onAnswer(.allowAlways) }
+                        .buttonStyle(PermissionButtonStyle(kind: .secondary))
+                        .help("Allow now and add: \(rule)")
+                }
+                Button("Deny") { onAnswer(.deny) }
+                    .buttonStyle(PermissionButtonStyle(kind: .secondary))
+                Button("Allow") { onAnswer(.allow) }
+                    .buttonStyle(PermissionButtonStyle(kind: .primary))
+            }
+        }
+    }
+}
+
+private struct PermissionButtonStyle: ButtonStyle {
+    enum Kind { case primary, secondary, quiet }
+    let kind: Kind
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(kind == .primary ? .black : .white.opacity(kind == .quiet ? 0.5 : 0.9))
+            .padding(.horizontal, kind == .quiet ? 4 : 12)
+            .padding(.vertical, 5)
+            .background {
+                if kind != .quiet {
+                    Capsule().fill(kind == .primary ? .white : .white.opacity(0.13))
+                }
+            }
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.smooth(duration: 0.12), value: configuration.isPressed)
     }
 }

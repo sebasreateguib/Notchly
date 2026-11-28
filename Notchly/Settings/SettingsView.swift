@@ -155,6 +155,7 @@ private struct AgentSettings: View {
     @AppStorage(NotchSettings.agentAlertErrorKey) private var alertError = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertWaitingKey) private var alertWaiting = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertSoundKey) private var alertSound = NotchSettings.agentAlertDefault
+    @AppStorage(NotchSettings.permissionsFromNotchKey) private var permissionsFromNotch = NotchSettings.permissionsFromNotchDefault
 
     var body: some View {
         Form {
@@ -180,6 +181,12 @@ private struct AgentSettings: View {
                 Text("Open the notch")
             } footer: {
                 Text("If the notch is already open, it stays on the current area and only plays the sound.")
+            }
+            Section("Permissions") {
+                Toggle(isOn: $permissionsFromNotch) {
+                    Text("Answer permission requests in the notch")
+                    Text("Allow or deny what Claude Code wants to do without going to the terminal. Choose Terminal to answer there instead.")
+                }
             }
             Section {
                 LabeledContent {

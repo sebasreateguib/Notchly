@@ -26,6 +26,9 @@ struct AgentEvent: Decodable, Sendable {
     /// `StopFailure`: qué falló (`rate_limit`, `authentication_failed`…) y el detalle.
     let error: String?
     let errorDetails: String?
+    /// `PermissionRequest`: las reglas que Claude Code sugiere para "permitir siempre". Se devuelven
+    /// tal cual si eliges esa opción.
+    let permissionSuggestions: JSONValue?
     let agent: AgentKind
 
     enum CodingKeys: String, CodingKey {
@@ -42,6 +45,7 @@ struct AgentEvent: Decodable, Sendable {
         case lastAssistantMessage = "last_assistant_message"
         case error
         case errorDetails = "error_details"
+        case permissionSuggestions = "permission_suggestions"
         case agent = "notchly_agent"
         // Solo Cursor.
         case conversationID = "conversation_id"
@@ -74,6 +78,7 @@ struct AgentEvent: Decodable, Sendable {
         var errorKind = try? container.decodeIfPresent(String.self, forKey: .error)
         var details = try? container.decodeIfPresent(String.self, forKey: .errorDetails)
         agent = (try? container.decodeIfPresent(AgentKind.self, forKey: .agent)) ?? .claude
+        permissionSuggestions = try? container.decodeIfPresent(JSONValue.self, forKey: .permissionSuggestions)
 
         guard let cursorEvent = CursorHooks.claudeEvent(for: event) else {
             hookEventName = event

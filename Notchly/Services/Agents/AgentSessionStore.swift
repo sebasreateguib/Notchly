@@ -146,6 +146,13 @@ final class AgentSessionStore {
     var onAlert: ((AgentAlert) -> Void)?
     /// Una sesión que te esperaba ya siguió (respondiste en la terminal) o se cerró.
     var onAlertResolved: ((String) -> Void)?
+    /// Elegiste contestar un permiso en la terminal: el notch se cierra aunque la sesión siga esperando.
+    var onAlertDismissed: (() -> Void)?
+
+    /// Permisos esperando tu respuesta, uno por sesión (ver AgentPermission).
+    private(set) var permissions: [String: AgentPermission] = [:]
+    /// La conexión con el helper de cada permiso, para contestarle.
+    private var permissionReplies: [UUID: AgentReply] = [:]
     /// La sesión del aviso que abrió el notch: se muestra mientras sigue abierto (ver `focus`).
     private(set) var focusedSessionID: String?
     /// La sesión que elegiste en la lista del área de agentes. Dura hasta que se cierra el notch.
@@ -255,11 +262,83 @@ final class AgentSessionStore {
     // MARK: - Eventos
 
     /// Un mensaje crudo del socket.
-    func handle(_ data: Data) {
+    /// Un mensaje crudo del socket. `reply` solo se usa para los permisos; para lo demás, al soltarlo
+    /// se cierra la conexión sin respuesta.
+    func handle(_ data: Data, reply: AgentReply? = nil) {
         do {
-            apply(try JSONDecoder().decode(AgentEvent.self, from: data))
+            let event = try JSONDecoder().decode(AgentEvent.self, from: data)
+            if event.hookEventName == "PermissionRequest", let reply {
+                receivePermission(event, reply: reply)
+            }
+            apply(event)
         } catch {
             log.error("Invalid agent event: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Permisos
+
+    /// El permiso pendiente de una sesión.
+    func permission(for sessionID: String) -> AgentPermission? {
+        permissions[sessionID]
+    }
+
+    /// Lo contestaste en el notch.
+    func answer(_ permission: AgentPermission, with answer: AgentPermission.Answer) {
+        guard let reply = permissionReplies.removeValue(forKey: permission.id) else { return }
+        permissions[permission.sessionID] = nil
+        reply.send(permission.response(answer))
+        log.info("Permission \(String(describing: answer), privacy: .public) for \(permission.tool, privacy: .public)")
+
+        guard var session = sessions[permission.sessionID] else { return }
+        if answer == .terminal {
+            // Claude Code pregunta ahora en la terminal: la sesión sigue esperando, pero el notch se va.
+            onAlertDismissed?()
+            return
+        }
+        session.state = .thinking
+        session.lastEventAt = Date()
+        withAnimation(.smooth(duration: 0.3)) { sessions[permission.sessionID] = session }
+        resolveDisplayed()
+        onAlertResolved?(permission.sessionID)
+    }
+
+    private func receivePermission(_ event: AgentEvent, reply: AgentReply) {
+        guard NotchSettings.permissionsFromNotch else { return reply.send(nil) }
+        cancelPermission(for: event.sessionID)
+        let permission = AgentPermission(event: event)
+        permissions[event.sessionID] = permission
+        permissionReplies[permission.id] = reply
+        let id = permission.id
+        // Si el helper se va antes (se cansó de esperar o Claude Code lo cortó), la pregunta se quita.
+        reply.watchDisconnect { [weak self] in
+            Task { @MainActor in self?.dropPermission(id) }
+        }
+    }
+
+    /// Ya no hace falta contestar (la sesión siguió por otro lado): se suelta sin decisión.
+    private func cancelPermission(for sessionID: String) {
+        guard let permission = permissions.removeValue(forKey: sessionID) else { return }
+        permissionReplies.removeValue(forKey: permission.id)?.send(nil)
+    }
+
+    private func dropPermission(_ id: UUID) {
+        guard permissionReplies.removeValue(forKey: id) != nil,
+              let sessionID = permissions.first(where: { $0.value.id == id })?.key else { return }
+        permissions[sessionID] = nil
+        log.info("Permission request withdrawn (the hook stopped waiting)")
+    }
+
+    /// Un evento que muestra que el permiso pendiente ya se resolvió en otra parte (por ejemplo,
+    /// contestaste en la terminal y la herramienta corrió).
+    private func supersedes(_ event: AgentEvent, _ permission: AgentPermission) -> Bool {
+        switch event.hookEventName {
+        case "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd", "Interrupted":
+            return true
+        case "PostToolUse", "PostToolUseFailure":
+            return event.toolName == permission.tool && event.toolInput == permission.input
+        default:
+            return false
         }
     }
 
@@ -272,6 +351,9 @@ final class AgentSessionStore {
         }
         session.lastEventAt = Date()
         let wasWaiting = session.state == .waiting
+        if let pending = permissions[event.sessionID], supersedes(event, pending) {
+            cancelPermission(for: event.sessionID)
+        }
         var alert: AgentAlert.Kind?
 
         switch event.hookEventName {
@@ -312,6 +394,13 @@ final class AgentSessionStore {
             }
             session.currentFile?.isWriting = false
             session.state = next
+
+        case "PermissionRequest":
+            // Solo si se contesta desde el notch; si no, llega el aviso de siempre (Notification).
+            guard let permission = permissions[event.sessionID] else { break }
+            session.state = .waiting
+            session.lastMessage = "\(permission.title): \(permission.detail)"
+            alert = .waiting
 
         case "Notification":
             // "Esperando tu mensaje" (idle_prompt) llega un rato después de terminar: no es una pregunta.

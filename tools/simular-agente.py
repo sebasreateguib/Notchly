@@ -8,6 +8,8 @@ Uso:  python3 tools/simular-agente.py [--rapido] [--permiso] [--agente NOMBRE]
   --falla           la tarea termina con un error de la API (StopFailure) en vez de Stop
   --cursor          manda los eventos con el formato de los hooks de Cursor (implica --agente cursor)
   --demo            pasa por todos los estados (y animaciones) del agente, uno por uno, con pausas largas
+  --permiso-notch   a mitad de la tarea pide permiso para un comando, como el hook real: espera lo que
+                    elijas en el notch (Allow, Always allow, Deny o Terminal) y lo muestra
   --agente NOMBRE   claude (por defecto), codex, cursor, opencode o antigravity
 """
 import json
@@ -130,6 +132,28 @@ def enviar_rapido(evento, **campos):
 if "--demo" in sys.argv:
     demo()
 
+
+HELPER = os.path.expanduser("~/Library/Application Support/com.notchly.Notchly/bin/notchly-hook")
+
+
+def pedir_permiso(comando):
+    """Como el hook PermissionRequest de Claude Code: pasa por el helper real y espera la respuesta."""
+    import subprocess
+    evento = {"session_id": SESSION, "hook_event_name": "PermissionRequest", "cwd": CWD,
+              "tool_name": "Bash", "tool_input": {"command": comando, "description": "Clean the build"},
+              "permission_suggestions": [{"type": "addRules", "behavior": "allow", "destination": "localSettings",
+                                          "rules": [{"toolName": "Bash", "ruleContent": "rm -rf build:*"}]}]}
+    print("→ PermissionRequest Bash (esperando tu respuesta en el notch…)")
+    salida = subprocess.run([HELPER, AGENTE, "PermissionRequest"], input=json.dumps(evento).encode(),
+                            capture_output=True, timeout=300).stdout.decode().strip()
+    if not salida:
+        print("  Sin decisión: Claude Code preguntaría en la terminal.")
+        return None
+    decision = json.loads(salida)["hookSpecificOutput"]["decision"]
+    extra = " + regla guardada" if "updatedPermissions" in decision else ""
+    print(f"  Decisión: {decision['behavior']}{extra}")
+    return decision["behavior"]
+
 enviar("SessionStart", source="startup")
 enviar("UserPromptSubmit", prompt="Add haptic feedback when the notch opens")
 herramienta("Read", file_path=f"{CWD}/README.md")
@@ -139,6 +163,13 @@ if "--permiso" in sys.argv:
     enviar("Notification", message="Claude needs your permission to use Bash",
            notification_type="permission_prompt")
     time.sleep(PAUSA * 2)
+if "--permiso-notch" in sys.argv:
+    comando = "rm -rf build && xcodebuild -scheme Notchly build"
+    enviar("PreToolUse", tool_name="Bash", tool_input={"command": comando})
+    if pedir_permiso(comando) == "allow":
+        enviar("PostToolUse", tool_name="Bash", tool_input={"command": comando}, tool_response={"success": True})
+    else:
+        enviar("PostToolUseFailure", tool_name="Bash", tool_input={"command": comando})
 herramienta("Edit", file_path=f"{CWD}/Notchly/Notch/NotchViewModel.swift",
             old_string="func hoverChanged(_ hovering: Bool) {\n    pending?.cancel()",
             new_string="func hoverChanged(_ hovering: Bool) {\n    pending?.cancel()\n    if hovering {\n        haptic()\n    }\n    // ...\n")

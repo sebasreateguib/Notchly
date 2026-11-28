@@ -82,6 +82,7 @@ final class NotchViewModel {
         self.agents = agents
         agents.onAlert = { [weak self] alert in self?.presentAlert(alert) }
         agents.onAlertResolved = { [weak self] _ in self?.alertResolved() }
+        agents.onAlertDismissed = { [weak self] in self?.scheduleAlertClose(after: .milliseconds(300), force: true) }
     }
 
     /// Hay algo en vivo para las alas del notch cerrado: música o un agente trabajando.
@@ -223,14 +224,18 @@ final class NotchViewModel {
         scheduleAlertClose(after: .milliseconds(800))
     }
 
-    /// `nil`: no se cierra solo.
-    private func scheduleAlertClose(after delay: Duration?) {
+    /// `nil`: no se cierra solo. `force`: se cierra aunque alguna sesión siga esperando (elegiste
+    /// contestar en la terminal).
+    private func scheduleAlertClose(after delay: Duration?, force: Bool = false) {
         alertTask?.cancel()
         guard let delay else { return }
         alertTask = Task {
             try? await Task.sleep(for: delay)
             // Otra sesión te sigue esperando: queda abierto para ella.
-            guard !Task.isCancelled, isOpenedByAlert, state == .open, !isPointerInside, !agents.isWaiting else { return }
+            guard !Task.isCancelled, state == .open else { return }
+            if !force {
+                guard isOpenedByAlert, !isPointerInside, !agents.isWaiting else { return }
+            }
             await close()
         }
     }

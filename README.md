@@ -57,6 +57,7 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
   - **Finished:** a summary of the agent's last message (lead sentence plus bullet points) and the steps, files and lines it changed. It closes after 5 seconds.
   - **Needs you:** it stays open until you answer in the terminal.
   - Each notification has its own sound, and every type can be turned off in Settings.
+- **Permissions from the notch.** When Claude Code asks for permission, the notch shows what it wants to do (the command, file, link or MCP tool) with **Allow**, **Always allow**, **Deny** and **Terminal** buttons. **Always allow** also saves the rule Claude Code suggests. **Terminal** hands the question back to the terminal as usual.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
 
 ## Requirements
@@ -86,7 +87,7 @@ Agents talk to Notchly through their hooks. Each hook runs a tiny helper, `notch
 ~/Library/Application Support/com.notchly.Notchly/bin/notchly-hook
 ```
 
-The helper never slows an agent down. It prints nothing, always exits successfully, and quits immediately when Notchly isn't running.
+The helper never slows an agent down. It always exits successfully and quits immediately when Notchly isn't running. It prints nothing, except for the two hooks that expect an answer: a permission decision, and Cursor's `beforeSubmitPrompt`.
 
 ### Claude Code
 
@@ -105,6 +106,22 @@ Add this entry to each of these events in `~/.claude/settings.json`: `SessionSta
 ```
 
 `"async": true` lets Claude Code carry on without waiting for the hook.
+
+To answer permission requests from the notch, also add this entry to `PermissionRequest`. It isn't async, because it waits for your answer:
+
+```json
+{
+  "hooks": [
+    {
+      "type": "command",
+      "command": "\"$HOME/Library/Application Support/com.notchly.Notchly/bin/notchly-hook\" claude PermissionRequest",
+      "timeout": 300
+    }
+  ]
+}
+```
+
+If Notchly isn't running, you choose **Terminal**, or you don't answer within about 5 minutes, the helper returns no decision and Claude Code asks in the terminal as usual. You can turn this off in Settings → Agents → Permissions.
 
 ### Cursor
 
@@ -129,6 +146,7 @@ Two details about Cursor:
 python3 tools/simular-agente.py              # a full task, step by step
 python3 tools/simular-agente.py --demo       # every state and animation, one by one
 python3 tools/simular-agente.py --permiso    # asks for permission halfway through
+python3 tools/simular-agente.py --permiso-notch  # waits for your answer in the notch
 python3 tools/simular-agente.py --falla      # ends with an API error
 python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event format
 ```
@@ -142,7 +160,7 @@ python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event 
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
 | Lock Screen | Artwork on the lock screen, preview |
-| Agents | Which events open the notch (finished, needs you, failed), sound, custom Claude icon |
+| Agents | Which events open the notch (finished, needs you, failed), sound, permissions from the notch, custom Claude icon |
 
 ## Privacy
 

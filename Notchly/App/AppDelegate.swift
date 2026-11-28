@@ -15,8 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Los hooks de los agentes mandan sus eventos a este socket (ver AgentSocketServer).
         let agents = self.agents
-        let server = AgentSocketServer { data in
-            Task { @MainActor in agents.handle(data) }
+        let server = AgentSocketServer { data, reply in
+            Task { @MainActor in agents.handle(data, reply: reply) }
         }
         server.start()
         agentServer = server
