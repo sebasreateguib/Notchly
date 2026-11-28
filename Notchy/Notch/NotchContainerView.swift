@@ -9,6 +9,7 @@ struct NotchContainerView: View {
     var body: some View {
         let size = model.bodySize
         let radii = model.radii
+        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height)
 
         VStack(spacing: 0) {
             // Franja negra fuera de la pantalla que se superpone con el borde de arriba de la forma,
@@ -30,17 +31,30 @@ struct NotchContainerView: View {
             .zIndex(1)
             .allowsHitTesting(false)
 
-            ZStack(alignment: .top) {
-                NotchBackground(
-                    shape: NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom),
-                    glass: glassBottom && model.state == .open
-                )
-
-                content
-                    .padding(.horizontal, radii.top + 16)
-                    .padding(.top, model.notchSize.height + 4)
+            // El contenido va en overlays y no en un ZStack: un overlay nunca cambia el tamaño de la forma.
+            // (En un ZStack, el reproductor abierto, aunque esté oculto, agrandaba el contenedor y
+            // dejaba las alas fuera de la parte visible.)
+            NotchBackground(
+                shape: NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom),
+                glass: glassBottom && model.state == .open
+            )
+            .overlay(alignment: .top) {
+                // Contenido abierto con tamaño fijo: así no se reacomoda mientras la forma crece.
+                MusicPlayerView(music: model.music)
+                    .padding(NotchGeometry.openPadding)
+                    .padding(.top, model.notchSize.height)
+                    .frame(width: openSize.width, height: openSize.height, alignment: .top)
                     .opacity(model.isContentVisible ? 1 : 0)
                     .blur(radius: model.isContentVisible ? 0 : NotchAnimation.contentBlur)
+                    .allowsHitTesting(model.isContentVisible)
+            }
+            .overlay(alignment: .top) {
+                // Alas con el notch cerrado.
+                MusicPeekView(music: model.music)
+                    .frame(width: size.width, height: model.notchSize.height)
+                    .opacity(model.isPeekContentVisible ? 1 : 0)
+                    .blur(radius: model.isPeekContentVisible ? 0 : NotchAnimation.contentBlur)
+                    .allowsHitTesting(false)
             }
             .frame(width: size.width + 2 * radii.top, height: size.height)
             .clipShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
@@ -51,20 +65,8 @@ struct NotchContainerView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    /// Contenido provisional, hasta que llegue la música (Fase 3).
-    private var content: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(.orange.gradient)
-                .frame(width: 50, height: 50)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Notchy").font(.headline)
-                Text("Fase 1: ventana y animación").font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer()
+        .onChange(of: model.music.showsLiveActivity, initial: true) { _, active in
+            model.liveActivityChanged(active)
         }
-        .foregroundStyle(.white)
     }
 }

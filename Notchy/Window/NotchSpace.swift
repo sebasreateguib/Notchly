@@ -12,15 +12,19 @@ import AppKit
 /// avaidyam/Parrot (MPL-2.0).
 @MainActor
 final class NotchSpace {
+    /// Nivel reservado por macOS para notificaciones sobre la pantalla bloqueada
+    /// (`kSLSSpaceAbsoluteLevelNotificationCenterAtScreenLock`).
+    static let lockScreenLevel: Int32 = 400
+
     private let connection: CGSConnectionID
     private let identifier: CGSSpaceID
     private var windowNumbers: Set<Int> = []
 
-    init() {
+    init(level: Int32 = Int32.max) {
         connection = _CGSDefaultConnection()
         // El flag tiene que ser 1: con otro valor, Finder dibuja los iconos del escritorio en este Space.
         identifier = CGSSpaceCreate(connection, 1, nil)
-        CGSSpaceSetAbsoluteLevel(connection, identifier, Int32.max)
+        CGSSpaceSetAbsoluteLevel(connection, identifier, level)
         CGSShowSpaces(connection, [NSNumber(value: identifier)] as CFArray)
     }
 

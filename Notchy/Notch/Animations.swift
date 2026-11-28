@@ -15,6 +15,9 @@ enum NotchAnimation {
     static let contentIn = Animation.easeOut(duration: 0.06)
     static let contentInDelay: Duration = .milliseconds(175)
 
+    /// Al cerrar con música: tiempo entre que el notch vuelve a su tamaño y le salen las alas.
+    static let peekAfterCloseDelay: Duration = .milliseconds(250)
+
     /// Del hover swell a la apertura.
     static let hoverOpenDelay: Duration = .milliseconds(250)
     /// Margen de gracia al salir con el cursor, para que no parpadee.

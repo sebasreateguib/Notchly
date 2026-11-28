@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum NotchGeometry {
     /// Tamaño del notch físico. En pantallas sin notch, una barra simulada del alto de la barra de menú.
@@ -24,7 +25,18 @@ enum NotchGeometry {
 
     // Tamaños medidos en Droppy (docs/referencias/droppy-animaciones.md).
     static let hoverGrowth = CGSize(width: 32, height: 4)
-    static let openSize = CGSize(width: 334, height: 152)
+    /// Ancho de cada ala del `peek`. Droppy usa ~40 pt; con 30 queda más compacto, como boring.notch.
+    static let peekWingWidth: CGFloat = 30
+    /// Margen alrededor del contenido abierto.
+    static let openPadding = EdgeInsets(top: 10, leading: 22, bottom: 20, trailing: 22)
+
+    /// Notch abierto: el contenido (reproductor) empieza debajo del notch físico.
+    static func openSize(notchHeight: CGFloat) -> CGSize {
+        let player: CGFloat = MusicPlayerView.artworkSize + MusicPlayerView.columnSpacing + MusicPlayerView.columnWidth
+        let width: CGFloat = openPadding.leading + player + openPadding.trailing
+        let height: CGFloat = notchHeight + openPadding.top + MusicPlayerView.artworkSize + openPadding.bottom
+        return CGSize(width: width, height: height)
+    }
 
     // Radios: cerrado se funde con el notch físico, abierto es más redondo.
     static let closedRadii = (top: CGFloat(6), bottom: CGFloat(14))

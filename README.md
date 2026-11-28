@@ -19,10 +19,15 @@ Segunda fase: notificaciones y aprobaciones de agentes de IA (estilo [Coucou](ht
 ## 0. Desarrollo
 
 ```sh
-brew install xcodegen     # una sola vez
-xcodegen                  # genera Notchy.xcodeproj desde project.yml
-open Notchy.xcodeproj     # y Cmd + R
+brew install xcodegen cmake       # una sola vez
+git submodule update --init       # baja mediaremote-adapter (música)
+xcodegen                          # genera Notchy.xcodeproj desde project.yml
+open Notchy.xcodeproj             # y Cmd + R
 ```
+
+La música usa [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3), como
+submódulo en `Vendor/`. Se compila desde el código fuente en cada build
+(`tools/build-mediaremote-adapter.sh`). Si falta, la app compila igual pero sin música.
 
 `Notchy.xcodeproj` no se sube al repo: la fuente es `project.yml`. Si agregas archivos, vuelve a
 correr `xcodegen`. Para cerrar la app: icono de cápsula en la barra de menú → "Salir de Notchy".
@@ -285,12 +290,12 @@ Escucha `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked` por `Distribut
 - [ ] Pasada de rendimiento con Instruments.
 
 ### Fase 3: Música (**prioridad #2**)
-- [ ] Probar `mediaremote-adapter` en mi Mac (su comando de prueba debe salir con código 0).
-- [ ] Protocolo `NowPlayingProvider` + implementación con el adaptador.
+- [x] Probar `mediaremote-adapter` en mi Mac: `test` sale con código 0 y lee Apple Music (27 nov 2026).
+- [x] Protocolo `NowPlayingProvider` + implementación con el adaptador.
 - [ ] Fallback con AppleScript / notificaciones distribuidas (Spotify, Apple Music).
-- [ ] UI `peek`: carátula + visualizador. UI `open`: carátula grande, título, progreso, controles.
+- [x] UI `peek`: carátula + visualizador. UI `open`: carátula grande, título, progreso, controles (primera versión).
 - [ ] Transición de carátula al cambiar de canción y color de acento extraído de la carátula.
-- [ ] Controles: play/pausa, siguiente, anterior, seek.
+- [x] Controles: play/pausa, siguiente, anterior, seek (arrastrando la barra).
 
 ### Fase 4: Agentes de IA (**prioridad #3**)
 - [ ] Servidor de Unix domain socket dentro de la app.
