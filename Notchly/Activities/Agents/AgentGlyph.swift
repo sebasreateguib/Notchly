@@ -26,12 +26,10 @@ struct AgentGlyph: View {
     var showsHalo = true
 
     var body: some View {
-        let library = AgentIconLibrary.shared
         // Claude Code: dibujado a mano por partes, para animar ojos, brazos y patas (ClaudeCritter).
-        // Si elegiste otro icono en Ajustes → Agentes, se usa ese.
-        if agent == .claude, !library.hasUserIcon(for: .claude) {
+        if agent == .claude {
             ClaudeCritter(state: state, size: size)
-        } else if let image = library.icon(for: agent) {
+        } else if let image = AgentIconLibrary.shared.icon(for: agent) {
             // Solo el logo de Claude se anima; los de los demás agentes quedan quietos.
             AnimatedAgentIcon(image: image, state: state, size: size, animated: agent == .claude)
         } else {
@@ -239,26 +237,37 @@ struct AgentActivityIndicator: View {
     /// Agentes trabajando o esperándote.
     var count = 1
 
+    /// Cuál se usa, elegido en Ajustes → Agents.
+    enum Style: String, CaseIterable, Identifiable {
+        case dots, pixels, comet
+
+        var id: String { rawValue }
+
+        var name: String {
+            switch self {
+            case .dots: "Dots"
+            case .pixels: "Pixel grid"
+            case .comet: "Comet"
+            }
+        }
+    }
+
+    @AppStorage(NotchSettings.agentIndicatorKey) private var styleName = NotchSettings.agentIndicatorDefault
+    private var style: Style { Style(rawValue: styleName) ?? .pixels }
+
     private var tint: Color { color ?? state.tint }
     private static let period = 1.0
     private static let delays = [0.0, 0.15, 0.3]
 
     var body: some View {
-        let dot = size * 0.22
         HStack(spacing: size * 0.14) {
             TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !state.isWorking && state != .waiting)) { context in
                 let time = context.date.timeIntervalSinceReferenceDate
-                HStack(spacing: size * 0.1) {
-                    ForEach(Self.delays.indices, id: \.self) { index in
-                        let hop = hop(at: time - Self.delays[index])
-                        Circle()
-                            .fill(tint)
-                            .frame(width: dot, height: dot)
-                            .offset(y: -dot * 0.45 * hop)
-                            .opacity(opacity(hop: hop, at: time))
-                    }
+                switch style {
+                case .dots: dots(at: time)
+                case .pixels: pixels(at: time)
+                case .comet: comet(at: time)
                 }
-                .frame(height: size)
             }
             if count > 1 {
                 Text("\(min(count, 9))")
@@ -268,6 +277,91 @@ struct AgentActivityIndicator: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: count)
+    }
+
+    private func dots(at time: TimeInterval) -> some View {
+        let dot = size * 0.22
+        return HStack(spacing: size * 0.1) {
+            ForEach(Self.delays.indices, id: \.self) { index in
+                let hop = hop(at: time - Self.delays[index])
+                Circle()
+                    .fill(tint)
+                    .frame(width: dot, height: dot)
+                    .offset(y: -dot * 0.45 * hop)
+                    .opacity(opacity(hop: hop, at: time))
+            }
+        }
+        .frame(height: size)
+    }
+
+    /// Grilla pixel: 3 × 3 cuadritos que se encienden en ola diagonal (un ciclo de 1,2 s, cada
+    /// diagonal 0,12 s después de la anterior), como la 05 de la página de loaders. Hace juego con
+    /// la mascota pixel-art.
+    private func pixels(at time: TimeInterval) -> some View {
+        let gap = size * 0.09
+        let cell = (size * 0.88 - 2 * gap) / 3
+        return VStack(spacing: gap) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: gap) {
+                    ForEach(0..<3, id: \.self) { column in
+                        let level = pixelLevel(at: time - Double(row + column) * 0.12)
+                        RoundedRectangle(cornerRadius: size * 0.04, style: .continuous)
+                            .fill(tint)
+                            .frame(width: cell, height: cell)
+                            .scaleEffect(0.8 + 0.2 * level)
+                            .opacity(pixelOpacity(level: level, at: time))
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    /// Cometa: un arco que gira (una vuelta cada 0,9 s) dejando una estela que se desvanece, con una
+    /// cabeza redonda adelante. Te necesita: el anillo entero en amarillo, latiendo. Terminado o
+    /// falló: el anillo entero, quieto.
+    private func comet(at time: TimeInterval) -> some View {
+        let line = size * 0.16
+        let radius = (size - line) / 2
+        let isFull = !state.isWorking
+        let turn = state.isWorking ? (time.truncatingRemainder(dividingBy: 0.9) / 0.9) * 360 : 0
+        return ZStack {
+            if isFull {
+                Circle()
+                    .stroke(tint, lineWidth: line)
+                    .opacity(state == .waiting ? 0.4 + 0.6 * (sin(time * 5) + 1) / 2 : 1)
+            } else {
+                // La estela: transparente en el primer cuarto y cada vez más fuerte hasta la cabeza.
+                Circle()
+                    .stroke(AngularGradient(stops: [
+                        .init(color: tint.opacity(0), location: 0),
+                        .init(color: tint.opacity(0), location: 0.25),
+                        .init(color: tint, location: 1),
+                    ], center: .center), lineWidth: line)
+                Circle()
+                    .fill(tint)
+                    .frame(width: line, height: line)
+                    .offset(x: radius)
+            }
+        }
+        .frame(width: size, height: size)
+        .rotationEffect(.degrees(turn))
+    }
+
+    /// 0 apagado, 1 encendido: sube y baja en un ciclo de 1,2 s (como la ola de la maqueta).
+    private func pixelLevel(at time: TimeInterval) -> Double {
+        guard state.isWorking else { return 1 }
+        let phase = time.truncatingRemainder(dividingBy: 1.2) / 1.2
+        let p = phase < 0 ? phase + 1 : phase
+        return (1 - cos(p * 2 * .pi)) / 2
+    }
+
+    private func pixelOpacity(level: Double, at time: TimeInterval) -> Double {
+        switch state {
+        case .waiting: 0.4 + 0.6 * (sin(time * 5) + 1) / 2
+        case .done, .error: 1
+        default: 0.18 + 0.82 * level
+        }
     }
 
     /// 0 abajo, 1 arriba. Sube y baja en el primer 60 % del ciclo y descansa el resto.

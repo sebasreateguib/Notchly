@@ -53,7 +53,7 @@ private struct GeneralSettings: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    GlassPreview(look: LockScreenGlass.Look(rawValue: notchGlass) ?? .liquid)
+                    GlassPreview(look: LockScreenGlass.Look(rawValue: notchGlass) ?? .liquid, kind: .notch)
                 } header: {
                     Text("Notch glass")
                 } footer: {
@@ -170,7 +170,7 @@ private struct LockScreenSettings: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    GlassPreview(look: LockScreenGlass.Look(rawValue: glassLook) ?? .liquid)
+                    GlassPreview(look: LockScreenGlass.Look(rawValue: glassLook) ?? .liquid, kind: .miniPlayer)
                 } header: {
                     Text("Mini player glass")
                 } footer: {
@@ -182,45 +182,136 @@ private struct LockScreenSettings: View {
     }
 }
 
-/// Una sola vista previa del cristal elegido, sobre una imagen con detalle (colores fuertes, rayas
-/// y letras) para ver cómo refracta. Un solo cristal en vivo: con muchos, Ajustes se pone lento.
+/// Vista previa del cristal elegido, como se ve en la app: sobre un fondo de pantalla al estilo de
+/// macOS (bandas curvas, donde se nota la refracción), el notch abierto o el mini reproductor en
+/// miniatura, con una canción de ejemplo. Un solo cristal en vivo: con muchos, Ajustes se pone lento.
 @available(macOS 26.0, *)
 private struct GlassPreview: View {
+    enum Kind { case notch, miniPlayer }
+
     let look: LockScreenGlass.Look
+    let kind: Kind
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(red: 0.36, green: 0.2, blue: 0.75), Color(red: 0.95, green: 0.4, blue: 0.45),
-                                    Color(red: 0.98, green: 0.7, blue: 0.3)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            HStack(spacing: 8) {
-                ForEach(0..<24, id: \.self) { index in
-                    Rectangle().fill(.white.opacity(index.isMultiple(of: 2) ? 0.5 : 0.08)).frame(width: 5)
-                }
+        ZStack(alignment: kind == .notch ? .top : .center) {
+            wallpaper
+            switch kind {
+            case .notch: notch
+            case .miniPlayer: miniPlayer
             }
-            .rotationEffect(.degrees(20))
-            Text("Now Playing")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-            LockScreenGlass(cornerRadius: 24, look: look, seesLockScreen: false)
-                .id(look)  // una vista nueva por estilo: algunas variantes no se cambian en vivo
-                .padding(.horizontal, 60)
-                .padding(.vertical, 26)
         }
-        .frame(height: 140)
+        .frame(height: 160)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .environment(\.colorScheme, .dark)
+    }
+
+    // MARK: - Fondo
+
+    /// Azul profundo con bandas claras y curvas, como los fondos de macOS.
+    private var wallpaper: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.05, green: 0.09, blue: 0.2), Color(red: 0.1, green: 0.22, blue: 0.45)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            ForEach(0..<5, id: \.self) { index in
+                Capsule()
+                    .fill(LinearGradient(colors: [Color(red: 0.72, green: 0.84, blue: 1).opacity(0.95),
+                                                  Color(red: 0.3, green: 0.5, blue: 0.85).opacity(0.25)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(width: 520, height: 46)
+                    .rotationEffect(.degrees(-28))
+                    .offset(x: CGFloat(index) * 70 - 120, y: CGFloat(index) * 26 - 40)
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
+            }
+        }
+        .blur(radius: 0.6)
+    }
+
+    // MARK: - Notch
+
+    private var notch: some View {
+        let shape = NotchShape(topCornerRadius: NotchGeometry.openRadii.top, bottomCornerRadius: 22)
+        return ZStack(alignment: .top) {
+            LockScreenGlass(cornerRadius: 22, look: look, seesLockScreen: false)
+                .id(look)  // una vista nueva por estilo: algunas variantes no se cambian en vivo
+            shape.fill(LinearGradient(stops: NotchBackground.Style.fadeStops, startPoint: .top, endPoint: .bottom))
+            player
+                .padding(.horizontal, 22)
+                .padding(.top, 26)
+        }
+        .frame(width: 300, height: 132)
+        .clipShape(shape)
+    }
+
+    // MARK: - Mini reproductor
+
+    private var miniPlayer: some View {
+        ZStack {
+            LockScreenGlass(cornerRadius: 22, look: look, seesLockScreen: false)
+                .id(look)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.black.opacity(0.22))
+                .padding(6)
+                .blur(radius: 6)
+            player
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
+        .frame(width: 250, height: 112)
+    }
+
+    // MARK: - Contenido de ejemplo
+
+    private var player: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(red: 0.98, green: 0.55, blue: 0.4), Color(red: 0.6, green: 0.25, blue: 0.75)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Midnight City")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("M83")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "waveform")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            HStack(spacing: 6) {
+                Text("1:24")
+                Capsule().fill(.white.opacity(0.28))
+                    .frame(height: 4)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { proxy in
+                            Capsule().fill(.white).frame(width: proxy.size.width * 0.35)
+                        }
+                    }
+                Text("-2:39")
+            }
+            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.8))
+            HStack(spacing: 26) {
+                Image(systemName: "backward.fill").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "pause.fill").font(.system(size: 17, weight: .bold))
+                Image(systemName: "forward.fill").font(.system(size: 12, weight: .semibold))
+            }
+        }
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.4), radius: 1, y: 0.5)
     }
 }
 
 private struct AgentSettings: View {
-    private let library = AgentIconLibrary.shared
-    @State private var error: String?
     @AppStorage(NotchSettings.agentAlertDoneKey) private var alertDone = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertErrorKey) private var alertError = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertWaitingKey) private var alertWaiting = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertSoundKey) private var alertSound = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.permissionsFromNotchKey) private var permissionsFromNotch = NotchSettings.permissionsFromNotchDefault
     @AppStorage(NotchSettings.rippleKey) private var ripple = NotchSettings.lightEffectsDefault
+    @AppStorage(NotchSettings.agentIndicatorKey) private var indicator = NotchSettings.agentIndicatorDefault
     @AppStorage(NotchSettings.edgeGlowKey) private var edgeGlow = NotchSettings.lightEffectsDefault
 
     var body: some View {
@@ -248,6 +339,25 @@ private struct AgentSettings: View {
             } footer: {
                 Text("If the notch is already open, it stays on the current area and only plays the sound.")
             }
+            Section {
+                Picker("Working indicator", selection: $indicator) {
+                    ForEach(AgentActivityIndicator.Style.allCases) { style in
+                        Text(style.name).tag(style.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                LabeledContent("Preview") {
+                    AgentActivityIndicator(state: .thinking, color: AgentKind.claude.color, size: 18)
+                        .frame(width: 28, height: 22)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(.black))
+                }
+            } header: {
+                Text("In the notch")
+            } footer: {
+                Text("What the right side of the closed notch shows while an agent works.")
+            }
             Section("Light effects") {
                 Toggle(isOn: $ripple) {
                     Text("Light wave when a task finishes")
@@ -264,40 +374,8 @@ private struct AgentSettings: View {
                     Text("Allow or deny what Claude Code wants to do without going to the terminal. Choose Terminal to answer there instead.")
                 }
             }
-            Section {
-                LabeledContent {
-                    HStack(spacing: 10) {
-                        AgentGlyph(agent: .claude, state: .thinking, size: 24)
-                            .frame(width: 32, height: 32)
-                        Button("Choose…", action: pickIcon)
-                        if library.icon(for: .claude) != nil {
-                            Button("Remove") { library.removeIcon(for: .claude) }
-                        }
-                    }
-                } label: {
-                    Text("Claude icon")
-                    Text("An SVG, PDF or PNG. Stored only on your Mac. Without one, Notchly uses its own mascot.")
-                }
-                if let error {
-                    Text(error).foregroundStyle(.red).font(.caption)
-                }
-            }
         }
         .formStyle(.grouped)
-    }
-
-    private func pickIcon() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.svg, .pdf, .png]
-        panel.allowsMultipleSelection = false
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try library.setIcon(from: url, for: .claude)
-            error = nil
-        } catch {
-            self.error = "Couldn't use that file: \(error.localizedDescription)"
-        }
     }
 }
 

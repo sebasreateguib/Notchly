@@ -163,7 +163,7 @@ python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event 
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
 | Lock Screen | Artwork on the lock screen, preview, mini player glass style |
-| Agents | Which events open the notch (finished, needs you, failed), sound, light effects, permissions from the notch, custom Claude icon |
+| Agents | Which events open the notch (finished, needs you, failed), sound, light effects, permissions from the notch, working indicator |
 
 ## Privacy
 
@@ -194,11 +194,26 @@ tools/            hook helper, build scripts and the agent simulator
 
 ## Credits
 
-- [boring.notch](https://github.com/TheBoredTeam/boring.notch): reference for the notch window, shape and private-Space technique (GPL-3.0).
-- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter): now-playing information (BSD-3-Clause).
-- [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow): the lock-screen window technique (MIT).
-- [Atoll](https://github.com/Ebullioscopic/Atoll): Liquid Glass on the lock screen (GPL-3.0).
-- Droppy and [Coucou](https://github.com/Louis-CFM/coucou): design and agent-integration inspiration.
+### Code
+
+Notchly uses code or techniques from these open-source projects, under their licenses:
+
+- [boring.notch](https://github.com/TheBoredTeam/boring.notch) (GPL-3.0): the notch window, its shape and the private-Space technique that keeps it fixed.
+- [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause): now-playing information.
+- [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (MIT): the lock-screen window technique.
+- [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
+
+### Inspiration
+
+These apps inspired parts of Notchly's design. No code was taken from them; Notchly only studied how they look and move:
+
+- [Droppy](https://getdroppy.app): the notch animations (measured frame by frame), the music player and the agents card.
+- Glance: the light burst when an agent finishes and the glowing outline of the notch.
+- Canopy: the lock-screen mini player and its glass.
+- Alcove: the clear glass look that inspired Canopy's.
+- [Coucou](https://github.com/Louis-CFM/coucou): connecting coding agents through hooks and answering their permission requests.
+
+Notchly isn't affiliated with any of these apps or their developers.
 
 Agent names and logos belong to their respective owners. Notchly only uses them to show which agent is running, and it isn't affiliated with any of them.
 

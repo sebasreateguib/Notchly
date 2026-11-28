@@ -1,11 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Iconos de los agentes, desde archivos que pone el usuario. Se busca en este orden:
-/// 1. El elegido en Ajustes → Agentes (`~/Library/Application Support/com.notchly.Notchly/AgentIcons/`).
-/// 2. La carpeta `assets/` del proyecto, que se copia dentro de la app al compilar
-///    (`assets/claude.svg`, `assets/codex.svg`… con el nombre de `AgentKind`).
-/// 3. Si no hay ninguno, la mascota pixel-art de Notchly.
+/// Los logos de los agentes, de la carpeta `assets/` del proyecto, que se copia dentro de la app al
+/// compilar (`assets/codex.svg`, `assets/cursor.svg`… con el nombre de `AgentKind`). Claude Code no
+/// lo usa: se dibuja a mano por partes (ClaudeCritter). Sin logo, se usa la mascota pixel-art.
 /// Formatos: SVG, PDF o PNG (macOS abre los tres con `NSImage`). Un SVG que macOS no sabe dibujar
 /// (máscaras o filtros) sale vacío: se detecta y se ignora.
 @MainActor
@@ -15,39 +13,12 @@ final class AgentIconLibrary {
 
     private(set) var icons: [AgentKind: NSImage] = [:]
 
-    static let allowedExtensions = ["svg", "pdf", "png"]
-
-    static let directory: URL = {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let directory = support.appendingPathComponent("com.notchly.Notchly/AgentIcons", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
-    }()
+    private static let extensions = ["svg", "pdf", "png"]
 
     private init() {
-        reload()
-    }
-
-    func icon(for agent: AgentKind) -> NSImage? {
-        icons[agent]
-    }
-
-    /// Si elegiste un icono propio para este agente en Ajustes → Agentes.
-    private(set) var userIcons: Set<AgentKind> = []
-
-    func hasUserIcon(for agent: AgentKind) -> Bool {
-        userIcons.contains(agent)
-    }
-
-    func reload() {
         var loaded: [AgentKind: NSImage] = [:]
-        userIcons = Set(AgentKind.allCases.filter { agent in
-            Self.allowedExtensions.contains {
-                FileManager.default.fileExists(atPath: Self.directory.appendingPathComponent("\(agent.rawValue).\($0)").path)
-            }
-        })
         for agent in AgentKind.allCases {
-            for url in candidates(for: agent) {
+            for url in Self.candidates(for: agent) {
                 guard let image = NSImage(contentsOf: url), Self.drawsSomething(image) else { continue }
                 // Logos negros: se usan como plantilla y se pintan de blanco (ver AnimatedAgentIcon).
                 image.isTemplate = agent.hasMonochromeIcon
@@ -58,30 +29,12 @@ final class AgentIconLibrary {
         icons = loaded
     }
 
-    /// Copia el archivo elegido como el icono del agente (reemplaza al anterior).
-    func setIcon(from source: URL, for agent: AgentKind) throws {
-        removeIcon(for: agent)
-        let target = Self.directory.appendingPathComponent("\(agent.rawValue).\(source.pathExtension.lowercased())")
-        try FileManager.default.copyItem(at: source, to: target)
-        reload()
+    func icon(for agent: AgentKind) -> NSImage? {
+        icons[agent]
     }
 
-    func removeIcon(for agent: AgentKind) {
-        for ext in Self.allowedExtensions {
-            try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent("\(agent.rawValue).\(ext)"))
-        }
-        reload()
-    }
-
-    /// Primero el de Ajustes, después el de `assets/` dentro de la app.
-    private func candidates(for agent: AgentKind) -> [URL] {
-        let user = Self.allowedExtensions
-            .map { Self.directory.appendingPathComponent("\(agent.rawValue).\($0)") }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
-        let bundled = Self.allowedExtensions.compactMap {
-            Bundle.main.url(forResource: agent.rawValue, withExtension: $0, subdirectory: "assets")
-        }
-        return user + bundled
+    private static func candidates(for agent: AgentKind) -> [URL] {
+        extensions.compactMap { Bundle.main.url(forResource: agent.rawValue, withExtension: $0, subdirectory: "assets") }
     }
 
     /// `false` si al dibujarla no queda ni un pixel (un SVG con efectos que macOS no soporta).

@@ -85,4 +85,8 @@ enum NotchSettings {
     /// Cómo se ve el cristal de la parte de abajo del notch abierto (`LockScreenGlass.Look`).
     static let notchGlassKey = "notchGlass"
     static let notchGlassDefault = LockScreenGlass.Look.liquid.rawValue
+
+    /// Qué se ve en el ala derecha mientras un agente trabaja (`AgentActivityIndicator.Style`).
+    static let agentIndicatorKey = "agentIndicator"
+    static let agentIndicatorDefault = "pixels"
 }
