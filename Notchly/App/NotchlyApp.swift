@@ -1,0 +1,24 @@
+import SwiftUI
+
+@main
+struct NotchlyApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
+    @AppStorage(NotchSettings.lockScreenPlayerKey) private var lockScreenPlayer = NotchSettings.lockScreenPlayerDefault
+    @AppStorage(NotchSettings.hiResArtworkKey) private var hiResArtwork = NotchSettings.hiResArtworkDefault
+
+    var body: some Scene {
+        // App sin Dock (LSUIElement): el único menú es este icono en la barra.
+        MenuBarExtra("Notchly", systemImage: "capsule.fill") {
+            Toggle("Parte de abajo de cristal (Liquid Glass)", isOn: $glassBottom)
+            Toggle("Carátula en pantalla bloqueada", isOn: $lockScreenPlayer)
+            Toggle("Carátulas en alta calidad (busca en iTunes)", isOn: $hiResArtwork)
+            Button("Probar pantalla bloqueada") {
+                NotificationCenter.default.post(name: LockScreenWindowController.previewNotification, object: nil)
+            }
+            Divider()
+            Button("Salir de Notchly") { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+        }
+    }
+}

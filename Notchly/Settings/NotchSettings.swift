@@ -1,0 +1,20 @@
+import Foundation
+
+/// Claves de preferencias (UserDefaults / @AppStorage), en un solo lugar.
+enum NotchSettings {
+    /// Parte de abajo del notch abierto en Liquid Glass transparente (solo macOS 26+).
+    static let glassBottomKey = "glassBottom"
+    static let glassBottomDefault = true
+
+    /// Overlay de música a pantalla completa cuando la Mac está bloqueada.
+    static let lockScreenPlayerKey = "lockScreenPlayer"
+    static let lockScreenPlayerDefault = true
+
+    /// Buscar la carátula en alta resolución en iTunes (le dice a Apple qué canción suena).
+    static let hiResArtworkKey = "hiResArtwork"
+    static let hiResArtworkDefault = true
+
+    static var hiResArtwork: Bool {
+        UserDefaults.standard.object(forKey: hiResArtworkKey) as? Bool ?? hiResArtworkDefault
+    }
+}

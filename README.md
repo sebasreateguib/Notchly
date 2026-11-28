@@ -1,4 +1,4 @@
-# Notchy
+# Notchly
 
 Mi propia versión de una app que convierte el notch del MacBook en una "Dynamic Island".
 Referencias: [boring.notch](https://github.com/TheBoredTeam/boring.notch), Droppy, Canopy.
@@ -19,13 +19,18 @@ Segunda fase: notificaciones y aprobaciones de agentes de IA (estilo [Coucou](ht
 ## 0. Desarrollo
 
 ```sh
-brew install xcodegen     # una sola vez
-xcodegen                  # genera Notchy.xcodeproj desde project.yml
-open Notchy.xcodeproj     # y Cmd + R
+brew install xcodegen cmake       # una sola vez
+git submodule update --init       # baja mediaremote-adapter (música)
+xcodegen                          # genera Notchly.xcodeproj desde project.yml
+open Notchly.xcodeproj             # y Cmd + R
 ```
 
-`Notchy.xcodeproj` no se sube al repo: la fuente es `project.yml`. Si agregas archivos, vuelve a
-correr `xcodegen`. Para cerrar la app: icono de cápsula en la barra de menú → "Salir de Notchy".
+La música usa [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3), como
+submódulo en `Vendor/`. Se compila desde el código fuente en cada build
+(`tools/build-mediaremote-adapter.sh`). Si falta, la app compila igual pero sin música.
+
+`Notchly.xcodeproj` no se sube al repo: la fuente es `project.yml`. Si agregas archivos, vuelve a
+correr `xcodegen`. Para cerrar la app: icono de cápsula en la barra de menú → "Salir de Notchly".
 
 ---
 
@@ -50,8 +55,8 @@ correr `xcodegen`. Para cerrar la app: icono de cápsula en la barra de menú �
 ## 2. Arquitectura base
 
 ```
-Notchy/
-├── App/                 # NotchyApp.swift, AppDelegate, menú de la barra
+Notchly/
+├── App/                 # NotchlyApp.swift, AppDelegate, menú de la barra
 ├── Window/              # NotchPanel (NSPanel), NotchWindowController, ScreenObserver
 ├── Notch/
 │   ├── NotchShape.swift         # Shape con radios animables
@@ -181,14 +186,14 @@ Riesgos conocidos (según el propio README del adaptador y reportes de usuarios)
 **Arquitectura**
 
 ```
-Claude Code ──hook──▶ helper CLI ──Unix socket──▶ Notchy (SessionStore ▶ UI)
+Claude Code ──hook──▶ helper CLI ──Unix socket──▶ Notchly (SessionStore ▶ UI)
                           ▲                              │
                           └──── decisión allow/deny ◀────┘
 ```
 
 - Los hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`)
   reciben un JSON por stdin con `session_id`, `cwd`, `hook_event_name`, `tool_name`, `tool_input`.
-- El helper reenvía el evento por socket. **Si Notchy no está corriendo, sale con código 0 al
+- El helper reenvía el evento por socket. **Si Notchly no está corriendo, sale con código 0 al
   instante**, para no bloquear nunca a Claude Code.
 - `PreToolUse` bloqueante: el helper mantiene el socket abierto hasta que hago clic, e imprime el
   JSON de decisión por stdout. Con timeout.
@@ -228,7 +233,7 @@ transición animada.
 
 **Logos de los agentes.** Los logos son marcas registradas de cada empresa. Se usan solo para
 identificar qué agente está corriendo: sin deformarlos, sin recolorearlos y sin dar a entender que
-Notchy es oficial. Por eso la animación va alrededor del logo (brillo, pulso, anillo) y no sobre su forma.
+Notchly es oficial. Por eso la animación va alrededor del logo (brillo, pulso, anillo) y no sobre su forma.
 Antes de publicar, revisar las guías de marca de cada empresa.
 
 ---
@@ -285,12 +290,12 @@ Escucha `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked` por `Distribut
 - [ ] Pasada de rendimiento con Instruments.
 
 ### Fase 3: Música (**prioridad #2**)
-- [ ] Probar `mediaremote-adapter` en mi Mac (su comando de prueba debe salir con código 0).
-- [ ] Protocolo `NowPlayingProvider` + implementación con el adaptador.
+- [x] Probar `mediaremote-adapter` en mi Mac: `test` sale con código 0 y lee Apple Music (27 nov 2026).
+- [x] Protocolo `NowPlayingProvider` + implementación con el adaptador.
 - [ ] Fallback con AppleScript / notificaciones distribuidas (Spotify, Apple Music).
-- [ ] UI `peek`: carátula + visualizador. UI `open`: carátula grande, título, progreso, controles.
+- [x] UI `peek`: carátula + visualizador. UI `open`: carátula grande, título, progreso, controles (primera versión).
 - [ ] Transición de carátula al cambiar de canción y color de acento extraído de la carátula.
-- [ ] Controles: play/pausa, siguiente, anterior, seek.
+- [x] Controles: play/pausa, siguiente, anterior, seek (arrastrando la barra).
 
 ### Fase 4: Agentes de IA (**prioridad #3**)
 - [ ] Servidor de Unix domain socket dentro de la app.

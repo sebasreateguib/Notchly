@@ -12,15 +12,19 @@ import AppKit
 /// avaidyam/Parrot (MPL-2.0).
 @MainActor
 final class NotchSpace {
+    /// Nivel reservado por macOS para notificaciones sobre la pantalla bloqueada
+    /// (`kSLSSpaceAbsoluteLevelNotificationCenterAtScreenLock`).
+    static let lockScreenLevel: Int32 = 400
+
     private let connection: CGSConnectionID
     private let identifier: CGSSpaceID
     private var windowNumbers: Set<Int> = []
 
-    init() {
+    init(level: Int32 = Int32.max) {
         connection = _CGSDefaultConnection()
         // El flag tiene que ser 1: con otro valor, Finder dibuja los iconos del escritorio en este Space.
         identifier = CGSSpaceCreate(connection, 1, nil)
-        CGSSpaceSetAbsoluteLevel(connection, identifier, Int32.max)
+        CGSSpaceSetAbsoluteLevel(connection, identifier, level)
         CGSShowSpaces(connection, [NSNumber(value: identifier)] as CFArray)
     }
 
@@ -28,6 +32,19 @@ final class NotchSpace {
         guard windowNumbers.insert(window.windowNumber).inserted else { return }
         CGSAddWindowsToSpaces(connection, [window.windowNumber] as CFArray, [NSNumber(value: identifier)] as CFArray)
     }
+
+    /// Deja la ventana solo en este Space: la agrega y la saca de todos los demás (los escritorios
+    /// del usuario). Sirve para la pantalla bloqueada: si la ventana sigue en el escritorio, se ve
+    /// achicada dentro de la animación de bloqueo de macOS antes de aparecer a pantalla completa.
+    /// Es lo mismo que hace SkyLightWindow (MIT), la librería que usa boring.notch.
+    func moveExclusively(_ window: NSWindow) {
+        windowNumbers.insert(window.windowNumber)
+        CGSSpaceAddWindowsAndRemoveFromSpaces(connection, identifier, [window.windowNumber] as CFArray,
+                                              Self.allSpacesMask)
+    }
+
+    /// `kCGSAllSpacesMask`: los Spaces de todos los tipos.
+    private static let allSpacesMask: Int32 = 7
 
     func remove(_ window: NSWindow) {
         guard windowNumbers.remove(window.windowNumber) != nil else { return }
@@ -63,6 +80,10 @@ private func CGSAddWindowsToSpaces(_ cid: CGSConnectionID, _ windows: CFArray, _
 
 @_silgen_name("CGSRemoveWindowsFromSpaces")
 private func CGSRemoveWindowsFromSpaces(_ cid: CGSConnectionID, _ windows: CFArray, _ spaces: CFArray)
+
+@_silgen_name("CGSSpaceAddWindowsAndRemoveFromSpaces")
+private func CGSSpaceAddWindowsAndRemoveFromSpaces(_ cid: CGSConnectionID, _ space: CGSSpaceID,
+                                                   _ windows: CFArray, _ mask: Int32)
 
 @_silgen_name("CGSShowSpaces")
 private func CGSShowSpaces(_ cid: CGSConnectionID, _ spaces: CFArray)

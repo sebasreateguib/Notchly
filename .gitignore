@@ -18,4 +18,4 @@ referencias/frames/
 referencias/capturas/
 
 # Proyecto generado por xcodegen (la fuente es project.yml)
-Notchy.xcodeproj/
+*.xcodeproj/

@@ -8,14 +8,34 @@ final class NotchWindowController {
     /// Incluye la franja que sobresale por encima de la pantalla (NotchGeometry.topOverflow).
     static let windowSize = CGSize(width: 640, height: 260 + NotchGeometry.topOverflow)
 
-    private let model = NotchViewModel()
+    private let music: MusicService
+    private lazy var model = NotchViewModel(music: music)
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
     private let space = NotchSpace()
 
+    init(music: MusicService) {
+        self.music = music
+    }
+
     func tearDown() {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
         if let panel { space.remove(panel) }
         space.destroy()
+    }
+
+    /// Oculta o vuelve a mostrar el panel del notch (p. ej. mientras el overlay de pantalla bloqueada está activo).
+    func setHidden(_ hidden: Bool) {
+        guard let panel else { return }
+        if hidden {
+            space.remove(panel)
+            panel.orderOut(nil)
+        } else {
+            reposition()
+            panel.orderFrontRegardless()
+            space.add(panel)
+        }
     }
 
     func show() {
