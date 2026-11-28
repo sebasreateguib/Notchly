@@ -48,6 +48,7 @@ struct AgentEvent: Decodable, Sendable {
         case permissionSuggestions = "permission_suggestions"
         case agent = "notchly_agent"
         // Solo Cursor.
+        case cursorVersion = "cursor_version"
         case conversationID = "conversation_id"
         case workspaceRoots = "workspace_roots"
         case status
@@ -77,10 +78,16 @@ struct AgentEvent: Decodable, Sendable {
         var lastMessage = try? container.decodeIfPresent(String.self, forKey: .lastAssistantMessage)
         var errorKind = try? container.decodeIfPresent(String.self, forKey: .error)
         var details = try? container.decodeIfPresent(String.self, forKey: .errorDetails)
-        agent = (try? container.decodeIfPresent(AgentKind.self, forKey: .agent)) ?? .claude
+        // Cursor también corre los hooks de Claude Code, que llaman `notchly-hook claude`.
+        // El payload igual es de Cursor (`cursor_version`, `sessionStart`, `postToolUse`…): el icono
+        // tiene que ser el de Cursor, no el que estampó el helper.
+        let stamped = (try? container.decodeIfPresent(AgentKind.self, forKey: .agent)) ?? .claude
+        let fromCursor = (try? container.decodeIfPresent(String.self, forKey: .cursorVersion)) != nil
+            || CursorHooks.claudeEvent(for: event) != nil
         permissionSuggestions = try? container.decodeIfPresent(JSONValue.self, forKey: .permissionSuggestions)
 
         guard let cursorEvent = CursorHooks.claudeEvent(for: event) else {
+            agent = fromCursor ? .cursor : stamped
             hookEventName = event
             toolName = tool
             toolInput = input
@@ -90,6 +97,7 @@ struct AgentEvent: Decodable, Sendable {
             return
         }
 
+        agent = .cursor
         // Cursor → Claude Code.
         var name = cursorEvent
         var toolName = tool.map(CursorHooks.claudeTool)

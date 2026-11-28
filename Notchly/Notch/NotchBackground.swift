@@ -2,10 +2,10 @@ import SwiftUI
 
 /// Fondo del notch. Cerrado: negro puro, para fundirse con el notch físico.
 ///
-/// Abierto con cristal, como en Droppy (medido en su video):
-/// Liquid Glass transparente (`.clear`) con un degradado negro encima que se desvanece hacia abajo.
-/// Arriba es negro sólido; abajo se ve lo que hay detrás a través del cristal, nítido, y con la
-/// refracción del cristal en los bordes (el texto de atrás se curva en las orillas).
+/// Abierto con cristal, como la referencia "Liquid Glass. Clear and clean.":
+/// el Liquid Glass que más refracta (la variante "Liquid", ver LockScreenGlass), con negro sólido
+/// solo arriba, donde está el notch físico, que se desvanece hacia la mitad. Abajo se ve lo que hay
+/// detrás, nítido, curvado en las orillas y con el filo de colores del cristal.
 ///
 /// El cambio se hace con opacidades, así se anima con el mismo spring que la forma.
 struct NotchBackground: View {
@@ -15,8 +15,12 @@ struct NotchBackground: View {
     var body: some View {
         if #available(macOS 26.0, *) {
             ZStack {
-                Color.clear
-                    .glassEffect(.clear, in: shape)
+                // La forma del notch la recorta el contenedor (NotchContainerView): aquí basta el radio
+                // de abajo. Las esquinas de arriba quedan bajo el negro.
+                // El notch vive en un Space privado por encima de todo (NotchSpace): desde ahí el cristal
+                // normal no ve lo de atrás y no lo deforma. Como en la pantalla bloqueada, la imagen de
+                // atrás la toma el servidor de ventanas.
+                LockScreenGlass(cornerRadius: NotchGeometry.openRadii.bottom, look: .liquid, seesLockScreen: true)
                     .opacity(glass ? 1 : 0)
 
                 shape
@@ -32,14 +36,15 @@ struct NotchBackground: View {
         }
     }
 
-    /// Medido en el video de Droppy: lo de atrás no se ve hasta ~55 % del alto,
-    /// se ve a medias hacia el ~80 % y casi completo abajo.
+    /// Negro sólido hasta casi la mitad del alto, para que se lea el texto de arriba (los mensajes
+    /// del agente, el título de la canción); a medias hacia el ~66 % y transparente desde el ~85 %:
+    /// el cristal queda en la parte de abajo.
     enum Style {
         static let fadeStops: [Gradient.Stop] = [
             .init(color: .black, location: 0),
-            .init(color: .black, location: 0.55),
-            .init(color: .black.opacity(0.5), location: 0.8),
-            .init(color: .black.opacity(0), location: 1),
+            .init(color: .black, location: 0.48),
+            .init(color: .black.opacity(0.55), location: 0.66),
+            .init(color: .black.opacity(0), location: 0.85),
         ]
     }
 }

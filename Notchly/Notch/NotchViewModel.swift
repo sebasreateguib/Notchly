@@ -24,7 +24,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
         case .music: "music.note"
         case .calendar: "calendar"
         case .shelf: "tray.full"
-        case .agents: "sparkle"
+        case .agents: "brain"
         }
     }
 
@@ -80,7 +80,10 @@ final class NotchViewModel {
         self.calendar = calendar
         self.shelf = shelf
         self.agents = agents
-        agents.onAlert = { [weak self] alert in self?.presentAlert(alert) }
+        agents.onAlert = { [weak self] alert in
+            self?.presentAlert(alert)
+            self?.rippleIfNeeded(for: alert)
+        }
         agents.onAlertResolved = { [weak self] _ in self?.alertResolved() }
         agents.onAlertDismissed = { [weak self] in self?.scheduleAlertClose(after: .milliseconds(300), force: true) }
     }
@@ -248,6 +251,31 @@ final class NotchViewModel {
         }
     }
 
+    // MARK: - Efectos de luz (NotchEffectsView)
+
+    /// Ondas que salen del notch en este momento.
+    private(set) var ripples: [NotchRipple] = []
+
+    /// El borde de luz: mientras un agente trabaja (en su color) o te necesita (amarillo, latiendo).
+    /// Solo con el notch cerrado.
+    var edgeGlow: NotchEdgeGlow? {
+        guard NotchSettings.edgeGlowEnabled, state == .closed, agents.isActive, let session = agents.current else { return nil }
+        if session.state == .waiting { return NotchEdgeGlow(color: .yellow, pulses: true) }
+        return NotchEdgeGlow(color: session.agent.color, pulses: false)
+    }
+
+    /// Al terminar una tarea: una onda en el color del agente. Si falló, en rojo.
+    private func rippleIfNeeded(for alert: AgentAlert) {
+        guard NotchSettings.rippleEnabled, alert.kind != .waiting else { return }
+        let color = alert.kind == .error ? Color.red : (agents.sessions[alert.sessionID]?.agent.color ?? .white)
+        let ripple = NotchRipple(color: color)
+        ripples.append(ripple)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(NotchRipple.duration + 0.3))
+            self?.ripples.removeAll { $0.id == ripple.id }
+        }
+    }
+
     // MARK: - Actividad en vivo (alas)
 
     /// Lo llama la vista cuando la música empieza o deja de sonar.
@@ -287,6 +315,10 @@ final class NotchViewModel {
             alertTask?.cancel()
             isOpenedByAlert = false
             withAnimation(NotchAnimation.hoverSwell) { isHovering = true }
+            // Abierto pero vacío (no debería pasar, pero si pasa, se arregla al pasar el cursor).
+            if state == .open, !isContentVisible, !isRevealPending {
+                withAnimation(NotchAnimation.contentIn) { isContentVisible = true }
+            }
             guard state == .closed else { return }
             // Toque en el trackpad apenas el cursor llega al notch (no al terminar de abrirse),
             // como boring.notch. Solo con el notch cerrado.
@@ -324,24 +356,45 @@ final class NotchViewModel {
         return tabs.contains(chosenTab) ? chosenTab : .music
     }
 
+    /// Cuenta cada apertura y cada cierre. Una tarea vieja que termina tarde no toca el notch si
+    /// después empezó otra.
+    private var transition = 0
+    /// Ya se abrió y el contenido está por entrar.
+    private var isRevealPending = false
+
     func open() async {
         guard state == .closed else { return }
         peekTask?.cancel()
+        transition += 1
+        let current = transition
         // El contenido de las alas se va primero; la forma crece vacía.
         withAnimation(NotchAnimation.contentOut) { isPeekContentVisible = false }
         withAnimation(NotchAnimation.open) {
             state = .open
             isPeekShown = false
         }
-        try? await Task.sleep(for: NotchAnimation.contentInDelay)
-        guard !Task.isCancelled, state == .open else { return }
-        withAnimation(NotchAnimation.contentIn) { isContentVisible = true }
+        // El contenido entra en una tarea aparte: si la que abrió se cancela a mitad de camino (por
+        // ejemplo, pasas el cursor mientras un aviso lo abre), la forma ya creció y el contenido
+        // igual tiene que aparecer. No aparece solo si después empezó un cierre.
+        isRevealPending = true
+        Task { [weak self] in
+            try? await Task.sleep(for: NotchAnimation.contentInDelay)
+            guard let self, self.transition == current, self.state == .open else { return }
+            self.isRevealPending = false
+            withAnimation(NotchAnimation.contentIn) { self.isContentVisible = true }
+        }
     }
 
     func close() async {
+        transition += 1
+        isRevealPending = false
         withAnimation(NotchAnimation.contentOut) { isContentVisible = false }
         try? await Task.sleep(for: .milliseconds(40))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            // Volviste con el cursor antes de que se achicara: queda abierto, con su contenido.
+            if state == .open { withAnimation(NotchAnimation.contentIn) { isContentVisible = true } }
+            return
+        }
         // Primera etapa: vuelve al notch físico desnudo.
         withAnimation(NotchAnimation.close) {
             state = .closed

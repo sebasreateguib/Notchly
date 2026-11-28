@@ -17,7 +17,7 @@ struct SettingsView: View {
             LockScreenSettings()
                 .tabItem { Label("Lock Screen", systemImage: "lock") }
             AgentSettings()
-                .tabItem { Label("Agents", systemImage: "sparkle") }
+                .tabItem { Label("Agents", systemImage: "brain") }
             AboutSettings()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
@@ -126,6 +126,7 @@ private struct ShelfSettings: View {
 
 private struct LockScreenSettings: View {
     @AppStorage(NotchSettings.lockScreenPlayerKey) private var lockScreenPlayer = NotchSettings.lockScreenPlayerDefault
+    @AppStorage(NotchSettings.lockScreenGlassKey) private var glassLook = NotchSettings.lockScreenGlassDefault
 
     var body: some View {
         Form {
@@ -143,8 +144,54 @@ private struct LockScreenSettings: View {
                     Text("Shows the artwork without locking your Mac. Press Esc to close it.")
                 }
             }
+            if #available(macOS 26.0, *) {
+                Section {
+                    Picker("Style", selection: $glassLook) {
+                        ForEach(LockScreenGlass.Look.allCases) { look in
+                            Text(look.name).tag(look.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    GlassPreview(look: LockScreenGlass.Look(rawValue: glassLook) ?? .liquid)
+                } header: {
+                    Text("Mini player glass")
+                } footer: {
+                    Text("Liquid bends what's behind it, like the original Liquid Glass. Clear is almost invisible; Smoked is the darkest.")
+                }
+            }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Una sola vista previa del cristal elegido, sobre una imagen con detalle (colores fuertes, rayas
+/// y letras) para ver cómo refracta. Un solo cristal en vivo: con muchos, Ajustes se pone lento.
+@available(macOS 26.0, *)
+private struct GlassPreview: View {
+    let look: LockScreenGlass.Look
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.36, green: 0.2, blue: 0.75), Color(red: 0.95, green: 0.4, blue: 0.45),
+                                    Color(red: 0.98, green: 0.7, blue: 0.3)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            HStack(spacing: 8) {
+                ForEach(0..<24, id: \.self) { index in
+                    Rectangle().fill(.white.opacity(index.isMultiple(of: 2) ? 0.5 : 0.08)).frame(width: 5)
+                }
+            }
+            .rotationEffect(.degrees(20))
+            Text("Now Playing")
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+            LockScreenGlass(cornerRadius: 24, look: look, seesLockScreen: false)
+                .id(look)  // una vista nueva por estilo: algunas variantes no se cambian en vivo
+                .padding(.horizontal, 60)
+                .padding(.vertical, 26)
+        }
+        .frame(height: 140)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -156,6 +203,8 @@ private struct AgentSettings: View {
     @AppStorage(NotchSettings.agentAlertWaitingKey) private var alertWaiting = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertSoundKey) private var alertSound = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.permissionsFromNotchKey) private var permissionsFromNotch = NotchSettings.permissionsFromNotchDefault
+    @AppStorage(NotchSettings.rippleKey) private var ripple = NotchSettings.lightEffectsDefault
+    @AppStorage(NotchSettings.edgeGlowKey) private var edgeGlow = NotchSettings.lightEffectsDefault
 
     var body: some View {
         Form {
@@ -181,6 +230,16 @@ private struct AgentSettings: View {
                 Text("Open the notch")
             } footer: {
                 Text("If the notch is already open, it stays on the current area and only plays the sound.")
+            }
+            Section("Light effects") {
+                Toggle(isOn: $ripple) {
+                    Text("Light wave when a task finishes")
+                    Text("A ring of light in the agent's color spreads from the notch across the screen. Red if the task failed.")
+                }
+                Toggle(isOn: $edgeGlow) {
+                    Text("Glowing edge while an agent works")
+                    Text("A line of light along the bottom of the menu bar and the notch. It pulses yellow when the agent needs you.")
+                }
             }
             Section("Permissions") {
                 Toggle(isOn: $permissionsFromNotch) {

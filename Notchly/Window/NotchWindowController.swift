@@ -10,6 +10,8 @@ final class NotchWindowController {
 
     private let model: NotchViewModel
     private var panel: NotchPanel?
+    /// Ventana de los efectos de luz (NotchEffectsView): toda la pantalla, debajo del notch, sin clics.
+    private var effectsPanel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
     private let space = NotchSpace()
     private let swipe = TabSwipeDetector()
@@ -28,6 +30,7 @@ final class NotchWindowController {
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
         spaceObserver = nil
         if let panel { space.remove(panel) }
+        if let effectsPanel { space.remove(effectsPanel) }
         space.destroy()
     }
 
@@ -37,11 +40,19 @@ final class NotchWindowController {
         if hidden {
             space.remove(panel)
             panel.orderOut(nil)
+            if let effectsPanel {
+                space.remove(effectsPanel)
+                effectsPanel.orderOut(nil)
+            }
         } else {
             reposition()
             panel.orderFrontRegardless()
             // Al volver a mostrarse, macOS la mete otra vez en todos los escritorios: hay que sacarla.
             space.moveExclusively(panel)
+            if let effectsPanel {
+                effectsPanel.orderFrontRegardless()
+                space.moveExclusively(effectsPanel)
+            }
         }
     }
 
@@ -58,7 +69,16 @@ final class NotchWindowController {
         }
         self.panel = panel
 
+        // Efectos de luz: una ventana aparte, del tamaño de la pantalla, justo debajo del notch.
+        let effects = NotchPanel(contentRect: .zero)
+        effects.ignoresMouseEvents = true
+        effects.level = NSWindow.Level(rawValue: panel.level.rawValue - 1)
+        effects.contentView = NSHostingView(rootView: NotchEffectsView(model: model))
+        effectsPanel = effects
+
         reposition()
+        effects.orderFrontRegardless()
+        space.moveExclusively(effects)
         panel.orderFrontRegardless()
         // Fijo sobre el notch físico al cambiar de escritorio (ver NotchSpace).
         space.moveExclusively(panel)
@@ -70,6 +90,7 @@ final class NotchWindowController {
             MainActor.assumeIsolated {
                 guard let self, let panel = self.panel, panel.isVisible else { return }
                 self.space.moveExclusively(panel)
+                if let effects = self.effectsPanel { self.space.moveExclusively(effects) }
             }
         }
 
@@ -97,6 +118,7 @@ final class NotchWindowController {
             x: frame.midX - Self.windowSize.width / 2,
             y: frame.maxY - Self.windowSize.height + NotchGeometry.topOverflow
         ))
+        effectsPanel?.setFrame(frame, display: false)
     }
 
     /// La pantalla con notch si hay una; si no, la principal.

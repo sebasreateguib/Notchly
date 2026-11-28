@@ -338,7 +338,7 @@ struct AgentsView: View {
 
     private var emptyState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "sparkle")
+            Image(systemName: "brain")
                 .font(.system(size: 22))
             Text("No agents working")
                 .font(.system(size: 13, weight: .medium))

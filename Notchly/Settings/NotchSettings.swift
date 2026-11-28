@@ -64,4 +64,21 @@ enum NotchSettings {
     static var permissionsFromNotch: Bool {
         UserDefaults.standard.object(forKey: permissionsFromNotchKey) as? Bool ?? permissionsFromNotchDefault
     }
+
+    /// Cómo se ve el cristal del mini reproductor de la pantalla bloqueada (`LockScreenGlass.Look`).
+    static let lockScreenGlassKey = "lockScreenGlass"
+    static let lockScreenGlassDefault = LockScreenGlass.Look.liquid.rawValue
+
+    /// Efectos de luz de los agentes (NotchEffectsView).
+    static let rippleKey = "agentRipple"
+    static let edgeGlowKey = "agentEdgeGlow"
+    static let lightEffectsDefault = true
+
+    static var rippleEnabled: Bool {
+        UserDefaults.standard.object(forKey: rippleKey) as? Bool ?? lightEffectsDefault
+    }
+
+    static var edgeGlowEnabled: Bool {
+        UserDefaults.standard.object(forKey: edgeGlowKey) as? Bool ?? lightEffectsDefault
+    }
 }

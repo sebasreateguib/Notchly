@@ -33,6 +33,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### Lock screen
 - While music is playing, locking your Mac shows the artwork full screen with playback controls.
 - Press a key or click to shrink it to a mini player and get to the login field.
+- The mini player sits on real Liquid Glass that bends the wallpaper behind it. Pick its style in Settings → Lock Screen: Liquid, Clear, Lens, Frosted, Milky or Smoked.
 
 ### AI agents
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
@@ -57,6 +58,7 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
   - **Finished:** a summary of the agent's last message (lead sentence plus bullet points) and the steps, files and lines it changed. It closes after 5 seconds.
   - **Needs you:** it stays open until you answer in the terminal.
   - Each notification has its own sound, and every type can be turned off in Settings.
+- **Light effects.** While an agent works, a line of light traces the top edge of the screen and the outline of the notch, with a highlight running along it (pulsing yellow when the agent needs you). When it finishes, a wave of light in the agent's color spreads from the notch across the screen, or a red one if it failed.
 - **Permissions from the notch.** When Claude Code asks for permission, the notch shows what it wants to do (the command, file, link or MCP tool) with **Allow**, **Always allow**, **Deny** and **Terminal** buttons. **Always allow** also saves the rule Claude Code suggests. **Terminal** hands the question back to the terminal as usual.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
 
@@ -159,8 +161,8 @@ python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event 
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
-| Lock Screen | Artwork on the lock screen, preview |
-| Agents | Which events open the notch (finished, needs you, failed), sound, permissions from the notch, custom Claude icon |
+| Lock Screen | Artwork on the lock screen, preview, mini player glass style |
+| Agents | Which events open the notch (finished, needs you, failed), sound, light effects, permissions from the notch, custom Claude icon |
 
 ## Privacy
 
@@ -173,7 +175,7 @@ Everything runs on your Mac:
 
 - **Window.** The notch is a fixed, transparent `NSPanel` above the menu bar. Only the SwiftUI shape inside it animates, never the window. It lives in a private Space so it doesn't slide with desktop transitions.
 - **Music.** Notchly reads the now-playing info with [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), the approach that still works on macOS 15.4 and later.
-- **Lock screen.** The lock-screen player uses a private SkyLight Space so it's visible on the lock screen.
+- **Lock screen.** The lock-screen player uses a private SkyLight Space so it's visible on the lock screen. Its glass makes the system's backdrop layer sample from the window server, so it can see (and bend) the lock screen, a technique from Atoll.
 
 Because it relies on private macOS APIs, Notchly can't be distributed through the Mac App Store, and a future macOS update could break parts of it.
 
@@ -194,6 +196,7 @@ tools/            hook helper, build scripts and the agent simulator
 - [boring.notch](https://github.com/TheBoredTeam/boring.notch): reference for the notch window, shape and private-Space technique (GPL-3.0).
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter): now-playing information (BSD-3-Clause).
 - [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow): the lock-screen window technique (MIT).
+- [Atoll](https://github.com/Ebullioscopic/Atoll): Liquid Glass on the lock screen (GPL-3.0).
 - Droppy and [Coucou](https://github.com/Louis-CFM/coucou): design and agent-integration inspiration.
 
 Agent names and logos belong to their respective owners. Notchly only uses them to show which agent is running, and it isn't affiliated with any of them.

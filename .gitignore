@@ -23,3 +23,6 @@ referencias/capturas/
 # Notas y herramientas de desarrollo (solo locales)
 docs/referencias/
 tools/medir-video.py
+
+# Python
+__pycache__/
