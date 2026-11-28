@@ -30,10 +30,19 @@ enum NotchGeometry {
     /// Margen alrededor del contenido abierto.
     static let openPadding = EdgeInsets(top: 10, leading: 22, bottom: 20, trailing: 22)
 
-    /// Notch abierto: el contenido (reproductor) empieza debajo del notch físico.
-    static func openSize(notchHeight: CGFloat) -> CGSize {
-        let player: CGFloat = MusicPlayerView.artworkSize + MusicPlayerView.columnSpacing + MusicPlayerView.columnWidth
-        let width: CGFloat = openPadding.leading + player + openPadding.trailing
+    /// Ancho del reproductor abierto (carátula + columna de texto).
+    @MainActor
+    static var playerWidth: CGFloat {
+        MusicPlayerView.artworkSize + MusicPlayerView.columnSpacing + MusicPlayerView.columnWidth
+    }
+    /// Margen a cada lado de la línea que separa el reproductor del calendario.
+    static let columnGap: CGFloat = 12
+
+    /// Notch abierto: el contenido (reproductor y calendario) empieza debajo del notch físico.
+    @MainActor
+    static func openSize(notchHeight: CGFloat, showsCalendar: Bool) -> CGSize {
+        let calendar: CGFloat = showsCalendar ? 2 * columnGap + 1 + CalendarView.width : 0
+        let width: CGFloat = openPadding.leading + playerWidth + calendar + openPadding.trailing
         let height: CGFloat = notchHeight + openPadding.top + MusicPlayerView.artworkSize + openPadding.bottom
         return CGSize(width: width, height: height)
     }

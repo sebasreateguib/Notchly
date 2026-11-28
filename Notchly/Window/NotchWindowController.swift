@@ -6,16 +6,15 @@ import SwiftUI
 final class NotchWindowController {
     /// Tamaño fijo de la ventana: el notch abierto más grande + margen para la sombra.
     /// Incluye la franja que sobresale por encima de la pantalla (NotchGeometry.topOverflow).
-    static let windowSize = CGSize(width: 640, height: 260 + NotchGeometry.topOverflow)
+    static let windowSize = CGSize(width: 680, height: 260 + NotchGeometry.topOverflow)
 
-    private let music: MusicService
-    private lazy var model = NotchViewModel(music: music)
+    private let model: NotchViewModel
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
     private let space = NotchSpace()
 
-    init(music: MusicService) {
-        self.music = music
+    init(music: MusicService, calendar: CalendarService) {
+        model = NotchViewModel(music: music, calendar: calendar)
     }
 
     func tearDown() {

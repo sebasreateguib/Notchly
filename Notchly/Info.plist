@@ -22,6 +22,8 @@
 	<string>1</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Notchly muestra tus próximos eventos en el notch.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Licencia GPL-3.0</string>
 </dict>

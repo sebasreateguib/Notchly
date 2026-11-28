@@ -12,8 +12,11 @@ enum NotchState {
 @Observable
 final class NotchViewModel {
     let music: MusicService
+    let calendar: CalendarService
 
     var notchSize = CGSize(width: 185, height: 32)
+    /// Columna de calendario a la derecha del reproductor (preferencia del menú).
+    var showsCalendar = NotchSettings.showCalendarDefault
     private(set) var state: NotchState = .closed
     private(set) var isHovering = false
     private(set) var isContentVisible = false
@@ -25,15 +28,16 @@ final class NotchViewModel {
     private var pending: Task<Void, Never>?
     private var peekTask: Task<Void, Never>?
 
-    init(music: MusicService) {
+    init(music: MusicService, calendar: CalendarService) {
         self.music = music
+        self.calendar = calendar
     }
 
     /// Tamaño del cuerpo (sin contar las orejas de arriba).
     var bodySize: CGSize {
         switch state {
         case .open:
-            return NotchGeometry.openSize(notchHeight: notchSize.height)
+            return NotchGeometry.openSize(notchHeight: notchSize.height, showsCalendar: showsCalendar)
         case .closed:
             let wings = isPeekShown ? 2 * NotchGeometry.peekWingWidth : 0
             let growth = isHovering ? NotchGeometry.hoverGrowth : .zero

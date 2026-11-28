@@ -5,11 +5,13 @@ import SwiftUI
 struct NotchContainerView: View {
     let model: NotchViewModel
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
+    @AppStorage(NotchSettings.showCalendarKey) private var showCalendar = NotchSettings.showCalendarDefault
+    @AppStorage(NotchSettings.hideAllDayEventsKey) private var hideAllDayEvents = NotchSettings.hideAllDayEventsDefault
 
     var body: some View {
         let size = model.bodySize
         let radii = model.radii
-        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height)
+        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height, showsCalendar: model.showsCalendar)
 
         VStack(spacing: 0) {
             // Franja negra fuera de la pantalla que se superpone con el borde de arriba de la forma,
@@ -40,7 +42,7 @@ struct NotchContainerView: View {
             )
             .overlay(alignment: .top) {
                 // Contenido abierto con tamaño fijo: así no se reacomoda mientras la forma crece.
-                MusicPlayerView(music: model.music)
+                openContent
                     .padding(NotchGeometry.openPadding)
                     .padding(.top, model.notchSize.height)
                     .frame(width: openSize.width, height: openSize.height, alignment: .top)
@@ -67,6 +69,28 @@ struct NotchContainerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: model.music.showsLiveActivity, initial: true) { _, active in
             model.liveActivityChanged(active)
+        }
+        .onChange(of: showCalendar, initial: true) { _, shows in
+            model.showsCalendar = shows
+        }
+        .onChange(of: model.state) { _, state in
+            if state == .open { model.calendar.selectToday() }
+        }
+    }
+
+    /// Reproductor a la izquierda y, si está activado, el calendario a la derecha con una línea en medio.
+    private var openContent: some View {
+        HStack(alignment: .top, spacing: 0) {
+            MusicPlayerView(music: model.music)
+                .frame(width: NotchGeometry.playerWidth, alignment: .top)
+            if model.showsCalendar {
+                Rectangle()
+                    .fill(.white.opacity(0.1))
+                    .frame(width: 1, height: MusicPlayerView.artworkSize - 16)
+                    .padding(.top, 8)
+                    .padding(.horizontal, NotchGeometry.columnGap)
+                CalendarView(calendar: model.calendar, showsAllDayEvents: !hideAllDayEvents)
+            }
         }
     }
 }
