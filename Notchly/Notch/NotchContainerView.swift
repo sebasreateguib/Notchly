@@ -7,6 +7,11 @@ struct NotchContainerView: View {
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.showCalendarKey) private var showCalendar = NotchSettings.showCalendarDefault
     @AppStorage(NotchSettings.hideAllDayEventsKey) private var hideAllDayEvents = NotchSettings.hideAllDayEventsDefault
+    /// Hay algo arrastrándose sobre el notch abierto.
+    @State private var isDropTargeted = false
+    /// Compartido por los dos grupos de iconos: la cápsula del elegido viaja de un lado al otro,
+    /// pasando por detrás del notch físico.
+    @Namespace private var tabNamespace
 
     var body: some View {
         let size = model.bodySize
@@ -51,16 +56,16 @@ struct NotchContainerView: View {
                     .allowsHitTesting(model.isContentVisible)
             }
             .overlay(alignment: .topLeading) {
-                // Iconos de las áreas, arriba a la izquierda, al lado del notch físico.
-                if model.tabs.count > 1 {
-                    NotchTabBar(tabs: model.tabs, selected: model.tab) { model.select($0) }
-                        .frame(height: model.notchSize.height)
-                        .padding(.leading, radii.top + NotchGeometry.openPadding.leading)
-                        .opacity(model.isContentVisible ? 1 : 0)
-                        .blur(radius: model.isContentVisible ? 0 : NotchAnimation.contentBlur)
-                        .allowsHitTesting(model.isContentVisible)
-                }
+                // Iconos de las áreas a los dos lados del notch físico (ver NotchTab.side).
+                tabBar(.left)
+                    .padding(.leading, radii.top + NotchGeometry.openPadding.leading)
             }
+            .overlay(alignment: .topTrailing) {
+                tabBar(.right)
+                    .padding(.trailing, radii.top + NotchGeometry.openPadding.trailing)
+            }
+            // Los iconos que aparecen o desaparecen (el calendario desde el menú) lo hacen animados.
+            .animation(NotchAnimation.tabSwitch, value: model.tabs)
             .overlay(alignment: .top) {
                 // Alas con el notch cerrado.
                 MusicPeekView(music: model.music)
@@ -73,6 +78,14 @@ struct NotchContainerView: View {
             .clipShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
             .shadow(color: .black.opacity(model.state == .open ? 0.5 : 0), radius: 8, y: 2)
             .contentShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
+            // Soltar en cualquier parte del notch (abierto o todavía abriéndose, sobre el contenido o
+            // sobre los iconos) lo guarda en el shelf.
+            .onDrop(of: [.fileURL, .url, .plainText], isTargeted: $isDropTargeted) { providers in
+                guard !model.shelf.isDraggingOut else { return false }
+                model.select(.shelf)
+                model.shelf.add(providers)
+                return true
+            }
             // Cerrado, solo abre el cursor sobre el notch físico (no las alas ni las orejas);
             // abierto, lo mantiene abierto todo el cuerpo.
             .onContinuousHover { phase in
@@ -95,6 +108,20 @@ struct NotchContainerView: View {
         }
         .onChange(of: model.state) { _, state in
             if state == .open { model.calendar.selectToday() }
+        }
+    }
+
+    /// Un grupo de iconos. Solo se ven si hay más de un área para elegir.
+    @ViewBuilder
+    private func tabBar(_ side: NotchTab.Side) -> some View {
+        let tabs = model.tabs(on: side)
+        if model.tabs.count > 1, !tabs.isEmpty {
+            NotchTabBar(tabs: tabs, selected: model.tab, namespace: tabNamespace) { model.select($0) }
+                .frame(height: model.notchSize.height)
+                .opacity(model.isContentVisible ? 1 : 0)
+                .blur(radius: model.isContentVisible ? 0 : NotchAnimation.contentBlur)
+                .allowsHitTesting(model.isContentVisible)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
         }
     }
 
@@ -126,6 +153,12 @@ struct NotchContainerView: View {
                 }
                 .transition(Self.tabTransition(slide))
                 .onDisappear { model.swipeExclusionFrame = .null }
+            case .shelf:
+                ShelfView(shelf: model.shelf, isDropTargeted: isDropTargeted) { frame in
+                    model.swipeExclusionFrame = frame
+                }
+                .transition(Self.tabTransition(slide))
+                .onDisappear { model.swipeExclusionFrame = .null }
             }
         }
         .frame(width: NotchGeometry.playerWidth, alignment: .top)
@@ -151,13 +184,13 @@ private struct TabSlide: ViewModifier {
     }
 }
 
-/// Iconos de las áreas. El elegido va en blanco sobre una cápsula que se desliza entre ellos.
+/// Un grupo de iconos de áreas. El elegido va en blanco sobre una cápsula que se desliza entre ellos
+/// (y de un lado del notch al otro).
 private struct NotchTabBar: View {
     let tabs: [NotchTab]
     let selected: NotchTab
+    let namespace: Namespace.ID
     let onSelect: (NotchTab) -> Void
-
-    @Namespace private var namespace
 
     var body: some View {
         HStack(spacing: 2) {

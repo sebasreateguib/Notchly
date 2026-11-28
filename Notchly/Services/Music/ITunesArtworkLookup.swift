@@ -173,6 +173,22 @@ actor ITunesArtworkLookup {
         return directory
     }()
 
+    /// Lo que ocupa la caché en disco (para Ajustes).
+    nonisolated static func cacheSize() -> Int {
+        guard let directory = cacheDirectory,
+              let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])
+        else { return 0 }
+        return files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+
+    /// Borra todas las carátulas guardadas (se vuelven a bajar cuando hagan falta).
+    nonisolated static func clearCache() {
+        guard let directory = cacheDirectory,
+              let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        else { return }
+        files.forEach { try? FileManager.default.removeItem(at: $0) }
+    }
+
     private func cacheURLs(_ key: String) -> (image: URL, legacyImage: URL, page: URL)? {
         guard let directory = Self.cacheDirectory else { return nil }
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()

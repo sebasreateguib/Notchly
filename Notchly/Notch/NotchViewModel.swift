@@ -6,11 +6,15 @@ enum NotchState {
     case open
 }
 
-/// Áreas del notch abierto. Cada función tiene la suya; se cambia con los iconos de arriba a la
-/// izquierda o deslizando dos dedos de lado en el trackpad.
+/// Áreas del notch abierto. Cada función tiene la suya; se cambia con los iconos de arriba o
+/// deslizando dos dedos de lado en el trackpad.
+///
+/// Los iconos van a los dos lados del notch físico, como la Dynamic Island: el contenido fijo
+/// (música, calendario) a la izquierda y las herramientas (shelf, después agentes) a la derecha.
 enum NotchTab: Int, CaseIterable, Identifiable {
     case music
     case calendar
+    case shelf
 
     var id: Int { rawValue }
 
@@ -18,6 +22,16 @@ enum NotchTab: Int, CaseIterable, Identifiable {
         switch self {
         case .music: "music.note"
         case .calendar: "calendar"
+        case .shelf: "tray.full"
+        }
+    }
+
+    enum Side { case left, right }
+
+    var side: Side {
+        switch self {
+        case .music, .calendar: .left
+        case .shelf: .right
         }
     }
 }
@@ -30,6 +44,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
 final class NotchViewModel {
     let music: MusicService
     let calendar: CalendarService
+    let shelf: ShelfStore
 
     var notchSize = CGSize(width: 185, height: 32)
     /// Pestaña de calendario (preferencia del menú).
@@ -54,9 +69,10 @@ final class NotchViewModel {
     private var pending: Task<Void, Never>?
     private var peekTask: Task<Void, Never>?
 
-    init(music: MusicService, calendar: CalendarService) {
+    init(music: MusicService, calendar: CalendarService, shelf: ShelfStore) {
         self.music = music
         self.calendar = calendar
+        self.shelf = shelf
     }
 
     /// Tamaño del cuerpo (sin contar las orejas de arriba).
@@ -78,8 +94,14 @@ final class NotchViewModel {
 
     // MARK: - Pestañas
 
+    /// Áreas con icono. El shelf está siempre, aunque esté vacío (para ir a soltar algo).
+    /// Los agentes, cuando lleguen, solo aparecerán con una sesión activa.
     var tabs: [NotchTab] {
-        showsCalendar ? NotchTab.allCases : [.music]
+        NotchTab.allCases.filter { $0 != .calendar || showsCalendar }
+    }
+
+    func tabs(on side: NotchTab.Side) -> [NotchTab] {
+        tabs.filter { $0.side == side }
     }
 
     func select(_ newTab: NotchTab) {
@@ -92,6 +114,41 @@ final class NotchViewModel {
     func step(_ offset: Int) {
         guard let index = tabs.firstIndex(of: tab), tabs.indices.contains(index + offset) else { return }
         select(tabs[index + offset])
+    }
+
+    // MARK: - Arrastrar archivos al shelf
+
+    /// Hay un archivo arrastrándose que abrió el notch: no se cierra aunque el cursor salga.
+    private(set) var isFileDragActive = false
+
+    /// Llegaste al notch arrastrando un archivo: se abre directo en el shelf.
+    func fileDragEnteredNotch() {
+        isFileDragActive = true
+        pending?.cancel()
+        if state == .closed {
+            tabDirection = 1
+            tab = .shelf
+            if NotchSettings.haptics {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            pending = Task { await open() }
+        } else {
+            select(.shelf)
+        }
+    }
+
+    /// Soltaste el archivo (en el notch o en otra parte). Queda abierto un momento para ver lo que
+    /// se agregó y se cierra, salvo que muevas el cursor sobre el notch.
+    func fileDragEnded() {
+        guard isFileDragActive else { return }
+        isFileDragActive = false
+        isPointerInside = false
+        pending?.cancel()
+        pending = Task {
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled, !isPointerInside else { return }
+            await close()
+        }
     }
 
     // MARK: - Actividad en vivo (alas)
@@ -142,6 +199,8 @@ final class NotchViewModel {
                 await open()
             }
         } else {
+            // Arrastrando un archivo, el cursor "sale" del notch aunque siga encima: no se cierra.
+            guard !isFileDragActive else { return }
             pending = Task {
                 try? await Task.sleep(for: NotchAnimation.hoverCloseDelay)
                 guard !Task.isCancelled else { return }
