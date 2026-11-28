@@ -176,7 +176,7 @@ Riesgos conocidos (según el propio README del adaptador y reportes de usuarios)
 
 | Pieza | Descripción |
 |---|---|
-| **Logo animado del agente** | El logo del agente que se está usando (Claude, Codex, Cursor…) en el ala izquierda del `peek`, como en Droppy. Se anima *alrededor* del logo según el estado: `pensando`, `leyendo`, `editando`, `ejecutando`, `esperando permiso`, `terminado`, `error`. En el ala derecha, la actividad (anillo de progreso o similar). Ver `docs/referencias/droppy-agentes.md`. |
+| **Logo animado del agente** | El logo del agente que se está usando (Claude, Codex, Cursor…) en el ala izquierda del `peek`, como en Droppy. Se anima *alrededor* del logo según el estado: `pensando`, `leyendo`, `editando`, `ejecutando`, `esperando permiso`, `terminado`, `error`. En el ala derecha, la actividad (anillo de progreso o similar). |
 | **Proceso** | En `open`: lista de pasos (✓ terminado, ▶ en curso) y una tarjeta del archivo actual con el diff `+N −M`. |
 | **Notificaciones** | Al terminar una tarea, al fallar, o cuando el agente hace una pregunta: el notch se expande, con sonido y haptic opcionales, y se cierra solo si no requiere acción. |
 | **Permisos** | Botones Allow / Deny con el comando o archivo que el agente quiere tocar. Si no contesto a tiempo, devuelve `ask` para que Claude Code pregunte en la terminal como siempre. |
