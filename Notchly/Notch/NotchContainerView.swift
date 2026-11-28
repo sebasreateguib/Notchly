@@ -11,7 +11,7 @@ struct NotchContainerView: View {
     var body: some View {
         let size = model.bodySize
         let radii = model.radii
-        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height, showsCalendar: model.showsCalendar)
+        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height)
 
         VStack(spacing: 0) {
             // Franja negra fuera de la pantalla que se superpone con el borde de arriba de la forma,
@@ -50,6 +50,17 @@ struct NotchContainerView: View {
                     .blur(radius: model.isContentVisible ? 0 : NotchAnimation.contentBlur)
                     .allowsHitTesting(model.isContentVisible)
             }
+            .overlay(alignment: .topLeading) {
+                // Iconos de las áreas, arriba a la izquierda, al lado del notch físico.
+                if model.tabs.count > 1 {
+                    NotchTabBar(tabs: model.tabs, selected: model.tab) { model.select($0) }
+                        .frame(height: model.notchSize.height)
+                        .padding(.leading, radii.top + NotchGeometry.openPadding.leading)
+                        .opacity(model.isContentVisible ? 1 : 0)
+                        .blur(radius: model.isContentVisible ? 0 : NotchAnimation.contentBlur)
+                        .allowsHitTesting(model.isContentVisible)
+                }
+            }
             .overlay(alignment: .top) {
                 // Alas con el notch cerrado.
                 MusicPeekView(music: model.music)
@@ -78,19 +89,74 @@ struct NotchContainerView: View {
         }
     }
 
-    /// Reproductor a la izquierda y, si está activado, el calendario a la derecha con una línea en medio.
+    /// Una sola área a la vez. Al cambiar, la nueva entra deslizándose desde el lado hacia donde
+    /// vas y enfocándose; la vieja sale hacia el otro lado.
     private var openContent: some View {
-        HStack(alignment: .top, spacing: 0) {
-            MusicPlayerView(music: model.music)
-                .frame(width: NotchGeometry.playerWidth, alignment: .top)
-            if model.showsCalendar {
-                Rectangle()
-                    .fill(.white.opacity(0.1))
-                    .frame(width: 1, height: MusicPlayerView.artworkSize - 16)
-                    .padding(.top, 8)
-                    .padding(.horizontal, NotchGeometry.columnGap)
-                CalendarView(calendar: model.calendar, showsAllDayEvents: !hideAllDayEvents)
+        let slide = NotchAnimation.tabSlide * model.tabDirection
+        return ZStack(alignment: .top) {
+            switch model.tab {
+            case .music:
+                MusicPlayerView(music: model.music)
+                    .transition(Self.tabTransition(slide))
+            case .calendar:
+                CalendarView(calendar: model.calendar, showsAllDayEvents: !hideAllDayEvents) { frame in
+                    model.swipeExclusionFrame = frame
+                }
+                .transition(Self.tabTransition(slide))
+                .onDisappear { model.swipeExclusionFrame = .null }
             }
         }
+        .frame(width: NotchGeometry.playerWidth, alignment: .top)
+    }
+
+    private static func tabTransition(_ slide: CGFloat) -> AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: TabSlide(offset: slide), identity: TabSlide(offset: 0)),
+            removal: .modifier(active: TabSlide(offset: -slide), identity: TabSlide(offset: 0))
+        )
+    }
+}
+
+/// Deslizamiento + desenfoque + opacidad para el cambio de pestaña.
+private struct TabSlide: ViewModifier {
+    let offset: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .blur(radius: offset == 0 ? 0 : NotchAnimation.contentBlur)
+            .opacity(offset == 0 ? 1 : 0)
+    }
+}
+
+/// Iconos de las áreas. El elegido va en blanco sobre una cápsula que se desliza entre ellos.
+private struct NotchTabBar: View {
+    let tabs: [NotchTab]
+    let selected: NotchTab
+    let onSelect: (NotchTab) -> Void
+
+    @Namespace private var namespace
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(tabs) { tab in
+                Button { onSelect(tab) } label: {
+                    Image(systemName: tab.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(tab == selected ? 1 : 0.45))
+                        .frame(width: 30, height: 22)
+                        .background {
+                            if tab == selected {
+                                Capsule()
+                                    .fill(.white.opacity(0.14))
+                                    .matchedGeometryEffect(id: "selected", in: namespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .animation(NotchAnimation.tabSwitch, value: selected)
     }
 }

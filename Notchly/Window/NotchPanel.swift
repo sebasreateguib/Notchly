@@ -28,6 +28,15 @@ final class NotchPanel: NSPanel {
         frameRect
     }
 
+    /// Recibe cada scroll del trackpad (para cambiar de pestaña deslizando). El evento igual sigue
+    /// su camino normal, así las vistas con scroll propio (la rueda de días) siguen funcionando.
+    var onScroll: ((NSEvent) -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel { onScroll?(event) }
+        super.sendEvent(event)
+    }
+
     // Nunca roba el foco a la app que estás usando.
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

@@ -25,4 +25,9 @@ enum NotchAnimation {
 
     /// Blur del contenido cuando no está visible.
     static let contentBlur: CGFloat = 8
+
+    /// Cambio de pestaña: el área nueva entra deslizándose y enfocándose, la vieja sale al revés.
+    static let tabSwitch = Animation.spring(response: 0.35, dampingFraction: 0.86)
+    /// Cuánto se desliza el contenido al cambiar de pestaña.
+    static let tabSlide: CGFloat = 36
 }

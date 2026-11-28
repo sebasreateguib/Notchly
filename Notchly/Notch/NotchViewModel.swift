@@ -5,6 +5,22 @@ enum NotchState {
     case open
 }
 
+/// Áreas del notch abierto. Cada función tiene la suya; se cambia con los iconos de arriba a la
+/// izquierda o deslizando dos dedos de lado en el trackpad.
+enum NotchTab: Int, CaseIterable, Identifiable {
+    case music
+    case calendar
+
+    var id: Int { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .music: "music.note"
+        case .calendar: "calendar"
+        }
+    }
+}
+
 /// Estado del notch y la coreografía de abrir y cerrar, como en Droppy:
 /// - El contenido sale antes de que la forma se mueva y entra cuando ya casi llegó.
 /// - Al cerrar con música, primero vuelve al notch desnudo y después salen las alas (`peek`).
@@ -15,8 +31,17 @@ final class NotchViewModel {
     let calendar: CalendarService
 
     var notchSize = CGSize(width: 185, height: 32)
-    /// Columna de calendario a la derecha del reproductor (preferencia del menú).
-    var showsCalendar = NotchSettings.showCalendarDefault
+    /// Pestaña de calendario (preferencia del menú).
+    var showsCalendar = NotchSettings.showCalendarDefault {
+        didSet { if !showsCalendar, tab == .calendar { tab = .music } }
+    }
+    /// Área que se ve con el notch abierto.
+    private(set) var tab: NotchTab = .music
+    /// Hacia dónde fue el último cambio (1: a la derecha, -1: a la izquierda), para la transición.
+    private(set) var tabDirection: CGFloat = 1
+    /// Zona donde el deslizamiento lateral es de la vista y no cambia de pestaña (la rueda de días),
+    /// en coordenadas de la ventana con el origen arriba a la izquierda.
+    var swipeExclusionFrame: CGRect = .null
     private(set) var state: NotchState = .closed
     private(set) var isHovering = false
     private(set) var isContentVisible = false
@@ -37,7 +62,7 @@ final class NotchViewModel {
     var bodySize: CGSize {
         switch state {
         case .open:
-            return NotchGeometry.openSize(notchHeight: notchSize.height, showsCalendar: showsCalendar)
+            return NotchGeometry.openSize(notchHeight: notchSize.height)
         case .closed:
             let wings = isPeekShown ? 2 * NotchGeometry.peekWingWidth : 0
             let growth = isHovering ? NotchGeometry.hoverGrowth : .zero
@@ -48,6 +73,24 @@ final class NotchViewModel {
 
     var radii: (top: CGFloat, bottom: CGFloat) {
         state == .open ? NotchGeometry.openRadii : NotchGeometry.closedRadii
+    }
+
+    // MARK: - Pestañas
+
+    var tabs: [NotchTab] {
+        showsCalendar ? NotchTab.allCases : [.music]
+    }
+
+    func select(_ newTab: NotchTab) {
+        guard newTab != tab, tabs.contains(newTab) else { return }
+        tabDirection = newTab.rawValue > tab.rawValue ? 1 : -1
+        withAnimation(NotchAnimation.tabSwitch) { tab = newTab }
+    }
+
+    /// Pasa a la pestaña de al lado (1: siguiente, -1: anterior).
+    func step(_ offset: Int) {
+        guard let index = tabs.firstIndex(of: tab), tabs.indices.contains(index + offset) else { return }
+        select(tabs[index + offset])
     }
 
     // MARK: - Actividad en vivo (alas)

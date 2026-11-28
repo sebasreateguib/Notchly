@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// Calendario con el notch abierto, a la derecha del reproductor.
+/// Calendario: el área de calendario del notch abierto.
 /// Mismo diseño que boring.notch (`components/Calendar/BoringCalendar.swift`, GPL-3.0):
 /// mes y año a la izquierda, una rueda de días que se desliza y se centra en el día elegido,
 /// y debajo los eventos de ese día con la hora de inicio y fin a la derecha.
 struct CalendarView: View {
     let calendar: CalendarService
     let showsAllDayEvents: Bool
-
-    static let width: CGFloat = 215
+    /// Dónde quedó la rueda de días (coordenadas de la ventana): ahí deslizar mueve los días y no
+    /// cambia de pestaña.
+    var onDayWheelFrame: (CGRect) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,10 +17,18 @@ struct CalendarView: View {
                 monthHeader
                 DayWheel(calendar: calendar)
                     .mask { Self.edgeFade }
+                    .background {
+                        GeometryReader { proxy in
+                            let frame = proxy.frame(in: .global)
+                            Color.clear
+                                .onAppear { onDayWheelFrame(frame) }
+                                .onChange(of: frame) { _, newFrame in onDayWheelFrame(newFrame) }
+                        }
+                    }
             }
             content
         }
-        .frame(width: Self.width, height: MusicPlayerView.artworkSize, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: MusicPlayerView.artworkSize, alignment: .top)
     }
 
     private var monthHeader: some View {

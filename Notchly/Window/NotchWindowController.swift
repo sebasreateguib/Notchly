@@ -6,12 +6,13 @@ import SwiftUI
 final class NotchWindowController {
     /// Tamaño fijo de la ventana: el notch abierto más grande + margen para la sombra.
     /// Incluye la franja que sobresale por encima de la pantalla (NotchGeometry.topOverflow).
-    static let windowSize = CGSize(width: 680, height: 260 + NotchGeometry.topOverflow)
+    static let windowSize = CGSize(width: 640, height: 260 + NotchGeometry.topOverflow)
 
     private let model: NotchViewModel
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
     private let space = NotchSpace()
+    private let swipe = TabSwipeDetector()
 
     init(music: MusicService, calendar: CalendarService) {
         model = NotchViewModel(music: music, calendar: calendar)
@@ -42,6 +43,12 @@ final class NotchWindowController {
         let hosting = NSHostingView(rootView: NotchContainerView(model: model))
         hosting.frame = NSRect(origin: .zero, size: Self.windowSize)
         panel.contentView = hosting
+        panel.onScroll = { [weak self, weak hosting] event in
+            guard let self, let hosting else { return }
+            // AppKit mide desde abajo; SwiftUI (.global), desde arriba.
+            let point = event.locationInWindow
+            self.swipe.handle(event, at: CGPoint(x: point.x, y: hosting.bounds.height - point.y), model: self.model)
+        }
         self.panel = panel
 
         reposition()

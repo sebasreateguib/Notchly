@@ -35,14 +35,11 @@ enum NotchGeometry {
     static var playerWidth: CGFloat {
         MusicPlayerView.artworkSize + MusicPlayerView.columnSpacing + MusicPlayerView.columnWidth
     }
-    /// Margen a cada lado de la línea que separa el reproductor del calendario.
-    static let columnGap: CGFloat = 12
-
-    /// Notch abierto: el contenido (reproductor y calendario) empieza debajo del notch físico.
+    /// Notch abierto: el contenido empieza debajo del notch físico. Todas las áreas (música,
+    /// calendario) usan el mismo tamaño, así cambiar de pestaña no hace saltar la forma.
     @MainActor
-    static func openSize(notchHeight: CGFloat, showsCalendar: Bool) -> CGSize {
-        let calendar: CGFloat = showsCalendar ? 2 * columnGap + 1 + CalendarView.width : 0
-        let width: CGFloat = openPadding.leading + playerWidth + calendar + openPadding.trailing
+    static func openSize(notchHeight: CGFloat) -> CGSize {
+        let width: CGFloat = openPadding.leading + playerWidth + openPadding.trailing
         let height: CGFloat = notchHeight + openPadding.top + MusicPlayerView.artworkSize + openPadding.bottom
         return CGSize(width: width, height: height)
     }
