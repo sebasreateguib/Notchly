@@ -52,7 +52,7 @@ struct LockScreenMiniPlayerView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { onExpand() }
                 Spacer(minLength: 8)
-                MiniProgressRow(nowPlaying: nowPlaying)
+                MiniProgressRow(nowPlaying: nowPlaying) { music.seek(to: $0) }
                 Spacer(minLength: 6)
                 controls(nowPlaying)
                 Spacer(minLength: 4)
@@ -221,13 +221,18 @@ private struct MiniVolumeRow: View {
 }
 
 /// Progreso en una sola fila: transcurrido, barra y restante (`-m:ss`), como el widget de macOS.
+/// Se toca en cualquier punto de la barra o se arrastra para hacer seek; el seek se hace al soltar,
+/// y mientras arrastras la barra y los tiempos siguen al dedo.
 private struct MiniProgressRow: View {
     let nowPlaying: NowPlaying
+    let onSeek: (TimeInterval) -> Void
+
+    @State private var dragFraction: Double?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let duration = nowPlaying.duration ?? 0
-            let elapsed = nowPlaying.elapsed(at: context.date)
+            let elapsed = dragFraction.map { $0 * duration } ?? nowPlaying.elapsed(at: context.date)
             let fraction = duration > 0 ? min(1, elapsed / duration) : 0
 
             HStack(spacing: 8) {
@@ -238,10 +243,22 @@ private struct MiniProgressRow: View {
                         Capsule().fill(.white.opacity(0.95))
                             .frame(width: proxy.size.width * fraction)
                     }
-                    .frame(height: 8)
+                    .frame(height: dragFraction == nil ? 8 : 10)
                     .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard proxy.size.width > 0 else { return }
+                            dragFraction = min(1, max(0, value.location.x / proxy.size.width))
+                        }
+                        .onEnded { _ in
+                            if let dragFraction, duration > 0 { onSeek(dragFraction * duration) }
+                            dragFraction = nil
+                        })
                 }
-                .frame(height: 12)
+                .frame(height: 16)
+                .animation(.smooth(duration: 0.15), value: dragFraction == nil)
+                .allowsHitTesting(duration > 0)
                 Text("-" + Self.format(max(0, duration - elapsed)))
             }
             .font(.system(size: 11, weight: .semibold).monospacedDigit())

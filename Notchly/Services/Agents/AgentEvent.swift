@@ -29,6 +29,8 @@ struct AgentEvent: Decodable, Sendable {
     /// `PermissionRequest`: las reglas que Claude Code sugiere para "permitir siempre". Se devuelven
     /// tal cual si eliges esa opción.
     let permissionSuggestions: JSONValue?
+    /// Claude Code: el modo de permisos de la sesión (`default`, `plan`, `acceptEdits`, `bypassPermissions`).
+    let permissionMode: String?
     let agent: AgentKind
 
     enum CodingKeys: String, CodingKey {
@@ -46,6 +48,7 @@ struct AgentEvent: Decodable, Sendable {
         case error
         case errorDetails = "error_details"
         case permissionSuggestions = "permission_suggestions"
+        case permissionMode = "permission_mode"
         case agent = "notchly_agent"
         // Solo Cursor.
         case cursorVersion = "cursor_version"
@@ -85,6 +88,7 @@ struct AgentEvent: Decodable, Sendable {
         let fromCursor = (try? container.decodeIfPresent(String.self, forKey: .cursorVersion)) != nil
             || CursorHooks.claudeEvent(for: event) != nil
         permissionSuggestions = try? container.decodeIfPresent(JSONValue.self, forKey: .permissionSuggestions)
+        permissionMode = try? container.decodeIfPresent(String.self, forKey: .permissionMode)
 
         guard let cursorEvent = CursorHooks.claudeEvent(for: event) else {
             agent = fromCursor ? .cursor : stamped
@@ -209,7 +213,8 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
     var color: Color {
         switch self {
         case .claude: AgentSession.claudeOrange
-        case .codex, .cursor, .opencode: Color(white: 0.92)
+        case .codex: Color(red: 0.48, green: 0.62, blue: 1)
+        case .cursor, .opencode: Color(white: 0.92)
         case .antigravity: Color(red: 0.45, green: 0.65, blue: 1)
         }
     }
@@ -217,7 +222,7 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
     /// Logos de un solo color oscuro: sobre el notch negro serían invisibles, se pintan de blanco.
     var hasMonochromeIcon: Bool {
         switch self {
-        case .codex, .opencode: true
+        case .opencode: true
         default: false
         }
     }

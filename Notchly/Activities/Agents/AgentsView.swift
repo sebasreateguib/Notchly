@@ -1,52 +1,130 @@
 import SwiftUI
 
-/// Área de agentes en el notch abierto, en forma de tarjeta:
-/// - Arriba: el agente, el proyecto y la rama, y a la derecha el estado y el tiempo de la tarea.
-/// - Izquierda: los últimos pasos (✓ hechos, ▶ en curso). Al terminar o fallar, el último mensaje
-///   del agente (o qué falló).
-/// - Derecha: el archivo que está tocando con `+N −M`, el aviso si te está esperando, o al terminar
-///   el resumen de la tarea (pasos, archivos, líneas).
+/// Área de agentes en el notch abierto. Dos niveles:
+/// - La vista general (`AgentsOverview`): siempre está; las sesiones y lo que te queda de cada proveedor.
+/// - El detalle de una sesión, al tocarla (o cuando algo te necesita):
+///   - Arriba: el agente, el proyecto y la rama, y a la derecha el estado y el tiempo de la tarea.
+///   - Izquierda: los últimos pasos (✓ hechos, ▶ en curso). Al terminar o fallar, el último mensaje
+///     del agente (o qué falló).
+///   - Derecha: el archivo que está tocando con `+N −M`, el aviso si te está esperando, o al terminar
+///     el resumen de la tarea (pasos, archivos, líneas).
 struct AgentsView: View {
     let store: AgentSessionStore
-    /// Si el contenido del notch abierto se ve. Al cerrarse, la lista de sesiones se cierra también.
+    let usage: ProviderUsageService
+    /// Si el contenido del notch abierto se ve. Al cerrarse, se vuelve a la vista general.
     var isVisible = true
-    /// Lista de todas las sesiones (tocando el "+N" de la cabecera).
-    @State private var showsSessions = false
+    /// Se está viendo el detalle de una sesión (y no la vista general).
+    @State private var showsDetail = false
+    /// La sesión que tocaste. Sin ella, la que más necesita algo de ti (permiso, aviso) o la última.
+    @State private var selectedSessionID: String?
+    /// El permiso que acabas de contestar: su tarjeta se queda un momento con el botón confirmado
+    /// ("✓ Allowed", "Denied"…) antes de dar paso a lo siguiente. La respuesta al agente ya salió.
+    @State private var settled: SettledPermission?
+
+    private struct SettledPermission {
+        let permission: AgentPermission
+        let answer: AgentPermission.Answer
+    }
+
+    /// Cuánto se ve la confirmación.
+    private static let settleDuration: Duration = .milliseconds(950)
 
     /// Pasos que caben en la lista.
     private static let visibleSteps = 4
 
     var body: some View {
         Group {
-            if let session = store.current {
+            if showsDetail, let session = detailSession {
                 VStack(alignment: .leading, spacing: 10) {
                     header(session)
-                    if let permission = store.permission(for: session.id) {
+                    if let permission = shownPermission(for: session.id) {
                         // Un permiso pendiente gana a todo: es lo único que necesita algo de ti.
-                        PermissionCard(permission: permission, accent: session.agent.color) { answer in
-                            store.answer(permission, with: answer)
+                        PermissionCard(
+                            permission: permission,
+                            accent: session.agent.color,
+                            settledAnswer: settled?.permission.id == permission.id ? settled?.answer : nil
+                        ) { choice in
+                            reply(to: permission, with: choice)
                         }
+                        .id(permission.id)
                         .transition(.blurReplace)
-                    } else if showsSessions {
-                        sessionList(current: session)
-                            .transition(.blurReplace)
                     } else {
                         detail(session)
                             .transition(.blurReplace)
                     }
                 }
-                .animation(.smooth(duration: 0.25), value: showsSessions)
-                .animation(.smooth(duration: 0.25), value: store.permission(for: session.id)?.id)
+                .animation(.smooth(duration: 0.25), value: shownPermission(for: session.id)?.id)
+                .transition(.blurReplace)
             } else {
-                emptyState
+                AgentsOverview(sessions: store.orderedSessions, usage: usage) { session in
+                    selectedSessionID = session.id
+                    showsDetail = true
+                }
+                .transition(.blurReplace)
             }
         }
+        .animation(.smooth(duration: 0.25), value: showsDetail)
         .frame(maxWidth: .infinity, maxHeight: MusicPlayerView.artworkSize, alignment: .top)
+        .onAppear { openDetailIfNeeded() }
         .onChange(of: isVisible) { _, visible in
-            if !visible { showsSessions = false }
+            if visible {
+                openDetailIfNeeded()
+            } else {
+                showsDetail = false
+                selectedSessionID = nil
+            }
         }
-        .onChange(of: store.sessions.count) { _, count in
-            if count <= 1 { showsSessions = false }
+        // Algo te necesita (un permiso, un aviso): se va directo a esa sesión.
+        .onChange(of: store.permissions.count) { _, count in
+            if count > 0 { openNeedyDetail() }
+        }
+        .onChange(of: store.focusedSessionID) { _, id in
+            if id != nil { openNeedyDetail() }
+        }
+        // La sesión que se veía se fue: de vuelta a la vista general.
+        .onChange(of: detailSession == nil) { _, gone in
+            if gone { showsDetail = false }
+        }
+    }
+
+    /// La sesión del detalle: la que tocaste o, si no, la que más necesita algo de ti.
+    private var detailSession: AgentSession? {
+        selectedSessionID.flatMap { store.sessions[$0] } ?? store.current
+    }
+
+    private func openDetailIfNeeded() {
+        if store.focusedSessionID != nil || !store.permissions.isEmpty { openNeedyDetail() }
+    }
+
+    private func openNeedyDetail() {
+        selectedSessionID = nil
+        showsDetail = true
+    }
+
+    private func closeDetail() {
+        showsDetail = false
+        selectedSessionID = nil
+    }
+
+    // MARK: - Permisos
+
+    /// El permiso a mostrar: el que acabas de contestar (mientras dura su confirmación) o el pendiente.
+    private func shownPermission(for sessionID: String) -> AgentPermission? {
+        if let settled, settled.permission.sessionID == sessionID { return settled.permission }
+        return store.permission(for: sessionID)
+    }
+
+    private func reply(to permission: AgentPermission, with answer: AgentPermission.Answer) {
+        store.answer(permission, with: answer)
+        // «Terminal» no decide nada: no hay nada que confirmar.
+        guard answer != .terminal else { return }
+        withAnimation(.smooth(duration: 0.2)) {
+            settled = SettledPermission(permission: permission, answer: answer)
+        }
+        Task {
+            try? await Task.sleep(for: Self.settleDuration)
+            guard settled?.permission.id == permission.id else { return }
+            withAnimation(.smooth(duration: 0.25)) { settled = nil }
         }
     }
 
@@ -69,50 +147,19 @@ struct AgentsView: View {
         }
     }
 
-    /// Una fila por sesión. Tocar una la muestra hasta que se cierre el notch.
-    private func sessionList(current: AgentSession) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 4) {
-                ForEach(store.orderedSessions) { session in
-                    Button {
-                        store.pin(session.id)
-                        showsSessions = false
-                    } label: {
-                        sessionRow(session, isCurrent: session.id == current.id)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func sessionRow(_ session: AgentSession, isCurrent: Bool) -> some View {
-        HStack(spacing: 8) {
-            AgentGlyph(agent: session.agent, state: session.state, size: 14)
-                .frame(width: 18, height: 18)
-            Text(session.agent.displayName)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white)
-            Text([session.projectName, session.branch].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.45))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 6)
-            Text(session.state.label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(session.state.tint(for: session.agent))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(.white.opacity(isCurrent ? 0.12 : 0.05)))
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
     private func header(_ session: AgentSession) -> some View {
         HStack(spacing: 8) {
+            // De vuelta a la vista general.
+            Button(action: closeDetail) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(.white.opacity(0.12)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Back to sessions")
             AgentGlyph(agent: session.agent, state: session.state, size: 20)
             Text(session.agent.displayName)
                 .font(.system(size: 13, weight: .bold))
@@ -123,23 +170,6 @@ struct AgentsView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 4)
-            if store.sessions.count > 1 {
-                // Abre y cierra la lista de todas las sesiones.
-                Button { showsSessions.toggle() } label: {
-                    HStack(spacing: 3) {
-                        Text("+\(store.sessions.count - 1)")
-                        Image(systemName: showsSessions ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 7, weight: .bold))
-                    }
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(showsSessions ? 1 : 0.7))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(.white.opacity(showsSessions ? 0.22 : 0.12)))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
             elapsed(session)
         }
     }
@@ -335,17 +365,6 @@ struct AgentsView: View {
                 .foregroundStyle(.white.opacity(0.5))
         }
     }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "brain")
-                .font(.system(size: 22))
-            Text("No agents working")
-                .font(.system(size: 13, weight: .medium))
-        }
-        .foregroundStyle(.white.opacity(0.5))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
 }
 
 /// Barra de progreso sin fin (no sabemos cuánto falta): un tramo que va y viene.
@@ -373,10 +392,17 @@ private struct WorkingBar: View {
 /// - **Always allow**: agrega la regla que sugiere Claude Code (si hay una).
 /// - **Deny**: el agente sigue sin hacerlo.
 /// - **Terminal**: no decide aquí; Claude Code pregunta en la terminal como siempre.
+///
+/// Al contestar, el botón elegido se queda confirmado (verde «✓ Allowed», rojo «Denied»…) mientras la
+/// tarjeta sigue un momento a la vista (`settledAnswer`). Los demás botones dejan de responder.
 private struct PermissionCard: View {
     let permission: AgentPermission
     let accent: Color
+    /// La respuesta que ya diste: la tarjeta se muestra confirmada, sin poder contestar otra vez.
+    var settledAnswer: AgentPermission.Answer?
     let onAnswer: (AgentPermission.Answer) -> Void
+
+    private var isSettled: Bool { settledAnswer != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -406,39 +432,94 @@ private struct PermissionCard: View {
                 Button("Terminal") { onAnswer(.terminal) }
                     .buttonStyle(PermissionButtonStyle(kind: .quiet))
                     .help("Answer in the terminal instead")
+                    .opacity(isSettled ? 0 : 1)
                 Spacer(minLength: 4)
                 if let rule = permission.alwaysRule {
-                    Button("Always allow") { onAnswer(.allowAlways) }
-                        .buttonStyle(PermissionButtonStyle(kind: .secondary))
+                    Button(settledAnswer == .allowAlways ? "✓ Always" : "Always allow") { onAnswer(.allowAlways) }
+                        .buttonStyle(PermissionButtonStyle(kind: .secondary, pressTint: .green, confirmation: confirmation(for: .allowAlways)))
                         .help("Allow now and add: \(rule)")
                 }
-                Button("Deny") { onAnswer(.deny) }
-                    .buttonStyle(PermissionButtonStyle(kind: .secondary))
-                Button("Allow") { onAnswer(.allow) }
-                    .buttonStyle(PermissionButtonStyle(kind: .primary))
+                Button(settledAnswer == .deny ? "Denied" : "Deny") { onAnswer(.deny) }
+                    .buttonStyle(PermissionButtonStyle(kind: .secondary, pressTint: .red, confirmation: confirmation(for: .deny)))
+                Button(settledAnswer == .allow ? "✓ Allowed" : "Allow") { onAnswer(.allow) }
+                    .buttonStyle(PermissionButtonStyle(kind: .primary, pressTint: .green, confirmation: confirmation(for: .allow)))
             }
+            // Contestado: nada más que tocar. El botón elegido sigue pintado; los otros no responden.
+            .disabled(isSettled)
+            .animation(.smooth(duration: 0.25), value: settledAnswer)
         }
+    }
+
+    private func confirmation(for answer: AgentPermission.Answer) -> PermissionButtonStyle.Confirmation {
+        guard let settledAnswer else { return .none }
+        if settledAnswer == answer { return answer == .deny ? .denied : .allowed }
+        return .other
     }
 }
 
 private struct PermissionButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
+    /// Cómo queda el botón después de contestar.
+    enum Confirmation {
+        case none
+        /// El que elegiste para permitir: verde.
+        case allowed
+        /// El que elegiste para negar: rojo.
+        case denied
+        /// Los demás: igual que antes, sin responder.
+        case other
+    }
+
+    enum Tint { case green, red }
+
     let kind: Kind
+    /// El color al que se adelanta el botón al pulsarlo. `nil`: solo se aprieta.
+    var pressTint: Tint?
+    var confirmation: Confirmation = .none
+
+    private static let green = Color(red: 0.30, green: 0.86, blue: 0.52)
+    private static let red = Color(red: 0.90, green: 0.32, blue: 0.28)
+
+    /// El color que el botón toma al pulsarlo (y al confirmarse). `nil`: no cambia de color.
+    private var tone: Color? {
+        switch confirmation {
+        case .allowed: Self.green
+        case .denied: Self.red
+        case .none, .other: nil
+        }
+    }
 
     func makeBody(configuration: Configuration) -> some View {
+        let confirmed = confirmation == .allowed || confirmation == .denied
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(kind == .primary ? .black : .white.opacity(kind == .quiet ? 0.5 : 0.9))
+            .foregroundStyle(foreground(confirmed: confirmed))
+            .contentTransition(.interpolate)
             .padding(.horizontal, kind == .quiet ? 4 : 12)
             .padding(.vertical, 5)
             .background {
                 if kind != .quiet {
-                    Capsule().fill(kind == .primary ? .white : .white.opacity(0.13))
+                    Capsule().fill(fill(pressed: configuration.isPressed, confirmed: confirmed))
                 }
             }
             .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.smooth(duration: 0.12), value: configuration.isPressed)
+            .animation(.smooth(duration: 0.25), value: confirmation)
+    }
+
+    private func foreground(confirmed: Bool) -> Color {
+        if confirmed { return confirmation == .denied ? .white : .black.opacity(0.85) }
+        return kind == .primary ? .black : .white.opacity(kind == .quiet ? 0.5 : 0.9)
+    }
+
+    private func fill(pressed: Bool, confirmed: Bool) -> Color {
+        if confirmed { return tone ?? .white }
+        switch (pressed, pressTint) {
+        case (true, .green): return Self.green.opacity(0.75)
+        case (true, .red): return Self.red.opacity(0.4)
+        default: break
+        }
+        return kind == .primary ? .white : .white.opacity(0.13)
     }
 }

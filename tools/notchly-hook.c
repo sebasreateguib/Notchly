@@ -14,6 +14,12 @@
 //   "Terminal", no imprime nada y Claude Code pregunta en la terminal como siempre.
 // - Siempre sale con código 0, aunque Notchly esté cerrado o algo falle.
 // - Tarda ~1 ms y no espera respuesta (salvo los permisos, abajo).
+//
+// `notchly-hook statusline [COMANDO]` es otro modo: sirve de statusline de Claude Code. Claude le pasa
+// por stdin un JSON con, entre otras cosas, el uso de tus límites (`rate_limits`: la ventana de 5 horas
+// y la de 7 días). Se guarda en ~/Library/Application Support/com.notchly.Notchly/usage/claude.json y
+// después se ejecuta COMANDO (tu statusline de antes) con el mismo stdin, para que la línea de estado
+// se vea igual. No usa el socket: funciona con Notchly cerrado.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +27,10 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <poll.h>
+#include <time.h>
+#include <errno.h>
+#include <signal.h>
+#include <sys/stat.h>
 
 #define MAX_INPUT (8 * 1024 * 1024)
 // Cuánto se espera tu respuesta a un permiso. El hook tiene que tener un `timeout` mayor (300 s).
@@ -35,7 +45,103 @@ static void send_all(int fd, const char *data, size_t length) {
     }
 }
 
+// Lee todo stdin (hasta `limit` bytes). El resultado se libera con free().
+static char *read_all(size_t limit, size_t *outLength) {
+    size_t capacity = 16 * 1024, length = 0;
+    char *buffer = malloc(capacity + 1);
+    if (!buffer) return NULL;
+    ssize_t count;
+    while ((count = read(STDIN_FILENO, buffer + length, capacity - length)) > 0) {
+        length += (size_t)count;
+        if (length == capacity) {
+            if (capacity >= limit) break;
+            capacity *= 2;
+            char *bigger = realloc(buffer, capacity + 1);
+            if (!bigger) { free(buffer); return NULL; }
+            buffer = bigger;
+        }
+    }
+    buffer[length] = 0;
+    *outLength = length;
+    return buffer;
+}
+
+// El objeto `{...}` que sigue a `"rate_limits":` (sin parsear todo el JSON: se cuentan las llaves,
+// saltando lo que va entre comillas). Devuelve el inicio y deja en `outLength` su largo; NULL si no está.
+static const char *find_rate_limits(const char *json, size_t length, size_t *outLength) {
+    const char *key = strstr(json, "\"rate_limits\"");
+    if (!key) return NULL;
+    const char *cursor = key + strlen("\"rate_limits\"");
+    const char *end = json + length;
+    while (cursor < end && (*cursor == ' ' || *cursor == ':' || *cursor == '\n' || *cursor == '\t')) cursor++;
+    if (cursor >= end || *cursor != '{') return NULL;
+    const char *start = cursor;
+    int depth = 0, inString = 0;
+    for (; cursor < end; cursor++) {
+        char c = *cursor;
+        if (inString) {
+            if (c == '\\') cursor++;
+            else if (c == '"') inString = 0;
+        } else if (c == '"') {
+            inString = 1;
+        } else if (c == '{') {
+            depth++;
+        } else if (c == '}' && --depth == 0) {
+            *outLength = (size_t)(cursor - start) + 1;
+            return start;
+        }
+    }
+    return NULL;
+}
+
+static void make_directory(const char *path) {
+    if (mkdir(path, 0700) != 0 && errno != EEXIST) return;
+}
+
+// Guarda los límites de uso de Claude de forma atómica (se escribe aparte y se renombra), para que
+// Notchly nunca lea un archivo a medias.
+static void save_claude_usage(const char *home, const char *limits, size_t limitsLength) {
+    char directory[1024], path[1100], temporary[1120];
+    snprintf(directory, sizeof directory, "%s/Library/Application Support/com.notchly.Notchly", home);
+    make_directory(directory);
+    snprintf(directory, sizeof directory, "%s/Library/Application Support/com.notchly.Notchly/usage", home);
+    make_directory(directory);
+    snprintf(path, sizeof path, "%s/claude.json", directory);
+    snprintf(temporary, sizeof temporary, "%s.%d", path, (int)getpid());
+    FILE *file = fopen(temporary, "w");
+    if (!file) return;
+    fprintf(file, "{\"at\":%ld,\"rate_limits\":", (long)time(NULL));
+    fwrite(limits, 1, limitsLength, file);
+    fputs("}\n", file);
+    if (fclose(file) != 0 || rename(temporary, path) != 0) unlink(temporary);
+}
+
+static int run_statusline(int argc, char **argv) {
+    const char *home = getenv("HOME");
+    size_t length = 0;
+    char *input = read_all(1024 * 1024, &length);
+    if (!input) return 0;
+
+    size_t limitsLength = 0;
+    const char *limits = home ? find_rate_limits(input, length, &limitsLength) : NULL;
+    if (limits && limitsLength > 2) save_claude_usage(home, limits, limitsLength);
+
+    // Tu statusline de antes: recibe el mismo JSON y su salida es la que Claude Code muestra.
+    if (argc > 2 && argv[2][0] != 0) {
+        FILE *original = popen(argv[2], "w");
+        if (original) {
+            signal(SIGPIPE, SIG_IGN);
+            fwrite(input, 1, length, original);
+            pclose(original);
+        }
+    }
+    free(input);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "statusline") == 0) return run_statusline(argc, argv);
+
     if (argc > 2 && strcmp(argv[2], "beforeSubmitPrompt") == 0) {
         fputs("{\"continue\":true}\n", stdout);
         fflush(stdout);

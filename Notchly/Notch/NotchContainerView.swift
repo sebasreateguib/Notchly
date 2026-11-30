@@ -185,7 +185,7 @@ struct NotchContainerView: View {
                 }
                 .transition(Self.tabTransition(slide))
             case .agents:
-                AgentsView(store: model.agents, isVisible: model.isContentVisible)
+                AgentsView(store: model.agents, usage: model.usage, isVisible: model.isContentVisible)
                     .transition(Self.tabTransition(slide))
             }
         }

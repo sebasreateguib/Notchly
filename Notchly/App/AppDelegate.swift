@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchController: NotchWindowController?
     private var lockScreenController: LockScreenWindowController?
     private var clotheslineController: ClotheslineWindowController?
+    private let keySounds = KeySoundService()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         music.start()
@@ -36,9 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let clothesline = ClotheslineWindowController()
         clothesline.start()
         clotheslineController = clothesline
+
+        keySounds.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        keySounds.stop()
         clotheslineController?.tearDown()
         lockScreenController?.tearDown()
         notchController?.tearDown()

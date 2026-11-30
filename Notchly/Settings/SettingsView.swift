@@ -16,6 +16,8 @@ struct SettingsView: View {
                 .tabItem { Label("Shelf", systemImage: "tray.full") }
             ClotheslineSettings()
                 .tabItem { Label("Clothesline", systemImage: "photo.on.rectangle.angled") }
+            KeyboardSettings()
+                .tabItem { Label("Keyboard", systemImage: "keyboard") }
             LockScreenSettings()
                 .tabItem { Label("Lock Screen", systemImage: "lock") }
             AgentSettings()
@@ -42,6 +44,7 @@ private struct GeneralSettings: View {
     @AppStorage(NotchSettings.copyHUDKey) private var copyHUD = NotchSettings.copyHUDDefault
     @AppStorage(NotchSettings.trackBannerKey) private var trackBanner = NotchSettings.trackBannerDefault
     @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
+    @AppStorage(NotchSettings.levelClickKey) private var levelClick = NotchSettings.levelClickDefault
 
     var body: some View {
         Form {
@@ -82,7 +85,11 @@ private struct GeneralSettings: View {
             Section {
                 Toggle(isOn: $lightMode) {
                     Text("Light mode")
-                    Text("Lights around the notch: a line of colored light for volume, brightness and charging, and the agents' light effects (choose which ones in Agents).")
+                    Text("Lights around the notch: a line of colored light for volume, brightness, charging, Caps Lock and copy, and the agents' light effects (choose which ones in Agents).")
+                }
+                Toggle(isOn: $levelClick) {
+                    Text("Click")
+                    Text("A click each time the volume or brightness light moves.")
                 }
             } footer: {
                 Text("Off, the notch shows everything without lights.")
@@ -451,16 +458,70 @@ private struct GlassPreview: View {
     }
 }
 
+private struct KeyboardSettings: View {
+    @AppStorage(NotchSettings.keySoundsKey) private var enabled = NotchSettings.keySoundsDefault
+    @AppStorage(NotchSettings.keySoundsPackKey) private var pack = NotchSettings.keySoundsPackDefault
+    @AppStorage(NotchSettings.keySoundsVolumeKey) private var volume = NotchSettings.keySoundsVolumeDefault
+    @State private var hasAccess = KeySoundService.hasAccess
+    private let packs = KeySoundPack.available()
+    private let recheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $enabled) {
+                    Text("Mechanical keyboard sounds")
+                    Text("A click for every key you press, in any app. Plays on key down and on key up, like a real switch.")
+                }
+                Picker("Sound pack", selection: $pack) {
+                    ForEach(packs) { Text($0.name).tag($0.id) }
+                }
+                .disabled(!enabled)
+                LabeledContent("Volume") {
+                    Slider(value: $volume, in: 0...1)
+                        .frame(width: 200)
+                }
+                .disabled(!enabled)
+            } footer: {
+                Text("The sound packs use the Mechvibes format. Notchly only listens to which key was pressed to play its sound. It never records or stores what you type.")
+            }
+            Section("Permission") {
+                LabeledContent {
+                    if hasAccess {
+                        Label("Allowed", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Button("Open Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                } label: {
+                    Text("Input Monitoring")
+                    Text("macOS needs it so Notchly can hear your keys in other apps. Turn on Notchly in Privacy & Security → Input Monitoring. It starts working right away.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onReceive(recheck) { _ in hasAccess = KeySoundService.hasAccess }
+    }
+}
+
 private struct AgentSettings: View {
     @AppStorage(NotchSettings.agentAlertDoneKey) private var alertDone = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertErrorKey) private var alertError = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertWaitingKey) private var alertWaiting = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertSoundKey) private var alertSound = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.permissionsFromNotchKey) private var permissionsFromNotch = NotchSettings.permissionsFromNotchDefault
+    @AppStorage(NotchSettings.claudeAccountLimitsKey) private var claudeAccountLimits = NotchSettings.claudeAccountLimitsDefault
+    @AppStorage(NotchSettings.codexAccountLimitsKey) private var codexAccountLimits = NotchSettings.codexAccountLimitsDefault
     @AppStorage(NotchSettings.rippleKey) private var ripple = NotchSettings.lightEffectsDefault
     @AppStorage(NotchSettings.agentIndicatorKey) private var indicator = NotchSettings.agentIndicatorDefault
     @AppStorage(NotchSettings.edgeGlowKey) private var edgeGlow = NotchSettings.lightEffectsDefault
     @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
+    @State private var statuslineStatus = ClaudeStatuslineConnector.status()
+    @State private var statuslineError: String?
 
     var body: some View {
         Form {
@@ -529,8 +590,89 @@ private struct AgentSettings: View {
                     Text("Allow or deny what Claude Code wants to do without going to the terminal. Choose Terminal to answer there instead.")
                 }
             }
+            Section {
+                Toggle(isOn: $claudeAccountLimits) {
+                    Text("Read Claude limits from your account")
+                    Text("Shows your 5-hour and weekly limits even when you can't send messages. Uses the sign-in Claude Code already saved in your Keychain.")
+                }
+                .onChange(of: claudeAccountLimits) { _, _ in
+                    Task { await ClaudeAccountLimits.shared.reset() }
+                }
+                Toggle(isOn: $codexAccountLimits) {
+                    Text("Read Codex limits from your account")
+                    Text("Shows what is left of your Codex plan even when you haven't used it lately. Uses the sign-in Codex already saved in ~/.codex/auth.json.")
+                }
+                .onChange(of: codexAccountLimits) { _, _ in
+                    Task { await CodexAccountLimits.shared.reset() }
+                }
+                // Con la cuenta activada la statusline sobra: se esconde, salvo que siga conectada
+                // (para poder desconectarla).
+                if showsStatusline {
+                    LabeledContent {
+                        statuslineControl
+                    } label: {
+                        Text("Claude Code limits")
+                        Text(statuslineSubtitle)
+                    }
+                }
+                if let statuslineError {
+                    Text(statuslineError)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+            } header: {
+                Text("Usage")
+            } footer: {
+                Text("The agents area shows what is left of your limits and what you did with Claude Code, Codex and Cursor. By default it only reads files that are already on your Mac and nothing is sent anywhere. Claude Code only shares its limits with its status line, so Notchly goes in front of yours (which keeps working as before) and saves just the limits; a copy of your settings.json is kept next to it. The account options are off by default: when on, Notchly reads the sign-in that Claude Code (Keychain; macOS asks first) or Codex (~/.codex/auth.json) already saved and asks Anthropic or ChatGPT (at most every 5 minutes) how much you've used. It never sends messages and never renews your token.")
+            }
         }
         .formStyle(.grouped)
+        .onAppear { statuslineStatus = ClaudeStatuslineConnector.status() }
+    }
+
+    @ViewBuilder
+    private var statuslineControl: some View {
+        switch statuslineStatus {
+        case .claudeNotFound:
+            Text("Claude Code not found").foregroundStyle(.secondary)
+        case .unreadable:
+            Text("Can't read settings.json").foregroundStyle(.secondary)
+        case .notConnected:
+            Button("Connect") { changeStatusline(connect: true) }
+        case .connected:
+            Button("Disconnect") { changeStatusline(connect: false) }
+        }
+    }
+
+    private var showsStatusline: Bool {
+        !claudeAccountLimits || statuslineStatus == .connected
+    }
+
+    private var statuslineSubtitle: String {
+        switch statuslineStatus {
+        case .connected where claudeAccountLimits:
+            "Connected, but not needed while Claude limits are read from your account. You can disconnect it."
+        case .connected: "Connected. Your 5-hour and weekly limits show up after Claude Code's next response."
+        default: "Needed to show your 5-hour and weekly limits. Codex and Cursor don't need it."
+        }
+    }
+
+    private func changeStatusline(connect: Bool) {
+        statuslineError = nil
+        do {
+            if connect {
+                guard FileManager.default.isExecutableFile(atPath: AgentHookInstaller.helperURL.path) else {
+                    statuslineError = "Notchly's helper isn't installed yet. Restart Notchly and try again."
+                    return
+                }
+                try ClaudeStatuslineConnector.connect()
+            } else {
+                try ClaudeStatuslineConnector.disconnect()
+            }
+        } catch {
+            statuslineError = error.localizedDescription
+        }
+        statuslineStatus = ClaudeStatuslineConnector.status()
     }
 }
 

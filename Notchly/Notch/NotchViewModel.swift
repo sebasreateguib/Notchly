@@ -95,11 +95,21 @@ struct NotchLevel: Equatable {
     /// Tamaño de esa palabra: «Copied» es más larga y tiene que caber en el ala.
     var labelSize: CGFloat { kind == .capsLock ? 14 : 11 }
 
-    /// Con luz por el contorno del notch (light mode). Los avisos de Caps Lock y de copiado no la llevan.
+    /// Con luz por el contorno del notch cuando el light mode está prendido.
     var hasGlow: Bool {
         switch kind {
-        case .volume, .brightness, .charge, .lowBattery, .lowPower: true
-        case .capsLock, .copiedText, .copiedImage: false
+        case .volume, .brightness, .charge, .lowBattery, .lowPower, .capsLock, .copiedText, .copiedImage:
+            true
+        }
+    }
+
+    /// Cuánto del contorno se enciende (0 a 1). El volumen, el brillo y la batería siguen el nivel.
+    /// Caps Lock, copiado y el volumen en silencio no son un nivel: encienden el recorrido entero.
+    var glowFraction: Double {
+        switch kind {
+        case .capsLock, .copiedText, .copiedImage: 1
+        case .volume where isMuted: 1
+        default: fraction
         }
     }
 
@@ -121,6 +131,8 @@ final class NotchViewModel {
     let calendar: CalendarService
     let shelf: ShelfStore
     let agents: AgentSessionStore
+    /// El uso de cada proveedor de IA (panel del área de agentes).
+    let usage = ProviderUsageService()
 
     var notchSize = CGSize(width: 185, height: 32)
     /// Pestaña de calendario (preferencia del menú).
@@ -253,12 +265,18 @@ final class NotchViewModel {
         isTrackBannerShown = false
     }
 
-    /// El volumen, el brillo o la carga que acabas de mostrar: se ve en las alas (icono y porcentaje) y,
-    /// con el light mode, con una barra de luz por el contorno del notch (NotchEffectsView).
+    /// El volumen, el brillo, la carga o un aviso (Caps Lock, copiado) que acabas de mostrar: se ve en
+    /// las alas y, con el light mode, con una barra de luz por el contorno del notch (NotchEffectsView).
     private(set) var level: NotchLevel?
     /// Hasta dónde llega la luz de la carga (0 a 1). Se vacía y se vuelve a llenar cada vez que
     /// conectas el cargador.
     private(set) var chargeProgress: Double = 0
+
+    /// El progreso que dibuja la luz de este aviso. La carga no usa la fracción del nivel: se llena
+    /// con la suya.
+    func glowFraction(for level: NotchLevel) -> Double {
+        level.kind == .charge ? chargeProgress : level.glowFraction
+    }
     /// Si `level` está a la vista. Al irse, primero se apaga esto y `level` sigue hasta que la forma
     /// termina de recogerse: así la luz se achica junto con el notch en vez de quedar como un fantasma.
     private(set) var isLevelShown = false
@@ -309,6 +327,11 @@ final class NotchViewModel {
 
     private func present(_ newLevel: NotchLevel, hold: Duration) {
         guard state == .closed, !isFileDragActive else { return }
+        // La línea de luz solo se mueve con el volumen y el brillo: un clic por cada paso.
+        if newLevel.kind == .volume || newLevel.kind == .brightness {
+            let moved = level?.kind != newLevel.kind || abs((level?.fraction ?? -1) - newLevel.fraction) > 0.001
+            if moved, NotchSettings.levelClick { LevelClickPlayer.play() }
+        }
         if newLevel.isBatteryAlert, NotchSettings.haptics {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         }
@@ -381,13 +404,12 @@ final class NotchViewModel {
     // MARK: - Pestañas
 
     /// Áreas con icono. El shelf está siempre, aunque esté vacío (para ir a soltar algo).
-    /// Los agentes solo aparecen con una sesión abierta (o mientras estás en su área).
+    /// Los agentes también están siempre: sin sesiones muestran lo que te queda de cada proveedor.
     var tabs: [NotchTab] {
         NotchTab.allCases.filter { tab in
             switch tab {
-            case .music, .shelf: true
+            case .music, .shelf, .agents: true
             case .calendar: showsCalendar
-            case .agents: agents.hasSessions || self.tab == .agents
             }
         }
     }
@@ -513,7 +535,7 @@ final class NotchViewModel {
 
     /// Respondiste en la terminal (o se cerró la sesión): si el notch se abrió por el aviso, se cierra.
     private func alertResolved() {
-        scheduleAlertClose(after: .milliseconds(800))
+        scheduleAlertClose(after: .milliseconds(1300))
     }
 
     /// `nil`: no se cierra solo. `force`: se cierra aunque alguna sesión siga esperando (elegiste

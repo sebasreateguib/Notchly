@@ -4,10 +4,11 @@ import SwiftUI
 /// debajo del notch y no recibe clics (ver NotchWindowController):
 /// - **Onda**: cuando un agente termina, sale del notch un anillo con su forma que se expande por la
 ///   pantalla y se apaga (doble, como en la referencia).
-/// - **Borde de luz**: mientras un agente trabaja, una línea brillante que recorre el borde de arriba
-///   de la pantalla y, al llegar al notch, baja por su costado, sigue su borde de abajo y vuelve a
-///   subir. Un destello la recorre; late en amarillo si te necesita.
-/// - **Nivel**: la línea de luz del volumen, el brillo y la carga.
+/// - **Borde de luz**: mientras un agente trabaja, una línea de luz sobre el borde de arriba de la
+///   pantalla que baja por el costado del notch, sigue su borde de abajo y vuelve a subir. Es del mismo
+///   estilo que la del volumen y el brillo (varios tonos de su color que fluyen, luz que se derrama y
+///   humo); late en amarillo si te necesita.
+/// - **Nivel**: la línea de luz del volumen, el brillo, la carga, el Caps Lock y el copiado.
 /// Todo solo con el light mode prendido (Ajustes → General); apagado, el notch se ve sin luces.
 struct NotchEffectsView: View {
     let model: NotchViewModel
@@ -31,16 +32,20 @@ struct NotchEffectsView: View {
     @ViewBuilder
     private func effects(in screen: CGSize) -> some View {
         if let glow = model.edgeGlow {
-            EdgeGlowView(glow: glow, notch: model.bodySize, width: screen.width)
+            EdgeGlowView(glow: glow, notch: model.bodySize, width: screen.width, resize: model.shapeAnimation)
                 .transition(.opacity)
         }
         // Sigue puesta mientras se va: se achica con el notch y se apaga a la vez.
         if let level = model.level, model.state == .closed, level.hasGlow {
-            LevelGlowView(fraction: level.kind == .charge ? model.chargeProgress : level.fraction,
+            LevelGlowView(fraction: model.glowFraction(for: level),
                           kind: level.kind,
+                          capsOn: level.value > 0,
+                          muted: level.isMuted,
                           notch: model.levelGlowSize,
                           width: screen.width,
                           resize: model.shapeAnimation)
+                // Al silenciar, la línea roja entra sola: no hereda el tramo azul del volumen.
+                .id(level.kind == .volume && level.isMuted)
                 .opacity(model.isLevelShown && model.isPeekShown ? 1 : 0)
                 .animation(NotchAnimation.levelContentOut, value: model.isLevelShown && model.isPeekShown)
                 .transition(.opacity)
@@ -247,35 +252,46 @@ private struct EdgeGlowView: View {
     /// El cuerpo del notch cerrado (con sus alas, si están): la línea rodea esa forma.
     let notch: CGSize
     let width: CGFloat
-
-    /// Cuánto tarda el destello en recorrer la línea.
-    private static let streakPeriod: TimeInterval = 3.2
+    /// Con qué movimiento cambia el contorno: el mismo que está usando la forma negra.
+    let resize: Animation
 
     var body: some View {
-        let line = Self.outline(width: width, notch: notch)
-        TimelineView(.animation) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            let pulse = glow.pulses ? 0.45 + 0.55 * (sin(time * 4) + 1) / 2 : 1
-            let phase = time.truncatingRemainder(dividingBy: Self.streakPeriod) / Self.streakPeriod
-            Canvas { graphics, _ in
-                // La línea de neón, más tranquila que el destello de la explosión.
-                graphics.neon(line, color: glow.color, strength: 0.6 * pulse, width: 0.85)
-                // El destello que la recorre (también baja y sube por el notch).
-                graphics.neon(line.trimmedPath(from: max(0, phase - 0.06), to: phase),
-                              color: glow.color, strength: 0.7 * pulse, width: 0.85)
+        let palette = LightFlow.tones(of: glow.color)
+        ZStack {
+            LevelSmokeView(screenWidth: width, notch: notch, progress: 1, color: palette[1])
+            TimelineView(.animation) { context in
+                let time = context.date.timeIntervalSinceReferenceDate
+                // Si te necesita, la luz late.
+                let pulse = glow.pulses ? 0.45 + 0.55 * (sin(time * 4) + 1) / 2 : 1
+                let colors = LightFlow.gradient(palette, notch: notch, width: width, at: time)
+                ZStack {
+                    // La luz que se derrama por la pantalla, ancha y suave.
+                    LitLine(screenWidth: width, notch: notch, progress: 1)
+                        .stroke(colors.opacity(0.35),
+                                style: StrokeStyle(lineWidth: 44, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 26)
+                        .blendMode(.plusLighter)
+                    ForEach(NeonLine.layers) { layer in
+                        LitLine(screenWidth: width, notch: notch, progress: 1)
+                            .stroke(layer.white ? AnyShapeStyle(Color.white.opacity(layer.opacity))
+                                                : AnyShapeStyle(colors.opacity(layer.opacity)),
+                                    style: StrokeStyle(lineWidth: layer.width, lineCap: .round, lineJoin: .round))
+                            .blur(radius: layer.blur)
+                            .blendMode(.plusLighter)
+                    }
+                }
+                .opacity(pulse)
             }
         }
-        .frame(width: width, height: notch.height + 70, alignment: .top)
-        // Más fuerte cerca del notch y más tenue hacia los costados.
-        .mask {
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.2), location: 0),
-                .init(color: .black, location: 0.3),
-                .init(color: .black, location: 0.7),
-                .init(color: .black.opacity(0.2), location: 1),
-            ], startPoint: .leading, endPoint: .trailing)
-        }
+        .compositingGroup()
+        // Mientras trabaja, la luz va un poco más baja; si te necesita, a todo su brillo.
+        .opacity(glow.pulses ? 1 : Self.workingBrightness)
+        .frame(width: width, height: notch.height + 90, alignment: .top)
+        .animation(resize, value: notch)
     }
+
+    /// Qué tanto brilla la luz del agente trabajando (1 = como antes).
+    private static let workingBrightness: Double = 0.78
 
     /// El borde de arriba de la pantalla y, en el medio, el contorno del notch: baja por un costado
     /// (con la curva de la oreja), sigue el borde de abajo (con sus esquinas redondeadas) y vuelve a
@@ -304,29 +320,80 @@ private struct EdgeGlowView: View {
     }
 }
 
+// MARK: - Luz que fluye
+
+/// Lo que comparten la luz del nivel (volumen, brillo, carga) y la del agente: varios tonos que se
+/// deslizan despacio a lo largo de la línea.
+enum LightFlow {
+    /// Cuánto tardan los colores en recorrer una vuelta.
+    static let period: TimeInterval = 6
+
+    /// El degradado en una franja centrada en el notch (fuera de ella, el color del borde) y que se
+    /// desliza hacia la derecha. Mide dos vueltas de la paleta, así la franja siempre queda cubierta.
+    /// El primer y el último color de `palette` son iguales, para que se repita sin cortes.
+    static func gradient(_ palette: [Color], notch: CGSize, width: CGFloat, at time: TimeInterval) -> LinearGradient {
+        let band = (notch.width + 360) / width
+        let phase = (time / period).truncatingRemainder(dividingBy: 1)
+        let start = 0.5 - band / 2 - band * phase
+        return LinearGradient(colors: palette + palette.dropFirst(),
+                              startPoint: UnitPoint(x: start, y: 0),
+                              endPoint: UnitPoint(x: start + 2 * band, y: 0))
+    }
+
+    /// Los tonos del color de un agente: él mismo y sus vecinos en el círculo cromático, como los
+    /// tonos del volumen (celeste, azul, índigo) o del brillo (amarillo, naranja, rosa). Un color sin
+    /// matiz (el blanco de Codex y Cursor) varía entre blanco, azulado y cálido.
+    static func tones(of color: Color) -> [Color] {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return Array(repeating: color, count: 5) }
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        rgb.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+
+        if saturation < 0.15 {
+            let base = Color(white: Double(brightness))
+            return [base, Color(red: 0.78, green: 0.86, blue: 1), Color(red: 1, green: 0.93, blue: 0.82),
+                    Color(red: 0.86, green: 0.92, blue: 1), base]
+        }
+        // Más vivos que el color del agente: sobre la pantalla, la luz suma blanco y lo apagaría.
+        func tone(_ shift: CGFloat, _ lighter: CGFloat = 0) -> Color {
+            let shifted = hue + shift
+            return Color(hue: Double(shifted - shifted.rounded(.down)),
+                         saturation: Double(min(1, saturation * 1.4 * (1 - lighter * 0.15))),
+                         brightness: 1)
+        }
+        return [tone(0), tone(-0.035), tone(0.04, 0.5), tone(0.02, 1), tone(0)]
+    }
+}
+
 // MARK: - Volumen y brillo
 
-/// El nivel de volumen, brillo o carga como una línea de neón (NeonLine) con la misma forma que el borde
-/// de luz del agente (EdgeGlowView.outline): el borde de arriba de la pantalla y, en el medio, el
-/// contorno del notch con sus alas. Se enciende de izquierda a derecha según el nivel: 0 %
-/// es el extremo izquierdo y 100 % el derecho. Una pista tenue marca el recorrido
-/// completo. Como en Glance, la luz no es de un solo color: varios tonos fluyen despacio a lo largo
-/// de la línea (fríos para el volumen, cálidos para el brillo, verdes para la carga) y se derraman
-/// hacia abajo por la pantalla. Al conectar el cargador, la luz se llena desde cero hasta la carga.
+/// El nivel de volumen, brillo o carga, o un aviso de Caps Lock o de copiado, como una línea de neón
+/// (NeonLine) con la misma forma que el borde de luz del agente (EdgeGlowView.outline): el borde de
+/// arriba de la pantalla y, en el medio, el contorno del notch con sus alas. En un nivel se enciende
+/// de izquierda a derecha: 0 % es el extremo izquierdo y 100 % el derecho. Caps Lock y copiado
+/// encienden el recorrido entero. Una pista tenue marca el recorrido completo. Como en Glance, la luz
+/// no es de un solo color: varios tonos fluyen despacio a lo largo de la línea (fríos para el volumen,
+/// cálidos para el brillo, verdes para la carga, ámbar o plata para el Caps Lock, lila para copiar) y
+/// se derraman hacia abajo por la pantalla. Al silenciar, el contorno entero aparece en rojo.
+/// Al conectar el cargador, la luz se llena desde cero hasta la carga.
 private struct LevelGlowView: View {
     let fraction: Double
     let kind: NotchLevel.Kind
+    /// Caps Lock encendido. Solo cambia el color de ese aviso.
+    let capsOn: Bool
+    /// Volumen en silencio: la línea es roja y ocupa todo el contorno, sin seguir el nivel.
+    let muted: Bool
     let notch: CGSize
     let width: CGFloat
     /// Con qué movimiento cambia el contorno: el mismo que está usando la forma negra.
     let resize: Animation
 
-    /// Cuánto tardan los colores en recorrer una vuelta.
-    private static let flowPeriod: TimeInterval = 6
-
     /// El primero y el último son iguales, para que el degradado se repita sin cortes.
     private var palette: [Color] {
         switch kind {
+        case .volume where muted:
+            [Color(red: 1, green: 0.16, blue: 0.2), Color(red: 0.92, green: 0.05, blue: 0.12),
+             Color(red: 1, green: 0.28, blue: 0.24), Color(red: 0.85, green: 0.04, blue: 0.16),
+             Color(red: 1, green: 0.16, blue: 0.2)]
         case .volume:
             // Solo azules (del celeste al azul eléctrico), sin el violeta ni el rosa de antes.
             [Color(red: 0.12, green: 0.62, blue: 1), Color(red: 0.1, green: 0.38, blue: 1),
@@ -348,14 +415,53 @@ private struct LevelGlowView: View {
             [Color(red: 0.45, green: 1, blue: 0.55), Color(red: 0.15, green: 0.92, blue: 0.7),
              Color(red: 0.55, green: 1, blue: 0.35), Color(red: 0.25, green: 0.85, blue: 1),
              Color(red: 0.45, green: 1, blue: 0.55)]
-        case .capsLock, .copiedText, .copiedImage:
-            // Estos avisos no llevan luz (ver NotchLevel.hasGlow): no se usa.
-            Array(repeating: .white, count: 5)
+        case .capsLock where capsOn:
+            // Ámbar de una tecla encendida: más blanco que el brillo, para no confundirse con él.
+            [Color(red: 1, green: 0.93, blue: 0.62), Color(red: 1, green: 0.78, blue: 0.28),
+             Color(red: 1, green: 0.88, blue: 0.45), Color(red: 0.98, green: 0.7, blue: 0.32),
+             Color(red: 1, green: 0.93, blue: 0.62)]
+        case .capsLock:
+            // Al apagarlo la luz sigue el contorno, en plata fría.
+            [Color(red: 0.72, green: 0.82, blue: 1), Color(red: 0.55, green: 0.68, blue: 0.95),
+             Color(red: 0.82, green: 0.88, blue: 1), Color(red: 0.62, green: 0.74, blue: 1),
+             Color(red: 0.72, green: 0.82, blue: 1)]
+        case .copiedText, .copiedImage:
+            [Color(red: 0.82, green: 0.78, blue: 1), Color(red: 0.62, green: 0.55, blue: 1),
+             Color(red: 0.9, green: 0.88, blue: 1), Color(red: 0.72, green: 0.8, blue: 1),
+             Color(red: 0.82, green: 0.78, blue: 1)]
         }
     }
 
     var body: some View {
-        let level = max(0.001, min(1, fraction))
+        // `progress` es animable: SwiftUI vuelve a dibujar la línea en cada punto del recorrido,
+        // también dentro del TimelineView. Si no, al silenciar la luz saltaría al inicio.
+        TravelingLevelGlow(progress: fraction, palette: palette, notch: notch, width: width)
+            // El contorno acompaña al notch cuando cambia de tamaño (ancho, o alto con la fila de la
+            // canción), con el mismo movimiento.
+            .animation(resize, value: notch)
+            // El volumen y el brillo se deslizan hasta el nivel nuevo. La carga se llena desde el
+            // modelo (`chargeProgress`) y el silencio aparece ya en rojo: este resorte no debe
+            // pisarlos, por eso su valor no cambia en esos casos.
+            .animation(.spring(response: 0.35, dampingFraction: 0.9),
+                       value: kind == .charge || (kind == .volume && muted) ? 0 : fraction)
+    }
+}
+
+/// Dibuja la luz en `progress`. Al animarlo, el cuerpo se ejecuta con los valores intermedios y la
+/// punta se ve avanzar o volver.
+private struct TravelingLevelGlow: View, Animatable {
+    var progress: Double
+    let palette: [Color]
+    var notch: CGSize
+    let width: CGFloat
+
+    nonisolated var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let level = max(0.001, min(1, progress))
         ZStack {
             LevelSmokeView(screenWidth: width, notch: notch, progress: level, color: palette[1])
             LitLine(screenWidth: width, notch: notch, progress: 1)
@@ -382,23 +488,10 @@ private struct LevelGlowView: View {
         }
         .compositingGroup()
         .frame(width: width, height: notch.height + 90, alignment: .top)
-        // El contorno acompaña al notch cuando cambia de tamaño (ancho, o alto con la fila de la
-        // canción), con el mismo movimiento.
-        .animation(resize, value: notch)
-        // El volumen y el brillo se deslizan hasta el nivel nuevo. La carga se llena desde el modelo
-        // (`chargeProgress`), con su propia animación: este resorte corto no debe pisarla.
-        .animation(.spring(response: 0.35, dampingFraction: 0.9), value: kind == .charge ? 0 : fraction)
     }
 
-    /// El degradado en una franja centrada en el notch (fuera de ella, el color del borde) y que se
-    /// desliza hacia la derecha. Mide dos vueltas de la paleta, así la franja siempre queda cubierta.
     private func flowingGradient(at time: TimeInterval) -> LinearGradient {
-        let band = (notch.width + 360) / width
-        let phase = (time / Self.flowPeriod).truncatingRemainder(dividingBy: 1)
-        let start = 0.5 - band / 2 - band * phase
-        return LinearGradient(colors: palette + palette.dropFirst(),
-                              startPoint: UnitPoint(x: start, y: 0),
-                              endPoint: UnitPoint(x: start + 2 * band, y: 0))
+        LightFlow.gradient(palette, notch: notch, width: width, at: time)
     }
 }
 
@@ -408,15 +501,13 @@ private struct LevelGlowView: View {
 private struct LevelSmokeView: View, Animatable {
     let screenWidth: CGFloat
     var notch: CGSize
-    var progress: Double
+    /// Ya viene interpolado desde `TravelingLevelGlow`: si también se animara aquí, iría retrasado.
+    let progress: Double
     let color: Color
 
-    nonisolated var animatableData: AnimatablePair<Double, CGSize.AnimatableData> {
-        get { AnimatablePair(progress, notch.animatableData) }
-        set {
-            progress = newValue.first
-            notch.animatableData = newValue.second
-        }
+    nonisolated var animatableData: CGSize.AnimatableData {
+        get { notch.animatableData }
+        set { notch.animatableData = newValue }
     }
 
     private static let count = 28
@@ -462,19 +553,16 @@ private struct LevelSmokeView: View, Animatable {
     }
 }
 
-/// El tramo encendido del contorno, animable: SwiftUI interpola `progress` (la luz avanza o retrocede
-/// deslizándose) y el ancho del notch (el contorno se achica o se agranda con él).
+/// El tramo encendido del contorno. `progress` ya viene interpolado; el ancho del notch sí se anima
+/// aquí, para que el contorno se achique o se agrande con la forma negra.
 private struct LitLine: Shape {
     let screenWidth: CGFloat
     var notch: CGSize
-    var progress: Double
+    let progress: Double
 
-    var animatableData: AnimatablePair<Double, CGSize.AnimatableData> {
-        get { AnimatablePair(progress, notch.animatableData) }
-        set {
-            progress = newValue.first
-            notch.animatableData = newValue.second
-        }
+    var animatableData: CGSize.AnimatableData {
+        get { notch.animatableData }
+        set { notch.animatableData = newValue }
     }
 
     func path(in rect: CGRect) -> Path {

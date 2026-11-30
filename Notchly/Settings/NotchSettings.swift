@@ -92,6 +92,24 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: permissionsFromNotchKey) as? Bool ?? permissionsFromNotchDefault
     }
 
+    /// Los límites de Claude desde tu cuenta (ver `ClaudeAccountLimits`): lee del llavero la credencial
+    /// de Claude Code y consulta a Anthropic. Apagado de fábrica.
+    static let claudeAccountLimitsKey = "claudeAccountLimits"
+    static let claudeAccountLimitsDefault = false
+
+    static var claudeAccountLimits: Bool {
+        UserDefaults.standard.object(forKey: claudeAccountLimitsKey) as? Bool ?? claudeAccountLimitsDefault
+    }
+
+    /// Los límites de Codex desde tu cuenta (ver `CodexAccountLimits`): lee el inicio de sesión que Codex
+    /// guardó en `~/.codex/auth.json` y consulta a ChatGPT. Apagado de fábrica.
+    static let codexAccountLimitsKey = "codexAccountLimits"
+    static let codexAccountLimitsDefault = false
+
+    static var codexAccountLimits: Bool {
+        UserDefaults.standard.object(forKey: codexAccountLimitsKey) as? Bool ?? codexAccountLimitsDefault
+    }
+
     /// Cómo se ve el cristal del mini reproductor de la pantalla bloqueada (`LockScreenGlass.Look`).
     static let lockScreenGlassKey = "lockScreenGlass"
     static let lockScreenGlassDefault = LockScreenGlass.Look.liquid.rawValue
@@ -103,6 +121,14 @@ enum NotchSettings {
 
     static var lightMode: Bool {
         UserDefaults.standard.object(forKey: lightModeKey) as? Bool ?? lightModeDefault
+    }
+
+    /// Clic al moverse la línea de volumen o de brillo. Prendido de fábrica.
+    static let levelClickKey = "levelClick"
+    static let levelClickDefault = true
+
+    static var levelClick: Bool {
+        UserDefaults.standard.object(forKey: levelClickKey) as? Bool ?? levelClickDefault
     }
 
     /// Efectos de luz de los agentes (NotchEffectsView). Solo cuentan con el light mode prendido.
@@ -172,6 +198,26 @@ enum NotchSettings {
 
     static var batteryAlertsEnabled: Bool {
         UserDefaults.standard.object(forKey: batteryAlertsKey) as? Bool ?? batteryAlertsDefault
+    }
+
+    /// Sonidos de teclado mecánico al teclear (KeySoundService).
+    static let keySoundsKey = "keySounds"
+    static let keySoundsDefault = false
+    static let keySoundsPackKey = "keySoundsPack"
+    static let keySoundsPackDefault = "cherrymx-blue-abs"
+    static let keySoundsVolumeKey = "keySoundsVolume"
+    static let keySoundsVolumeDefault = 0.6
+
+    static var keySoundsEnabled: Bool {
+        UserDefaults.standard.object(forKey: keySoundsKey) as? Bool ?? keySoundsDefault
+    }
+
+    static var keySoundsPack: String {
+        UserDefaults.standard.string(forKey: keySoundsPackKey) ?? keySoundsPackDefault
+    }
+
+    static var keySoundsVolume: Double {
+        UserDefaults.standard.object(forKey: keySoundsVolumeKey) as? Double ?? keySoundsVolumeDefault
     }
 
     /// Tendedero: capturas y lo que copias cuelgan de una cuerda bajo la barra de menús.

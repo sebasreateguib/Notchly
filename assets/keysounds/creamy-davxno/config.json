@@ -1,0 +1,962 @@
+{
+ "config_version": "2",
+ "name": "Creamy By Davxno",
+ "author": "Davxno",
+ "description": "Custom ASMR Creamy for Mechvibes",
+ "tags": [
+  "asmr"
+ ],
+ "category": "realistic",
+ "sound_profiles": [
+  "creamy"
+ ],
+ "switch_type": "clicky",
+ "definition_method": "multi",
+ "audio_file": "left1.flac",
+ "icon": "icon.png",
+ "soundpack_type": "Keyboard",
+ "options": {
+  "recommended_volume": 1,
+  "random_pitch": false
+ },
+ "definitions": {
+  "Escape": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "F3": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "F6": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "F9": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "F12": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Pause": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Digit2": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Digit5": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Digit8": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Minus": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Insert": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "NumLock": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "NumpadSubtract": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyW": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyT": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyI": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "BracketLeft": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Delete": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Numpad7": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "NumpadAdd": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyS": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyG": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyK": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Quote": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Numpad5": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyZ": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyV": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "KeyM": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Slash": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Numpad1": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "NumpadEnter": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "AltLeft": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "MetaRight": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "ArrowLeft": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "Numpad0": {
+   "audio_file": "left1.flac",
+   "timing": [
+    [
+     0,
+     319.229
+    ]
+   ]
+  },
+  "F1": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "F4": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "F7": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "F10": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "PrintScreen": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Backquote": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Digit3": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Digit6": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Digit9": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Equal": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Home": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "NumpadDivide": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Tab": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyE": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyY": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyO": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "BracketRight": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "End": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Numpad8": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "CapsLock": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyD": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyH": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyL": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Enter": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Numpad6": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyX": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "KeyB": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Comma": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "ShiftRight": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Numpad2": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "ControlLeft": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "Space": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "ContextMenu": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "ArrowDown": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "NumpadDecimal": {
+   "audio_file": "left2.flac",
+   "timing": [
+    [
+     0,
+     286.66700000000003
+    ]
+   ]
+  },
+  "F2": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "F5": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "F8": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "F11": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "ScrollLock": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Digit1": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Digit4": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Digit7": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Digit0": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Backspace": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "PageUp": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "NumpadMultiply": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyQ": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyR": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyU": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyP": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Backslash": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "PageDown": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Numpad9": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyA": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyF": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyJ": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Semicolon": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Numpad4": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "ShiftLeft": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyC": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "KeyN": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Period": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "ArrowUp": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "Numpad3": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "MetaLeft": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "AltRight": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "ControlRight": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  },
+  "ArrowRight": {
+   "audio_file": "left3.flac",
+   "timing": [
+    [
+     0,
+     357.755
+    ]
+   ]
+  }
+ },
+ "id": "mv-bea59221326345e9b05c88ea3d7292dd",
+ "version": "2"
+}

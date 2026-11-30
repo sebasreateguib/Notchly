@@ -140,6 +140,26 @@ Two details about Cursor:
 - **Permission hooks aren't used.** In `preToolUse`, `beforeShellExecution` and similar hooks, Cursor blocks the action if the hook doesn't answer correctly, so Notchly stays out of them. As a result, Cursor's steps appear once each tool has finished, and there is no "needs you" notification for Cursor.
 - **`beforeSubmitPrompt` expects an answer.** The helper replies `{"continue":true}` right away, even when Notchly is closed.
 
+### Usage of your AI providers
+
+The agents area of the open notch is always there. With sessions running it lists them (what you asked, the permission mode, what the agent is doing and for how long) with what is left of each provider's 5-hour and weekly limits underneath, and when each one resets; tap a session to follow its steps live and answer its permission requests. With no sessions it shows only the limits (and, for providers that don't store them locally, what you did this week). By default everything is read from files the providers already keep on disk: nothing is sent anywhere and no credentials are read.
+
+| Provider | Limits (5 h, 7 d) | Activity |
+|---|---|---|
+| Claude Code | Saved by `notchly-hook statusline` (see below), or from your account if you turn that on | Tokens and sessions from `~/.claude/projects` |
+| Codex | The latest `token_count` event in `~/.codex/sessions` (only in versions that record it), or from your account if you turn that on | Tokens and sessions from the same files |
+| Cursor | Cursor doesn't store them locally | AI edits and conversations from `~/.cursor/ai-tracking` |
+
+Claude Code only hands its limits to its status line. In **Settings → Agents → Usage**, **Connect** puts `notchly-hook statusline` in front of your current status line, which keeps working exactly as before. It only changes the `command` of `statusLine` in `~/.claude/settings.json`, keeps a copy as `settings.json.notchly-statusline-backup`, and **Disconnect** leaves the file as it was. To see the limits even when you've hit them and can't send messages (the status line only runs while Claude Code responds), turn on **Read Claude limits from your account** in the same section. It is **off by default**. When on, macOS asks to let Notchly read the sign-in Claude Code saved in your Keychain (`Claude Code-credentials`), and Notchly asks `api.anthropic.com/api/oauth/usage` how much you've used, at most every 5 minutes. It only reads: it never sends messages, never renews the token (if it expired, open Claude Code once) and doesn't store it. That endpoint isn't documented and may change; if it fails, Notchly falls back to the files above.
+
+**Read Codex limits from your account** works the same way and is also **off by default**: Notchly reads the sign-in Codex saved in `~/.codex/auth.json` and asks `chatgpt.com/backend-api/wham/usage` what is left of your plan, at most every 5 minutes. Depending on your plan that is a 5-hour and a weekly window, or a single one (for example 30 days on the free plan). It only reads and never renews the token.
+
+To connect the status line by hand, set the command to:
+
+```
+"$HOME/Library/Application Support/com.notchly.Notchly/bin/notchly-hook" statusline '<your current status line command>'
+```
+
 ### Trying it without an agent
 
 `tools/simular-agente.py` sends fake agent events to Notchly, so you can see the whole interface without running an agent:

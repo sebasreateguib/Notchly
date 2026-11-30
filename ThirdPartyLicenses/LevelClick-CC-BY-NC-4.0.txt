@@ -1,0 +1,8 @@
+"Button Click 1.wav" by Mellau
+https://freesound.org/people/Mellau/sounds/506054/
+https://creativecommons.org/licenses/by-nc/4.0/
+
+Used unchanged as assets/sounds/level-click.mp3. It plays when the volume
+or brightness light on the notch moves.
+
+NonCommercial: this sound cannot be used in a paid or commercial version of Notchly.

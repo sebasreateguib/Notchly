@@ -98,6 +98,31 @@ struct AgentSession: Identifiable, Equatable, Sendable {
     var taskStartedAt: Date?
     var taskEndedAt: Date?
     var lastEventAt = Date()
+    /// Lo que le pediste en esta tarea (la primera línea de tu mensaje), para la lista de sesiones.
+    var title: String?
+    /// Claude Code: el modo de permisos de la sesión (`plan`, `acceptEdits`, `bypassPermissions`…).
+    var permissionMode: String?
+
+    /// La etiqueta del modo de permisos, si no es el normal.
+    var modeBadge: String? {
+        switch permissionMode {
+        case "bypassPermissions": "bypass"
+        case "plan": "plan"
+        case "acceptEdits": "auto-edit"
+        default: nil
+        }
+    }
+
+    /// Una línea de lo que hace ahora: el paso en curso, o cómo quedó.
+    var activity: String {
+        switch state {
+        case .waiting: "Needs you"
+        case .done: "Done"
+        case .error: "Failed"
+        case .idle: "Idle"
+        default: steps.last(where: { $0.status == .running })?.title ?? state.label
+        }
+    }
 
     var projectName: String {
         cwd.map { ($0 as NSString).lastPathComponent } ?? agent.displayName
@@ -350,6 +375,7 @@ final class AgentSessionStore {
             session.branch = Self.gitBranch(in: cwd)
         }
         session.lastEventAt = Date()
+        if let mode = event.permissionMode { session.permissionMode = mode }
         let wasWaiting = session.state == .waiting
         if let pending = permissions[event.sessionID], supersedes(event, pending) {
             cancelPermission(for: event.sessionID)
@@ -372,6 +398,7 @@ final class AgentSessionStore {
             session.lastResponse = nil
             session.taskStartedAt = Date()
             session.taskEndedAt = nil
+            session.title = Self.taskTitle(from: event.prompt) ?? session.title
 
         case "PreToolUse":
             let tool = event.toolName ?? "Tool"
@@ -495,6 +522,18 @@ final class AgentSessionStore {
         case "Bash", "BashOutput", "KillShell": .running
         default: .thinking
         }
+    }
+
+    /// El título de una tarea: la primera línea de tu mensaje, en una sola línea y sin pasarse de largo.
+    /// Los mensajes que son solo etiquetas del sistema (`<command-name>…`) no sirven de título.
+    static func taskTitle(from prompt: String?) -> String? {
+        guard let prompt else { return nil }
+        let line = prompt.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty && !$0.hasPrefix("<") }
+        guard let line else { return nil }
+        let title = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return title.count > 70 ? String(title.prefix(69)) + "…" : title
     }
 
     /// "Leer README.md", "Editar NotchView.swift", "Ejecutar xcodebuild…".
