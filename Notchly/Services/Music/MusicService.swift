@@ -20,8 +20,25 @@ final class MusicService {
     /// Página del álbum en music.apple.com, si la búsqueda de iTunes lo encontró.
     private(set) var albumPageURL: URL?
 
+    /// Video en loop del álbum (carátula animada), ya descargado. `nil` si el álbum no tiene uno
+    /// o todavía no llegó. Lo usa la pantalla bloqueada.
+    private(set) var motionArtworkURL: URL?
+
+    /// Letra sincronizada de la canción (vacía si no hay o todavía no llegó). La usa la pantalla bloqueada.
+    private(set) var lyrics: [LyricLine] = []
+
     private let provider: NowPlayingProvider?
     private var artworkHash: Int?
+
+    private let lyricsLookup = LyricsLookup()
+    private var lyricsTask: Task<Void, Never>?
+    /// Canción cuya letra se está buscando o ya se encontró.
+    private var lyricsKey: String?
+
+    /// Busca y descarga la carátula animada en cuanto se sabe la página del álbum, para que ya esté
+    /// lista cuando la Mac se bloquee.
+    private let motionLookup = MotionArtworkLookup()
+    private var motionTask: Task<Void, Never>?
 
     /// Carátula en alta resolución (ver ITunesArtworkLookup). La de macOS (600 × 600) se muestra
     /// al instante y se reemplaza cuando llega la grande.
@@ -113,6 +130,7 @@ final class MusicService {
         let new = new.flatMap { $0.isFromMusicApp ? $0 : nil }
         nowPlaying = new
         updateHiResArtwork(for: new)
+        updateLyrics(for: new)
         updateArtwork(new?.artworkData)
         updateLiveActivity()
     }
@@ -161,6 +179,7 @@ final class MusicService {
             lookupKey = nil
             hiResKey = nil
             albumPageURL = nil
+            resetMotionArtwork()
             stopWaitingForHiRes()
             return
         }
@@ -170,6 +189,7 @@ final class MusicService {
         lookupKey = key
         hiResKey = nil
         albumPageURL = nil
+        resetMotionArtwork()
         isWaitingForHiRes = true
         lookupTask?.cancel()
         fallbackTask?.cancel()
@@ -187,11 +207,85 @@ final class MusicService {
             self.hiResKey = key
             self.albumPageURL = match.albumPage
             withAnimation(.smooth(duration: 0.4)) { self.setArtwork(image) }
+            self.startMotionLookup(albumPage: match.albumPage, key: key)
         }
         fallbackTask = Task {
             try? await Task.sleep(for: Self.hiResTimeout)
             guard !Task.isCancelled, self.lookupKey == key else { return }
             self.stopWaitingForHiRes()  // internet lento: la de macOS mientras sigue buscando
+        }
+    }
+
+    /// Busca la letra al cambiar de canción. Solo si la pantalla bloqueada y las letras están activadas
+    /// (si no, no se le dice a nadie qué suena). Si falla la red reintenta a los 8, 16 y 32 s.
+    private func updateLyrics(for nowPlaying: NowPlaying?) {
+        guard NotchSettings.lockScreenLyrics, NotchSettings.lockScreenPlayer,
+              let nowPlaying, !nowPlaying.title.isEmpty,
+              let artist = nowPlaying.artist, !artist.isEmpty
+        else {
+            if lyricsKey != nil || !lyrics.isEmpty {
+                lyricsTask?.cancel()
+                lyricsKey = nil
+                lyrics = []
+            }
+            return
+        }
+
+        let key = nowPlaying.trackID
+        guard key != lyricsKey else { return }
+        lyricsKey = key
+        lyrics = []
+        lyricsTask?.cancel()
+
+        let title = nowPlaying.title
+        let album = nowPlaying.album
+        let duration = nowPlaying.duration
+        lyricsTask = Task { [lyricsLookup] in
+            var delay = 8.0
+            for _ in 0..<4 {
+                let result = await lyricsLookup.find(title: title, artist: artist, album: album, duration: duration)
+                guard !Task.isCancelled, self.lyricsKey == key else { return }
+                switch result {
+                case .found(let lines):
+                    self.lyrics = lines
+                    return
+                case .none:
+                    return
+                case .failed:
+                    guard (try? await Task.sleep(for: .seconds(delay))) != nil else { return }
+                    delay *= 2
+                }
+            }
+        }
+    }
+
+    private func resetMotionArtwork() {
+        motionTask?.cancel()
+        motionTask = nil
+        motionArtworkURL = nil
+    }
+
+    /// Solo si la pantalla bloqueada está activada (si no, bajaría videos que nadie va a ver).
+    /// Si falla la red reintenta a los 8, 16 y 32 s mientras siga sonando el mismo álbum.
+    private func startMotionLookup(albumPage: URL?, key: String) {
+        motionTask?.cancel()
+        guard NotchSettings.motionArtwork, NotchSettings.lockScreenPlayer, let albumPage else { return }
+        motionTask = Task { [motionLookup] in
+            var delay = 8.0
+            for _ in 0..<4 {
+                let result = await motionLookup.find(albumPage: albumPage, key: key)
+                guard !Task.isCancelled, self.lookupKey == key else { return }
+                switch result {
+                case .found(let url):
+                    self.motionArtworkURL = url
+                    return
+                case .none:
+                    return
+                case .failed:
+                    guard (try? await Task.sleep(for: .seconds(delay))) != nil else { return }
+                    delay *= 2
+                }
+            }
         }
     }
 

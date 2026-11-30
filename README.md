@@ -202,6 +202,7 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause): now-playing information.
 - [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (MIT): the lock-screen window technique.
 - [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
+- [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
 
 ### Inspiration
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Área de agentes en el notch abierto, como la tarjeta de Droppy:
+/// Área de agentes en el notch abierto, en forma de tarjeta:
 /// - Arriba: el agente, el proyecto y la rama, y a la derecha el estado y el tiempo de la tarea.
 /// - Izquierda: los últimos pasos (✓ hechos, ▶ en curso). Al terminar o fallar, el último mensaje
 ///   del agente (o qué falló).

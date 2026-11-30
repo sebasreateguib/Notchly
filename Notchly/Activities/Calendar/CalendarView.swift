@@ -7,9 +7,9 @@ import SwiftUI
 struct CalendarView: View {
     let calendar: CalendarService
     let showsAllDayEvents: Bool
-    /// Dónde quedó la rueda de días (coordenadas de la ventana): ahí deslizar mueve los días y no
-    /// cambia de pestaña.
-    var onDayWheelFrame: (CGRect) -> Void = { _ in }
+    /// Dónde quedó el calendario (coordenadas de la ventana): ahí deslizar de lado cambia de día y no
+    /// de pestaña (ver TabSwipeDetector).
+    var onSwipeFrame: (CGRect) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,18 +17,18 @@ struct CalendarView: View {
                 monthHeader
                 DayWheel(calendar: calendar)
                     .mask { Self.edgeFade }
-                    .background {
-                        GeometryReader { proxy in
-                            let frame = proxy.frame(in: .global)
-                            Color.clear
-                                .onAppear { onDayWheelFrame(frame) }
-                                .onChange(of: frame) { _, newFrame in onDayWheelFrame(newFrame) }
-                        }
-                    }
             }
             content
         }
         .frame(maxWidth: .infinity, maxHeight: MusicPlayerView.artworkSize, alignment: .top)
+        .background {
+            GeometryReader { proxy in
+                let frame = proxy.frame(in: .global)
+                Color.clear
+                    .onAppear { onSwipeFrame(frame) }
+                    .onChange(of: frame) { _, newFrame in onSwipeFrame(newFrame) }
+            }
+        }
     }
 
     private var monthHeader: some View {
@@ -98,81 +98,37 @@ struct CalendarView: View {
 
 // MARK: - Rueda de días
 
-/// Rueda horizontal de días: se desliza con el trackpad y se ajusta al día del centro, o se elige con clic.
+/// Rueda horizontal de días, centrada en `CalendarService.wheelPosition`. Se elige con clic, o
+/// deslizando de lado en cualquier parte del calendario (TabSwipeDetector): la rueda sigue a los
+/// dedos y al soltar se asienta en el día del centro.
 private struct DayWheel: View {
     let calendar: CalendarService
 
-    @State private var scrollPosition: Int?
-    /// Distingue el scroll que hacemos nosotros (clic, volver a hoy) del que hace el usuario.
-    @State private var isProgrammaticScroll = false
     @State private var haptics = false
 
-    /// Huecos antes y después de los días, para que el primero y el último también puedan quedar al centro.
-    private static let spacerCount = 2
     private static let cellWidth: CGFloat = 32
 
     var body: some View {
         let days = calendar.days
-
-        ScrollView(.horizontal, showsIndicators: false) {
+        GeometryReader { proxy in
             HStack(spacing: 0) {
-                ForEach(0..<(days.count + 2 * Self.spacerCount), id: \.self) { index in
-                    let dayIndex = index - Self.spacerCount
-                    if days.indices.contains(dayIndex) {
-                        let day = days[dayIndex]
-                        DayButton(day: day,
-                                  isSelected: day == calendar.selectedDate,
-                                  isToday: calendar.isToday(day)) {
-                            select(day, at: index)
-                        }
-                        .frame(width: Self.cellWidth)
-                        .id(index)
-                    } else {
-                        Color.clear
-                            .frame(width: Self.cellWidth, height: 24)
-                            .id(index)
+                ForEach(days, id: \.self) { day in
+                    DayButton(day: day,
+                              isSelected: day == calendar.selectedDate,
+                              isToday: calendar.isToday(day)) {
+                        calendar.selectedDate = day
+                        haptics.toggle()
                     }
+                    .frame(width: Self.cellWidth)
                 }
             }
-            .frame(height: 50)
-            .scrollTargetLayout()
+            .fixedSize()
+            .offset(x: proxy.size.width / 2 - Self.cellWidth / 2 - calendar.wheelPosition * Self.cellWidth)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
         }
-        .scrollPosition(id: $scrollPosition, anchor: .center)
-        .scrollTargetBehavior(.viewAligned)
+        .frame(height: 50)
+        .clipped()
         .sensoryFeedback(.alignment, trigger: haptics)
-        .onAppear {
-            isProgrammaticScroll = true
-            scrollPosition = index(of: calendar.selectedDate, in: days)
-        }
-        .onChange(of: scrollPosition) { _, newValue in
-            if isProgrammaticScroll {
-                isProgrammaticScroll = false
-                return
-            }
-            guard let newValue, days.indices.contains(newValue - Self.spacerCount) else { return }
-            let day = days[newValue - Self.spacerCount]
-            if day != calendar.selectedDate {
-                calendar.selectedDate = day
-                haptics.toggle()
-            }
-        }
-        // Si el día cambia desde afuera (al reabrir el notch vuelve a hoy), centra la rueda en él.
-        .onChange(of: calendar.selectedDate) { _, day in
-            guard let target = index(of: day, in: days), scrollPosition != target else { return }
-            isProgrammaticScroll = true
-            withAnimation { scrollPosition = target }
-        }
-    }
-
-    private func select(_ day: Date, at index: Int) {
-        calendar.selectedDate = day
-        isProgrammaticScroll = true
-        withAnimation { scrollPosition = index }
-        haptics.toggle()
-    }
-
-    private func index(of day: Date, in days: [Date]) -> Int? {
-        days.firstIndex(of: day).map { $0 + Self.spacerCount }
     }
 }
 

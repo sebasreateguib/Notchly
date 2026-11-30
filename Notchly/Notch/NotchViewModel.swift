@@ -38,9 +38,82 @@ enum NotchTab: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Estado del notch y la coreografía de abrir y cerrar, como en Droppy:
+/// Estado del notch y la coreografía de abrir y cerrar:
 /// - El contenido sale antes de que la forma se mueva y entra cuando ya casi llegó.
 /// - Al cerrar con música, primero vuelve al notch desnudo y después salen las alas (`peek`).
+/// Un cambio de volumen o de brillo, o el momento de conectar el cargador, para mostrar en el notch.
+struct NotchLevel: Equatable {
+    enum Kind { case volume, brightness, charge, lowBattery, lowPower, capsLock, copiedText, copiedImage }
+
+    let kind: Kind
+    /// 0 a 1. En el Caps Lock: 1 encendido, 0 apagado.
+    let value: Float
+    var isMuted = false
+    /// Miniatura de lo copiado (solo `.copiedImage`).
+    var image: NSImage?
+
+    /// Lo que marca la barra: con el volumen en silencio, nada.
+    var fraction: Double { isMuted ? 0 : Double(value) }
+
+    var symbol: String {
+        switch kind {
+        case .brightness: return "sun.max.fill"
+        case .charge: return "bolt.fill"
+        case .lowBattery: return "battery.25percent"
+        case .lowPower: return "battery.50percent"
+        case .capsLock: return value > 0 ? "capslock.fill" : "capslock"
+        case .copiedText: return "doc.on.doc.fill"
+        case .copiedImage: return "photo.fill"
+        case .volume:
+            if isMuted || value < 0.01 { return "speaker.slash.fill" }
+            return value < 0.34 ? "speaker.wave.1.fill" : value < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        }
+    }
+
+    /// Avisos de la batería: se quedan más tiempo, dan un toque y rebotan el icono.
+    var isBatteryAlert: Bool { kind == .charge || kind == .lowBattery || kind == .lowPower }
+
+    /// Color del icono y del texto de las alas.
+    var tint: Color {
+        switch kind {
+        case .lowBattery: Color(red: 1, green: 0.27, blue: 0.23)
+        case .lowPower: Color(red: 1, green: 0.8, blue: 0.2)
+        case .capsLock: value > 0 ? .white : .white.opacity(0.6)
+        default: .white
+        }
+    }
+
+    /// Los avisos que no son un nivel: en el ala derecha va una palabra en vez de un porcentaje.
+    var label: String? {
+        switch kind {
+        case .capsLock: value > 0 ? "On" : "Off"
+        case .copiedText, .copiedImage: "Copied"
+        default: nil
+        }
+    }
+
+    /// Tamaño de esa palabra: «Copied» es más larga y tiene que caber en el ala.
+    var labelSize: CGFloat { kind == .capsLock ? 14 : 11 }
+
+    /// Con luz por el contorno del notch (light mode). Los avisos de Caps Lock y de copiado no la llevan.
+    var hasGlow: Bool {
+        switch kind {
+        case .volume, .brightness, .charge, .lowBattery, .lowPower: true
+        case .capsLock, .copiedText, .copiedImage: false
+        }
+    }
+
+    /// El icono salta al aparecer.
+    var bouncesOnAppear: Bool {
+        switch kind {
+        case .charge, .lowBattery, .lowPower, .capsLock, .copiedText, .copiedImage: true
+        case .volume, .brightness: false
+        }
+    }
+
+    var percent: String { isMuted ? "Off" : "\(Int((value * 100).rounded()))%" }
+}
+
 @MainActor
 @Observable
 final class NotchViewModel {
@@ -61,9 +134,11 @@ final class NotchViewModel {
     private var chosenTab: NotchTab = .music
     /// Hacia dónde fue el último cambio (1: a la derecha, -1: a la izquierda), para la transición.
     private(set) var tabDirection: CGFloat = 1
-    /// Zona donde el deslizamiento lateral es de la vista y no cambia de pestaña (la rueda de días),
-    /// en coordenadas de la ventana con el origen arriba a la izquierda.
-    var swipeExclusionFrame: CGRect = .null
+    /// Zona de cada área donde el deslizamiento lateral es de la vista y no cambia de pestaña (todo el
+    /// calendario, la fila del shelf cuando tiene scroll), en coordenadas de la ventana con el origen
+    /// arriba a la izquierda. Una por área: así la que se va no le borra la zona a la que entra.
+    var swipeExclusionFrames: [NotchTab: CGRect] = [:]
+    var swipeExclusionFrame: CGRect { swipeExclusionFrames[tab] ?? .null }
     private(set) var state: NotchState = .closed
     private(set) var isHovering = false
     private(set) var isContentVisible = false
@@ -81,8 +156,10 @@ final class NotchViewModel {
         self.shelf = shelf
         self.agents = agents
         agents.onAlert = { [weak self] alert in
-            self?.presentAlert(alert)
-            self?.rippleIfNeeded(for: alert)
+            guard let self else { return }
+            // Primero la explosión; el notch se abre un momento después, ya con la onda en marcha.
+            let rippled = self.rippleIfNeeded(for: alert)
+            self.presentAlert(alert, openAfter: rippled ? NotchAnimation.alertOpenAfterRipple : nil)
         }
         agents.onAlertResolved = { [weak self] _ in self?.alertResolved() }
         agents.onAlertDismissed = { [weak self] in self?.scheduleAlertClose(after: .milliseconds(300), force: true) }
@@ -90,7 +167,197 @@ final class NotchViewModel {
 
     /// Hay algo en vivo para las alas del notch cerrado: música o un agente trabajando.
     var hasLiveActivity: Bool {
-        music.showsLiveActivity || agents.isActive
+        music.showsLiveActivity || agents.isActive || level != nil
+    }
+
+    // MARK: - Volumen, brillo y carga
+
+    /// Ancho de cada ala: más anchas mientras se muestra el volumen, el brillo o la carga.
+    var wingWidth: CGFloat {
+        let base = isLevelShown ? NotchGeometry.levelWingWidth : NotchGeometry.peekWingWidth
+        // Con la fila de la canción, el cuerpo es un poco más ancho; las alas absorben ese ancho extra
+        // para que lo de cada ala quede en el mismo lugar respecto al borde.
+        return base + (isTrackBannerShown ? NotchGeometry.trackBannerExtraWidth / 2 : 0)
+    }
+
+    // MARK: - Canción nueva
+
+    /// Tamaño del contorno de luz del volumen, el brillo y la carga: el cuerpo con sus alas, sin el
+    /// hover, y con la fila de la canción cuando está a la vista.
+    var levelGlowSize: CGSize {
+        let banner = isPeekShown && isTrackBannerShown ? NotchGeometry.trackBannerHeight : 0
+        return CGSize(width: bodySize.width, height: notchSize.height + banner)
+    }
+
+    /// El movimiento con el que cambió la forma por última vez, para que la luz la siga igual.
+    private(set) var shapeAnimation = NotchAnimation.levelResize
+
+    /// El notch cerrado está crecido hacia abajo, con la fila «♪ Título — Artista».
+    private(set) var isTrackBannerShown = false
+    /// El texto de esa fila está a la vista (entra un instante después de que la forma crece).
+    private(set) var isTrackBannerTextVisible = false
+    private(set) var trackBannerText = ""
+    private var trackBannerTask: Task<Void, Never>?
+
+    /// Lo llama la vista cuando cambia la canción (al retroceder, avanzar o empezar una nueva).
+    func trackChanged(_ nowPlaying: NowPlaying?) {
+        guard NotchSettings.trackBannerEnabled, let nowPlaying,
+              state == .closed, music.showsLiveActivity
+        else { return }
+
+        let text = nowPlaying.artist.map { "\(nowPlaying.title) — \($0)" } ?? nowPlaying.title
+        let wasShown = isTrackBannerShown
+        trackBannerTask?.cancel()
+        trackBannerText = text
+
+        trackBannerTask = Task { [weak self] in
+            guard let self else { return }
+            if !wasShown {
+                self.shapeAnimation = NotchAnimation.trackBannerIn
+                withAnimation(NotchAnimation.trackBannerIn) { self.isTrackBannerShown = true }
+                try? await Task.sleep(for: NotchAnimation.trackBannerTextInDelay)
+                guard !Task.isCancelled else { return }
+            }
+            withAnimation(NotchAnimation.trackBannerTextIn) { self.isTrackBannerTextVisible = true }
+            try? await Task.sleep(for: NotchAnimation.trackBannerHold)
+            guard !Task.isCancelled else { return }
+            await self.hideTrackBanner()
+        }
+    }
+
+    #if DEBUG
+    /// Solo en Debug (tools/simulate.sh): dispara el aviso con otra canción, como al saltar de pista.
+    func simulateTrackChange() {
+        var fake = music.nowPlaying ?? NowPlaying(
+            title: "Babydoll", artist: "Dominic Fike", album: nil, bundleIdentifier: "com.apple.Music",
+            isPlaying: true, duration: 200, elapsed: 0, timestamp: .now, playbackRate: 1)
+        fake.title = "Babydoll"
+        fake.artist = "Dominic Fike"
+        trackChanged(fake)
+    }
+    #endif
+
+    /// Primero se va el texto y después se recoge la forma.
+    private func hideTrackBanner() async {
+        withAnimation(NotchAnimation.trackBannerTextOut) { isTrackBannerTextVisible = false }
+        try? await Task.sleep(for: .milliseconds(120))
+        guard !Task.isCancelled else { return }
+        shapeAnimation = NotchAnimation.trackBannerOut
+        withAnimation(NotchAnimation.trackBannerOut) { isTrackBannerShown = false }
+    }
+
+    /// Apaga el aviso de golpe, dentro de la animación que ya esté en marcha (abrir, volumen, etc.).
+    private func cancelTrackBanner() {
+        trackBannerTask?.cancel()
+        isTrackBannerTextVisible = false
+        isTrackBannerShown = false
+    }
+
+    /// El volumen, el brillo o la carga que acabas de mostrar: se ve en las alas (icono y porcentaje) y,
+    /// con el light mode, con una barra de luz por el contorno del notch (NotchEffectsView).
+    private(set) var level: NotchLevel?
+    /// Hasta dónde llega la luz de la carga (0 a 1). Se vacía y se vuelve a llenar cada vez que
+    /// conectas el cargador.
+    private(set) var chargeProgress: Double = 0
+    /// Si `level` está a la vista. Al irse, primero se apaga esto y `level` sigue hasta que la forma
+    /// termina de recogerse: así la luz se achica junto con el notch en vez de quedar como un fantasma.
+    private(set) var isLevelShown = false
+    private var levelTask: Task<Void, Never>?
+
+    /// Lo que muestran las alas (y la luz) en este momento.
+    var visibleLevel: NotchLevel? { isLevelShown ? level : nil }
+
+    /// Hasta cuándo se ignoran los cambios de brillo: al conectar el cargador, macOS lo ajusta solo y
+    /// ese aviso taparía el de la carga.
+    private var brightnessQuietUntil = Date.distantPast
+
+    func showLevel(_ newLevel: NotchLevel) {
+        guard NotchSettings.levelHUDEnabled else { return }
+        if newLevel.kind == .brightness, Date() < brightnessQuietUntil { return }
+        present(newLevel, hold: .seconds(1.5))
+    }
+
+    /// Conectaste el cargador: las alas muestran el rayo y el porcentaje, y la luz se llena hasta la carga.
+    func showCharge(_ fraction: Float) {
+        guard NotchSettings.chargeHUDEnabled else { return }
+        brightnessQuietUntil = Date().addingTimeInterval(NotchAnimation.chargeBrightnessQuiet)
+        present(NotchLevel(kind: .charge, value: min(1, max(0, fraction))), hold: NotchAnimation.chargeHold)
+    }
+
+    /// Activaste o desactivaste el Caps Lock: las alas muestran el icono y «On» u «Off».
+    func showCapsLock(_ isOn: Bool) {
+        guard NotchSettings.capsLockHUDEnabled else { return }
+        present(NotchLevel(kind: .capsLock, value: isOn ? 1 : 0), hold: NotchAnimation.noticeHold)
+    }
+
+    /// Copiaste un texto o una imagen: las alas muestran el icono (o la miniatura) y «Copied».
+    func showCopied(_ copied: CopiedContent) {
+        guard NotchSettings.copyHUDEnabled else { return }
+        switch copied {
+        case .text:
+            present(NotchLevel(kind: .copiedText, value: 1), hold: NotchAnimation.noticeHold)
+        case .image(let thumbnail):
+            present(NotchLevel(kind: .copiedImage, value: 1, image: thumbnail), hold: NotchAnimation.noticeHold)
+        }
+    }
+
+    /// La carga bajó al 20 % o se activó el modo de bajo consumo.
+    func showBatteryAlert(_ kind: NotchLevel.Kind, _ fraction: Float) {
+        guard NotchSettings.batteryAlertsEnabled, kind == .lowBattery || kind == .lowPower else { return }
+        present(NotchLevel(kind: kind, value: min(1, max(0, fraction))), hold: NotchAnimation.batteryAlertHold)
+    }
+
+    private func present(_ newLevel: NotchLevel, hold: Duration) {
+        guard state == .closed, !isFileDragActive else { return }
+        if newLevel.isBatteryAlert, NotchSettings.haptics {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+        if newLevel.kind == .charge {
+            // La luz nace vacía y, un instante después (cuando ya se pintó vacía), se llena hasta la carga.
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) { chargeProgress = 0 }
+            let target = Double(newLevel.value)
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(80))
+                guard let self, self.level?.kind == .charge else { return }
+                withAnimation(NotchAnimation.chargeFill) { self.chargeProgress = target }
+            }
+        }
+        shapeAnimation = NotchAnimation.levelResize
+        withAnimation(NotchAnimation.levelResize) {
+            level = newLevel
+            isLevelShown = true
+        }
+        levelTask?.cancel()
+        // Volviste a tocar el volumen (o conectaste el cargador) mientras se recogía: las alas vuelven a salir.
+        if !isPeekShown || !isPeekContentVisible {
+            peekTask?.cancel()
+            showPeek()
+        }
+        levelTask = Task { [weak self] in
+            try? await Task.sleep(for: hold)
+            guard !Task.isCancelled else { return }
+            await self?.hideLevel()
+        }
+    }
+
+    private func hideLevel() async {
+        // Con música o un agente, las alas se quedan y vuelven a su ancho normal. Sin nada más en
+        // vivo, la forma se recoge de una sola vez hasta el notch físico, con el icono y el
+        // porcentaje todavía puestos mientras se desvanecen.
+        let collapses = state == .closed && !music.showsLiveActivity && !agents.isActive
+        if collapses {
+            withAnimation(NotchAnimation.levelContentOut) { isPeekContentVisible = false }
+        }
+        shapeAnimation = NotchAnimation.levelResize
+        withAnimation(NotchAnimation.levelResize) {
+            if collapses { isPeekShown = false } else { isLevelShown = false }
+        }
+        try? await Task.sleep(for: NotchAnimation.levelClearDelay)
+        guard !Task.isCancelled else { return }
+        isLevelShown = false
+        level = nil
     }
 
     /// Tamaño del cuerpo (sin contar las orejas de arriba).
@@ -99,10 +366,11 @@ final class NotchViewModel {
         case .open:
             return NotchGeometry.openSize(notchHeight: notchSize.height)
         case .closed:
-            let wings = isPeekShown ? 2 * NotchGeometry.peekWingWidth : 0
+            let wings = isPeekShown ? 2 * wingWidth : 0
             let growth = isHovering ? NotchGeometry.hoverGrowth : .zero
+            let banner = isPeekShown && isTrackBannerShown ? NotchGeometry.trackBannerHeight : 0
             return CGSize(width: notchSize.width + wings + growth.width,
-                          height: notchSize.height + growth.height)
+                          height: notchSize.height + growth.height + banner)
         }
     }
 
@@ -195,7 +463,7 @@ final class NotchViewModel {
     /// - Terminó o falló: se cierra a los 5 s, salvo que tengas el cursor encima.
     /// - Te necesita: queda abierto hasta que respondas (o pases el cursor y lo saques).
     /// - Si lo abriste tú, no te cambia de área: solo suena.
-    private func presentAlert(_ alert: AgentAlert) {
+    private func presentAlert(_ alert: AgentAlert, openAfter delay: Duration? = nil) {
         guard NotchSettings.agentAlertEnabled(alert.kind) else { return }
         if NotchSettings.agentAlertSound, let sound = NSSound(named: Self.soundName(alert.kind)) {
             sound.volume = 0.6
@@ -208,15 +476,36 @@ final class NotchViewModel {
 
         switch state {
         case .closed:
-            tabDirection = tab.rawValue < NotchTab.agents.rawValue ? 1 : -1
-            tab = .agents
-            isOpenedByAlert = true
+            guard let delay else {
+                openForAlert(alert)
+                return
+            }
+            // Con la onda en marcha, espera y vuelve a mirar cómo está el notch: si pasaste el
+            // cursor, `hoverChanged` cancela esta tarea y el notch lo abres tú.
             pending?.cancel()
-            pending = Task { await open() }
+            pending = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                guard let self, !Task.isCancelled else { return }
+                self.openForAlert(alert)
+            }
         case .open:
             guard isOpenedByAlert else { return }
             show(.agents)
+            agents.focus(alert.sessionID)
+            scheduleAlertClose(after: alert.kind == .waiting ? nil : Self.alertDuration)
         }
+    }
+
+    /// Abre el notch por un aviso, en el área de agentes. Se comprueba el estado justo antes: si ya
+    /// está abierto (o lo estás abriendo con el cursor), no se toca nada, para no abrir dos veces ni
+    /// cambiarte de área ni dejarlo marcado como abierto por el aviso.
+    private func openForAlert(_ alert: AgentAlert) {
+        guard state == .closed, !isFileDragActive, !isPointerInside, !isHovering else { return }
+        tabDirection = tab.rawValue < NotchTab.agents.rawValue ? 1 : -1
+        tab = .agents
+        isOpenedByAlert = true
+        pending?.cancel()
+        pending = Task { await open() }
         // Se muestra el agente que avisó (no otro que esté trabajando) mientras siga abierto.
         agents.focus(alert.sessionID)
         scheduleAlertClose(after: alert.kind == .waiting ? nil : Self.alertDuration)
@@ -259,21 +548,25 @@ final class NotchViewModel {
     /// El borde de luz: mientras un agente trabaja (en su color) o te necesita (amarillo, latiendo).
     /// Solo con el notch cerrado.
     var edgeGlow: NotchEdgeGlow? {
-        guard NotchSettings.edgeGlowEnabled, state == .closed, agents.isActive, let session = agents.current else { return nil }
+        guard NotchSettings.edgeGlowEnabled, state == .closed, level == nil, agents.isActive,
+              let session = agents.current else { return nil }
         if session.state == .waiting { return NotchEdgeGlow(color: .yellow, pulses: true) }
         return NotchEdgeGlow(color: session.agent.color, pulses: false)
     }
 
     /// Al terminar una tarea: una onda en el color del agente. Si falló, en rojo.
-    private func rippleIfNeeded(for alert: AgentAlert) {
-        guard NotchSettings.rippleEnabled, alert.kind != .waiting else { return }
+    /// Devuelve si salió una onda (con ajuste apagado o si el agente solo te espera, no sale).
+    @discardableResult
+    private func rippleIfNeeded(for alert: AgentAlert) -> Bool {
+        guard NotchSettings.rippleEnabled, alert.kind != .waiting else { return false }
         let color = alert.kind == .error ? Color.red : (agents.sessions[alert.sessionID]?.agent.color ?? .white)
-        let ripple = NotchRipple(color: color)
+        let ripple = NotchRipple(color: color, origin: bodySize)
         ripples.append(ripple)
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(NotchRipple.duration + 0.3))
+            try? await Task.sleep(for: .seconds(NotchRipple.lifetime + 0.2))
             self?.ripples.removeAll { $0.id == ripple.id }
         }
+        return true
     }
 
     // MARK: - Actividad en vivo (alas)
@@ -286,7 +579,10 @@ final class NotchViewModel {
             showPeek()
         } else {
             withAnimation(NotchAnimation.contentOut) { isPeekContentVisible = false }
-            withAnimation(NotchAnimation.peek) { isPeekShown = false }
+            withAnimation(NotchAnimation.peek) {
+                cancelTrackBanner()
+                isPeekShown = false
+            }
         }
     }
 
@@ -370,6 +666,7 @@ final class NotchViewModel {
         // El contenido de las alas se va primero; la forma crece vacía.
         withAnimation(NotchAnimation.contentOut) { isPeekContentVisible = false }
         withAnimation(NotchAnimation.open) {
+            cancelTrackBanner()
             state = .open
             isPeekShown = false
         }

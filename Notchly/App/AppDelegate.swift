@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var agentServer: AgentSocketServer?
     private var notchController: NotchWindowController?
     private var lockScreenController: LockScreenWindowController?
+    private var clotheslineController: ClotheslineWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         music.start()
@@ -31,9 +32,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         lockScreen.start()
         lockScreenController = lockScreen
+
+        let clothesline = ClotheslineWindowController()
+        clothesline.start()
+        clotheslineController = clothesline
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        clotheslineController?.tearDown()
         lockScreenController?.tearDown()
         notchController?.tearDown()
         music.stop()

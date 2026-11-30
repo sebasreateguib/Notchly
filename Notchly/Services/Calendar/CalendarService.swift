@@ -1,5 +1,6 @@
 import AppKit
 import EventKit
+import SwiftUI
 
 /// Eventos de los próximos días, leídos con EventKit.
 /// Se refresca solo cuando cambia el calendario, cuando cambia el día y al despertar la Mac.
@@ -20,7 +21,18 @@ final class CalendarService {
     private(set) var access: Access
     /// Hoy a medianoche.
     private(set) var today: Date
-    var selectedDate: Date
+    var selectedDate: Date {
+        didSet {
+            guard !isScrubbing else { return }
+            withAnimation(Self.wheelSettle) { syncWheel() }
+        }
+    }
+    /// Dónde está la rueda de días, en días desde el primero. Mientras la deslizas tiene fracciones
+    /// y sigue a los dedos; al soltar, se asienta en el día elegido.
+    private(set) var wheelPosition = Double(CalendarService.pastDays)
+    private var isScrubbing = false
+    private var scrubStart: Double = 0
+    private static let wheelSettle = Animation.spring(response: 0.4, dampingFraction: 0.85)
     /// Eventos de todos los días de la rueda, con los de todo el día primero y luego por hora.
     private(set) var events: [CalendarEvent] = []
 
@@ -65,7 +77,42 @@ final class CalendarService {
     func isToday(_ day: Date) -> Bool { calendar.isDate(day, inSameDayAs: today) }
 
     func selectToday() {
+        // Si el notch se cerró a mitad de un gesto, el gesto ya no cuenta.
+        isScrubbing = false
         selectedDate = today
+    }
+
+    // MARK: - Deslizar la rueda
+
+    func beginScrub() {
+        isScrubbing = true
+        scrubStart = wheelPosition
+    }
+
+    /// Mueve la rueda `days` días (con fracciones) desde donde empezó el gesto. El día elegido es el
+    /// que queda al centro. Dice si cambió.
+    @discardableResult
+    func scrub(by offset: Double) -> Bool {
+        guard isScrubbing else { return false }
+        let last = Double(days.count - 1)
+        var position = scrubStart + offset
+        // Pasado el primer o el último día, la rueda resiste en vez de frenar en seco.
+        if position < 0 { position *= 0.3 } else if position > last { position = last + (position - last) * 0.3 }
+        wheelPosition = position
+        let day = days[Int(min(last, max(0, position.rounded())))]
+        guard day != selectedDate else { return false }
+        selectedDate = day
+        return true
+    }
+
+    func endScrub() {
+        guard isScrubbing else { return }
+        isScrubbing = false
+        withAnimation(Self.wheelSettle) { syncWheel() }
+    }
+
+    private func syncWheel() {
+        if let index = days.firstIndex(of: selectedDate) { wheelPosition = Double(index) }
     }
 
     func events(on day: Date, includeAllDay: Bool) -> [CalendarEvent] {
@@ -118,6 +165,8 @@ final class CalendarService {
         if !days.contains(selectedDate) {
             selectedDate = today
         }
+        // Los días de la rueda se corren cuando cambia el día.
+        syncWheel()
 
         access = Self.currentAccess()
         guard access == .granted,

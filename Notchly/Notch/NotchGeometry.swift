@@ -23,10 +23,16 @@ enum NotchGeometry {
     /// Cuánto se superpone esa franja con la forma.
     static let topSeam: CGFloat = 2
 
-    // Tamaños medidos en un video de Droppy.
+    // Tamaños medidos en un video de referencia.
     static let hoverGrowth = CGSize(width: 32, height: 4)
-    /// Ancho de cada ala del `peek`. Droppy usa ~40 pt; con 30 queda más compacto, como boring.notch.
+    /// Ancho de cada ala del `peek`. Con 30 pt (en vez de ~40) queda más compacto, como boring.notch.
     static let peekWingWidth: CGFloat = 30
+    /// Más anchas mientras se muestra el volumen o el brillo: ahí van el icono y el porcentaje.
+    static let levelWingWidth: CGFloat = 52
+    /// Altura de la fila de «♪ Título — Artista» que cuelga bajo las alas al cambiar de canción.
+    static let trackBannerHeight: CGFloat = 26
+    /// Ancho extra del cuerpo mientras se ve esa fila, para que el título respire.
+    static let trackBannerExtraWidth: CGFloat = 36
     /// Margen alrededor del contenido abierto.
     static let openPadding = EdgeInsets(top: 10, leading: 22, bottom: 20, trailing: 22)
 

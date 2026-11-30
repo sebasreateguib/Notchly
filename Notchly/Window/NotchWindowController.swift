@@ -18,6 +18,16 @@ final class NotchWindowController {
     private let fileDrag = FileDragDetector()
     private var clearShelfObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
+    /// Cambios de volumen y brillo, y el momento de conectar el cargador, para mostrarlos en el notch.
+    private let volume = SystemVolumeService()
+    private let brightness = BrightnessService()
+    private let battery = BatteryService()
+    /// Caps Lock activado o desactivado, y texto o imágenes copiados, para avisar en el notch.
+    private let capsLock = CapsLockMonitor()
+    private let copyMonitor = CopyMonitor()
+    #if DEBUG
+    private var simulationObserver: NSObjectProtocol?
+    #endif
 
     init(music: MusicService, calendar: CalendarService, agents: AgentSessionStore) {
         model = NotchViewModel(music: music, calendar: calendar, shelf: ShelfStore(), agents: agents)
@@ -25,6 +35,11 @@ final class NotchWindowController {
 
     func tearDown() {
         fileDrag.stop()
+        volume.stop()
+        brightness.stop()
+        battery.stop()
+        capsLock.stop()
+        copyMonitor.stop()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
@@ -95,6 +110,36 @@ final class NotchWindowController {
         }
 
         startFileDragDetection()
+
+        volume.onChange = { [weak self] level, muted in
+            self?.model.showLevel(NotchLevel(kind: .volume, value: level, isMuted: muted))
+        }
+        volume.start()
+        brightness.onChange = { [weak self] level in
+            self?.model.showLevel(NotchLevel(kind: .brightness, value: level))
+        }
+        brightness.start()
+        battery.onPluggedIn = { [weak self] fraction in
+            self?.model.showCharge(fraction)
+        }
+        battery.onLowBattery = { [weak self] fraction in
+            self?.model.showBatteryAlert(.lowBattery, fraction)
+        }
+        battery.onLowPowerEnabled = { [weak self] fraction in
+            self?.model.showBatteryAlert(.lowPower, fraction)
+        }
+        battery.start()
+        capsLock.onChange = { [weak self] isOn in
+            self?.model.showCapsLock(isOn)
+        }
+        capsLock.start()
+        copyMonitor.onCopy = { [weak self] copied in
+            self?.model.showCopied(copied)
+        }
+        copyMonitor.start()
+        #if DEBUG
+        startSimulation()
+        #endif
         clearShelfObserver = NotificationCenter.default.addObserver(
             forName: NotchSettings.clearShelfNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -144,4 +189,39 @@ final class NotchWindowController {
         fileDrag.onMouseUp = { [weak self] in self?.model.shelf.isDraggingOut = false }
         fileDrag.start()
     }
+
+    #if DEBUG
+    /// Solo en Debug: tools/simulate.sh manda una notificación y aquí se dispara el aviso, para ver
+    /// las animaciones sin tener que subir el volumen, descargar la batería ni cambiar de canción.
+    private func startSimulation() {
+        simulationObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.notchly.simulate"), object: nil, queue: .main
+        ) { [weak self] note in
+            let event = note.userInfo?["event"] as? String ?? ""
+            let value = (note.userInfo?["value"] as? String).flatMap(Float.init)
+            MainActor.assumeIsolated { self?.simulate(event, value: value) }
+        }
+    }
+
+    private func simulate(_ event: String, value: Float?) {
+        switch event {
+        case "volume": model.showLevel(NotchLevel(kind: .volume, value: value ?? 0.6))
+        case "brightness": model.showLevel(NotchLevel(kind: .brightness, value: value ?? 0.7))
+        case "charge": model.showCharge(value ?? 0.64)
+        case "lowbattery": model.showBatteryAlert(.lowBattery, value ?? 0.2)
+        case "lowpower": model.showBatteryAlert(.lowPower, value ?? 0.35)
+        case "capslockon": model.showCapsLock(true)
+        case "capslockoff": model.showCapsLock(false)
+        case "copytext": model.showCopied(.text)
+        case "copyimage":
+            let thumbnail = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: nil) ?? NSImage()
+            model.showCopied(.image(thumbnail))
+        case "track": model.simulateTrackChange()
+        case "agentdone": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .done))
+        case "agenterror": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .error))
+        case "agentwaiting": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .waiting))
+        default: NSLog("Notchly simulate: evento desconocido «%@»", event)
+        }
+    }
+    #endif
 }

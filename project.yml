@@ -39,7 +39,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.notchly.Notchly
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # Notchly/Assets.xcassets (fuente: assets/notchly-icon.svg)
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"    # firma local; la firma real llega en la fase de distribución
+        CODE_SIGN_IDENTITY: "Apple Development"   # identidad estable: macOS conserva los permisos entre builds
+        DEVELOPMENT_TEAM: V78XD4QMD8
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO   # el script del adaptador escribe en build/ y en la app
     postBuildScripts:

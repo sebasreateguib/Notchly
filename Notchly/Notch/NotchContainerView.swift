@@ -68,10 +68,19 @@ struct NotchContainerView: View {
             .animation(NotchAnimation.tabSwitch, value: model.tabs)
             .overlay(alignment: .top) {
                 // Alas con el notch cerrado.
-                NotchPeekView(music: model.music, agents: model.agents)
+                NotchPeekView(music: model.music, agents: model.agents, level: model.visibleLevel, wingWidth: model.wingWidth)
                     .frame(width: size.width, height: model.notchSize.height)
                     .opacity(model.isPeekContentVisible ? 1 : 0)
                     .blur(radius: model.isPeekContentVisible ? 0 : NotchAnimation.contentBlur)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .top) {
+                // Fila de la canción nueva, colgando bajo las alas: «♪ Título — Artista».
+                trackBanner
+                    .frame(width: size.width, height: NotchGeometry.trackBannerHeight)
+                    .padding(.top, model.notchSize.height)
+                    .opacity(model.isTrackBannerTextVisible ? 1 : 0)
+                    .blur(radius: model.isTrackBannerTextVisible ? 0 : NotchAnimation.contentBlur)
                     .allowsHitTesting(false)
             }
             .frame(width: size.width + 2 * radii.top, height: size.height)
@@ -103,12 +112,30 @@ struct NotchContainerView: View {
         .onChange(of: model.hasLiveActivity, initial: true) { _, active in
             model.liveActivityChanged(active)
         }
+        .onChange(of: model.music.nowPlaying?.trackID) { _, id in
+            if id != nil { model.trackChanged(model.music.nowPlaying) }
+        }
         .onChange(of: showCalendar, initial: true) { _, shows in
             model.showsCalendar = shows
         }
         .onChange(of: model.state) { _, state in
             if state == .open { model.calendar.selectToday() }
         }
+    }
+
+    private var trackBanner: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "music.note")
+                .font(.system(size: 9, weight: .semibold))
+            Text(model.trackBannerText)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .contentTransition(.opacity)
+        }
+        .foregroundStyle(.white.opacity(0.7))
+        .padding(.horizontal, 16)
+        .animation(.smooth(duration: 0.25), value: model.trackBannerText)
     }
 
     /// Un grupo de iconos. Solo se ven si hay más de un área para elegir.
@@ -149,16 +176,14 @@ struct NotchContainerView: View {
                     .transition(Self.tabTransition(slide))
             case .calendar:
                 CalendarView(calendar: model.calendar, showsAllDayEvents: !hideAllDayEvents) { frame in
-                    model.swipeExclusionFrame = frame
+                    model.swipeExclusionFrames[.calendar] = frame
                 }
                 .transition(Self.tabTransition(slide))
-                .onDisappear { model.swipeExclusionFrame = .null }
             case .shelf:
                 ShelfView(shelf: model.shelf, isDropTargeted: isDropTargeted) { frame in
-                    model.swipeExclusionFrame = frame
+                    model.swipeExclusionFrames[.shelf] = frame
                 }
                 .transition(Self.tabTransition(slide))
-                .onDisappear { model.swipeExclusionFrame = .null }
             case .agents:
                 AgentsView(store: model.agents, isVisible: model.isContentVisible)
                     .transition(Self.tabTransition(slide))

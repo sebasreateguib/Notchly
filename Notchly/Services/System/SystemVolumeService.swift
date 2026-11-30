@@ -12,6 +12,12 @@ final class SystemVolumeService {
     /// `false` en salidas sin control de volumen (p. ej. algunos monitores HDMI/DisplayPort).
     private(set) var isAvailable = false
 
+    /// Cambiaste el volumen o el silencio (con las teclas, el Centro de control o una app). No se
+    /// llama al arrancar ni al cambiar de salida (por ejemplo, al conectar audífonos).
+    var onChange: ((Float, Bool) -> Void)?
+    /// La próxima lectura es de un dispositivo nuevo: no cuenta como un cambio.
+    private var isFirstReading = true
+
     private var currentDevice: AudioDeviceID = kAudioObjectUnknown
     private var defaultDeviceListener: AudioObjectPropertyListenerBlock?
     private var devicePropertyListener: AudioObjectPropertyListenerBlock?
@@ -129,6 +135,7 @@ final class SystemVolumeService {
         }
 
         currentDevice = deviceID
+        isFirstReading = true
 
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             Task { @MainActor in self?.refresh() }
@@ -166,6 +173,14 @@ final class SystemVolumeService {
     }
 
     private func refresh() {
+        let before = (volume, isMuted)
+        defer {
+            if isFirstReading {
+                isFirstReading = false
+            } else if abs(volume - before.0) > 0.001 || isMuted != before.1 {
+                onChange?(volume, isMuted)
+            }
+        }
         guard currentDevice != kAudioObjectUnknown else {
             isAvailable = false
             return

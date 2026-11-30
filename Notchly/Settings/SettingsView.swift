@@ -14,6 +14,8 @@ struct SettingsView: View {
                 .tabItem { Label("Calendar", systemImage: "calendar") }
             ShelfSettings()
                 .tabItem { Label("Shelf", systemImage: "tray.full") }
+            ClotheslineSettings()
+                .tabItem { Label("Clothesline", systemImage: "photo.on.rectangle.angled") }
             LockScreenSettings()
                 .tabItem { Label("Lock Screen", systemImage: "lock") }
             AgentSettings()
@@ -21,7 +23,9 @@ struct SettingsView: View {
             AboutSettings()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 480)
+        // Lo bastante ancha para el selector de seis estilos de cristal: si no cabe, empuja todo el
+        // formulario y se corta por los dos lados.
+        .frame(width: 580)
     }
 }
 
@@ -31,6 +35,13 @@ private struct GeneralSettings: View {
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.hapticsKey) private var haptics = NotchSettings.hapticsDefault
     @AppStorage(NotchSettings.notchGlassKey) private var notchGlass = NotchSettings.notchGlassDefault
+    @AppStorage(NotchSettings.levelHUDKey) private var levelHUD = NotchSettings.levelHUDDefault
+    @AppStorage(NotchSettings.chargeHUDKey) private var chargeHUD = NotchSettings.chargeHUDDefault
+    @AppStorage(NotchSettings.batteryAlertsKey) private var batteryAlerts = NotchSettings.batteryAlertsDefault
+    @AppStorage(NotchSettings.capsLockHUDKey) private var capsLockHUD = NotchSettings.capsLockHUDDefault
+    @AppStorage(NotchSettings.copyHUDKey) private var copyHUD = NotchSettings.copyHUDDefault
+    @AppStorage(NotchSettings.trackBannerKey) private var trackBanner = NotchSettings.trackBannerDefault
+    @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
 
     var body: some View {
         Form {
@@ -39,10 +50,42 @@ private struct GeneralSettings: View {
                     Text("Glass bottom")
                     Text("Clear Liquid Glass at the bottom of the open notch. macOS 26 or later only.")
                 }
+                Toggle(isOn: $levelHUD) {
+                    Text("Volume and brightness")
+                    Text("When you change them, the notch shows the icon and the level.")
+                }
+                Toggle(isOn: $capsLockHUD) {
+                    Text("Caps Lock")
+                    Text("When you turn Caps Lock on or off, the notch shows it.")
+                }
+                Toggle(isOn: $copyHUD) {
+                    Text("Copy")
+                    Text("When you copy text or an image, the notch shows \"Copied\" (with a thumbnail for images). Passwords from password managers are ignored.")
+                }
+                Toggle(isOn: $trackBanner) {
+                    Text("Song changes")
+                    Text("When a new song starts, the notch grows for a moment and shows its title and artist.")
+                }
+                Toggle(isOn: $chargeHUD) {
+                    Text("Charging")
+                    Text("When you plug in, the notch shows the battery. With Light mode on, a green line fills up to the charge.")
+                }
+                Toggle(isOn: $batteryAlerts) {
+                    Text("Battery warnings")
+                    Text("The notch warns you when the battery drops to 20% and when Low Power Mode turns on.")
+                }
                 Toggle(isOn: $haptics) {
                     Text("Haptic feedback")
                     Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
                 }
+            }
+            Section {
+                Toggle(isOn: $lightMode) {
+                    Text("Light mode")
+                    Text("Lights around the notch: a line of colored light for volume, brightness and charging, and the agents' light effects (choose which ones in Agents).")
+                }
+            } footer: {
+                Text("Off, the notch shows everything without lights.")
             }
             if #available(macOS 26.0, *), glassBottom {
                 Section {
@@ -141,9 +184,92 @@ private struct ShelfSettings: View {
     }
 }
 
+private struct ClotheslineSettings: View {
+    @AppStorage(NotchSettings.clotheslineKey) private var enabled = NotchSettings.clotheslineDefault
+    @AppStorage(NotchSettings.clotheslineScreenshotsKey) private var screenshots = NotchSettings.clotheslineDefault
+    @AppStorage(NotchSettings.clotheslineNotesKey) private var notes = NotchSettings.clotheslineDefault
+    @AppStorage(NotchSettings.clotheslineLinksKey) private var links = NotchSettings.clotheslineDefault
+    @AppStorage(NotchSettings.clotheslineInboxKey) private var inbox = NotchSettings.clotheslineInboxDefault
+    @State private var screenshotCount = ScreenshotInbox.screenshots().count
+    @State private var textCount = ClotheslineFolders.noteFiles().count
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $enabled) {
+                    Text("Clothesline")
+                    Text("Your screenshots and what you copy hang in a column that slides in from the right edge of the screen, newest at the top. Push the pointer against the right edge, in the top half of the screen, to bring it out.")
+                }
+            } footer: {
+                Text("Click a card to copy it, drag it into any app, or right-click for more.")
+            }
+            Section("Hang on the line") {
+                Toggle(isOn: $screenshots) {
+                    Text("Screenshots")
+                    Text("New screenshots hang on the line for a moment as soon as you take them.")
+                }
+                Toggle(isOn: $notes) {
+                    Text("Copied text")
+                    Text("Hangs as a note. Passwords and text from other devices are left out.")
+                }
+                Toggle(isOn: $links) {
+                    Text("Copied links")
+                    Text("Hangs as a card with the site and the page.")
+                }
+            }
+            .disabled(!enabled)
+            Section {
+                Toggle(isOn: $inbox) {
+                    Text("Keep screenshots off the Desktop")
+                    Text("Screenshots are saved in Notchly's folder, without the floating thumbnail. When you turn this off or quit Notchly, macOS saves them where it did before.")
+                }
+                .disabled(!enabled || !screenshots)
+                LabeledContent {
+                    HStack {
+                        Button("Show in Finder") { ScreenshotInbox.showInFinder() }
+                        Button("Delete All…", role: .destructive) {
+                            ClotheslineActions.confirmDeleteAllScreenshots()
+                            screenshotCount = ScreenshotInbox.screenshots().count
+                        }
+                        .disabled(screenshotCount == 0)
+                    }
+                } label: {
+                    Text("Screenshots folder")
+                    Text(screenshotCount == 1 ? "1 screenshot." : "\(screenshotCount) screenshots.")
+                }
+            } header: {
+                Text("Screenshots")
+            }
+            Section {
+                LabeledContent {
+                    Button("Delete All…", role: .destructive) {
+                        ClotheslineActions.confirmDeleteAllCopiedTexts()
+                        textCount = ClotheslineFolders.noteFiles().count
+                    }
+                    .disabled(textCount == 0)
+                } label: {
+                    Text("Saved text")
+                    Text(textCount == 1 ? "1 note or link." : "\(textCount) notes and links.")
+                }
+            } header: {
+                Text("Copied text")
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            screenshotCount = ScreenshotInbox.screenshots().count
+            textCount = ClotheslineFolders.noteFiles().count
+        }
+    }
+}
+
 private struct LockScreenSettings: View {
     @AppStorage(NotchSettings.lockScreenPlayerKey) private var lockScreenPlayer = NotchSettings.lockScreenPlayerDefault
     @AppStorage(NotchSettings.lockScreenGlassKey) private var glassLook = NotchSettings.lockScreenGlassDefault
+    @AppStorage(NotchSettings.lockScreenLyricsKey) private var lockScreenLyrics = NotchSettings.lockScreenLyricsDefault
+    @AppStorage(NotchSettings.motionArtworkKey) private var motionArtwork = NotchSettings.motionArtworkDefault
+    @AppStorage(NotchSettings.hiResArtworkKey) private var hiResArtwork = NotchSettings.hiResArtworkDefault
+    @State private var motionCacheSize = MotionArtworkLookup.cacheSize()
 
     var body: some View {
         Form {
@@ -152,6 +278,27 @@ private struct LockScreenSettings: View {
                     Text("Artwork on the lock screen")
                     Text("While music is playing, shows the artwork full screen when you lock your Mac. Press a key or click to shrink it to a mini player.")
                 }
+                Toggle(isOn: $lockScreenLyrics) {
+                    Text("Lyrics")
+                    Text("Shows the synced lyrics in a column on the right, highlighting the line (and word) being sung, like Apple Music. They come from lrclib.net, which is told the title, artist, album and length of the song. Not every song has them.")
+                }
+                .disabled(!lockScreenPlayer)
+                Toggle(isOn: $motionArtwork) {
+                    Text("Animated artwork")
+                    Text("Plays the looping video that Apple Music has for some albums. It is downloaded from music.apple.com, so it tells Apple what album is playing. Needs high-resolution artwork.")
+                }
+                .disabled(!lockScreenPlayer || !hiResArtwork)
+                LabeledContent {
+                    Button("Clear") {
+                        MotionArtworkLookup.clearCache()
+                        motionCacheSize = MotionArtworkLookup.cacheSize()
+                    }
+                    .disabled(motionCacheSize == 0)
+                } label: {
+                    Text("Animated artwork cache")
+                    Text("\(ByteCountFormatter.string(fromByteCount: Int64(motionCacheSize), countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: Int64(MotionArtworkLookup.cacheLimitBytes), countStyle: .file)). Videos are downloaded again when needed.")
+                }
+                .onAppear { motionCacheSize = MotionArtworkLookup.cacheSize() }
                 LabeledContent {
                     Button("Preview") {
                         NotificationCenter.default.post(name: LockScreenWindowController.previewNotification, object: nil)
@@ -313,6 +460,7 @@ private struct AgentSettings: View {
     @AppStorage(NotchSettings.rippleKey) private var ripple = NotchSettings.lightEffectsDefault
     @AppStorage(NotchSettings.agentIndicatorKey) private var indicator = NotchSettings.agentIndicatorDefault
     @AppStorage(NotchSettings.edgeGlowKey) private var edgeGlow = NotchSettings.lightEffectsDefault
+    @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
 
     var body: some View {
         Form {
@@ -358,7 +506,7 @@ private struct AgentSettings: View {
             } footer: {
                 Text("What the right side of the closed notch shows while an agent works.")
             }
-            Section("Light effects") {
+            Section {
                 Toggle(isOn: $ripple) {
                     Text("Light wave when a task finishes")
                     Text("A ring of light in the agent's color spreads from the notch across the screen. Red if the task failed.")
@@ -367,7 +515,14 @@ private struct AgentSettings: View {
                     Text("Glowing edge while an agent works")
                     Text("A line of light along the bottom of the menu bar and the notch. It pulses yellow when the agent needs you.")
                 }
+            } header: {
+                Text("Light effects")
+            } footer: {
+                if !lightMode {
+                    Text("Turn on Light mode in General to use them.")
+                }
             }
+            .disabled(!lightMode)
             Section("Permissions") {
                 Toggle(isOn: $permissionsFromNotch) {
                     Text("Answer permission requests in the notch")
@@ -398,7 +553,7 @@ private struct AboutSettings: View {
                 .foregroundStyle(.secondary)
             Link("github.com/sebasreateguib/Notchly", destination: URL(string: "https://github.com/sebasreateguib/Notchly")!)
                 .font(.callout)
-            Text("Open source, GPL-3.0 license. Uses code from boring.notch and mediaremote-adapter.")
+            Text("Open source, GPL-3.0 license. Uses code from boring.notch, mediaremote-adapter and Tendedero (MIT, © Alejandro Buján).")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

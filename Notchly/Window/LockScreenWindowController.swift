@@ -341,7 +341,7 @@ final class LockScreenWindowController {
         guard let screen = Self.preferredScreen() else { return }
         let panel = LockScreenPanel(contentRect: Self.miniFrame(on: screen))
         panel.alphaValue = 0
-        let hosting = NSHostingView(rootView: LockScreenMiniPlayerView(music: music) { [weak self] in
+        let hosting = NSHostingView(rootView: LockScreenMiniPlayerView(music: music, volume: volume) { [weak self] in
             self?.expandFromMini()
         })
         hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
@@ -390,6 +390,7 @@ final class LockScreenWindowController {
         guard !isMiniVisible else { return }
         isMiniVisible = true
         miniFadeGeneration += 1
+        volume.start()  // para la barra de volumen del mini
 
         miniPanel.setFrame(Self.miniFrame(on: screen), display: true)
         miniPanel.alphaValue = 0
@@ -407,6 +408,7 @@ final class LockScreenWindowController {
         guard isMiniVisible, let miniPanel else { return }
         isMiniVisible = false
         miniFadeGeneration += 1
+        volume.stop()
         let generation = miniFadeGeneration
 
         let finish: @MainActor () -> Void = { [weak self] in

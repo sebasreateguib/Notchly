@@ -13,6 +13,33 @@ enum NotchSettings {
     static let lockScreenPlayerKey = "lockScreenPlayer"
     static let lockScreenPlayerDefault = true
 
+    static var lockScreenPlayer: Bool {
+        UserDefaults.standard.object(forKey: lockScreenPlayerKey) as? Bool ?? lockScreenPlayerDefault
+    }
+
+    /// Letra sincronizada en una columna a la derecha de la pantalla bloqueada (se busca en LRCLIB,
+    /// que recibe título, artista, álbum y duración de la canción).
+    static let lockScreenLyricsKey = "lockScreenLyrics"
+    static let lockScreenLyricsDefault = true
+
+    static var lockScreenLyrics: Bool {
+        UserDefaults.standard.object(forKey: lockScreenLyricsKey) as? Bool ?? lockScreenLyricsDefault
+    }
+
+    /// Si la columna de letras se ve ahora en la pantalla bloqueada (botón abajo a la derecha). Es aparte
+    /// de `lockScreenLyrics`: ocultar la columna no deja de buscar letras, así el botón sigue ahí.
+    static let lockScreenLyricsShownKey = "lockScreenLyricsShown"
+    static let lockScreenLyricsShownDefault = true
+
+    /// Carátula animada (video en loop) en la pantalla bloqueada, para los álbumes que Apple Music
+    /// publica con una. Se descarga de music.apple.com y necesita la carátula en alta resolución.
+    static let motionArtworkKey = "motionArtwork"
+    static let motionArtworkDefault = true
+
+    static var motionArtwork: Bool {
+        UserDefaults.standard.object(forKey: motionArtworkKey) as? Bool ?? motionArtworkDefault
+    }
+
     /// Buscar la carátula en alta resolución en iTunes (le dice a Apple qué canción suena).
     static let hiResArtworkKey = "hiResArtwork"
     static let hiResArtworkDefault = true
@@ -69,17 +96,26 @@ enum NotchSettings {
     static let lockScreenGlassKey = "lockScreenGlass"
     static let lockScreenGlassDefault = LockScreenGlass.Look.liquid.rawValue
 
-    /// Efectos de luz de los agentes (NotchEffectsView).
+    /// Light mode: todos los efectos de luz alrededor del notch (NotchEffectsView), es decir la línea
+    /// del volumen y el brillo y las luces de los agentes. Apagado, el notch se ve sin luces.
+    static let lightModeKey = "lightMode"
+    static let lightModeDefault = false
+
+    static var lightMode: Bool {
+        UserDefaults.standard.object(forKey: lightModeKey) as? Bool ?? lightModeDefault
+    }
+
+    /// Efectos de luz de los agentes (NotchEffectsView). Solo cuentan con el light mode prendido.
     static let rippleKey = "agentRipple"
     static let edgeGlowKey = "agentEdgeGlow"
     static let lightEffectsDefault = true
 
     static var rippleEnabled: Bool {
-        UserDefaults.standard.object(forKey: rippleKey) as? Bool ?? lightEffectsDefault
+        lightMode && (UserDefaults.standard.object(forKey: rippleKey) as? Bool ?? lightEffectsDefault)
     }
 
     static var edgeGlowEnabled: Bool {
-        UserDefaults.standard.object(forKey: edgeGlowKey) as? Bool ?? lightEffectsDefault
+        lightMode && (UserDefaults.standard.object(forKey: edgeGlowKey) as? Bool ?? lightEffectsDefault)
     }
 
     /// Cómo se ve el cristal de la parte de abajo del notch abierto (`LockScreenGlass.Look`).
@@ -89,4 +125,76 @@ enum NotchSettings {
     /// Qué se ve en el ala derecha mientras un agente trabaja (`AgentActivityIndicator.Style`).
     static let agentIndicatorKey = "agentIndicator"
     static let agentIndicatorDefault = "pixels"
+
+    /// Mostrar en el notch los cambios de volumen y brillo.
+    static let levelHUDKey = "levelHUD"
+    static let levelHUDDefault = true
+
+    static var levelHUDEnabled: Bool {
+        UserDefaults.standard.object(forKey: levelHUDKey) as? Bool ?? levelHUDDefault
+    }
+
+    /// Avisar en el notch cuando se activa o se desactiva el Caps Lock.
+    static let capsLockHUDKey = "capsLockHUD"
+    static let capsLockHUDDefault = true
+
+    static var capsLockHUDEnabled: Bool {
+        UserDefaults.standard.object(forKey: capsLockHUDKey) as? Bool ?? capsLockHUDDefault
+    }
+
+    /// Avisar en el notch cuando copias un texto o una imagen.
+    static let copyHUDKey = "copyHUD"
+    static let copyHUDDefault = true
+
+    static var copyHUDEnabled: Bool {
+        UserDefaults.standard.object(forKey: copyHUDKey) as? Bool ?? copyHUDDefault
+    }
+
+    /// Al cambiar de canción, el notch cerrado crece un momento y muestra «♪ Título — Artista».
+    static let trackBannerKey = "trackBanner"
+    static let trackBannerDefault = true
+
+    static var trackBannerEnabled: Bool {
+        UserDefaults.standard.object(forKey: trackBannerKey) as? Bool ?? trackBannerDefault
+    }
+
+    /// Mostrar en el notch cuando se conecta el cargador.
+    static let chargeHUDKey = "chargeHUD"
+    static let chargeHUDDefault = true
+
+    static var chargeHUDEnabled: Bool {
+        UserDefaults.standard.object(forKey: chargeHUDKey) as? Bool ?? chargeHUDDefault
+    }
+
+    /// Avisar en el notch cuando la carga baja al 20 % y cuando se activa el modo de bajo consumo.
+    static let batteryAlertsKey = "batteryAlerts"
+    static let batteryAlertsDefault = true
+
+    static var batteryAlertsEnabled: Bool {
+        UserDefaults.standard.object(forKey: batteryAlertsKey) as? Bool ?? batteryAlertsDefault
+    }
+
+    /// Tendedero: capturas y lo que copias cuelgan de una cuerda bajo la barra de menús.
+    static let clotheslineKey = "clothesline"
+    static let clotheslineScreenshotsKey = "clotheslineScreenshots"
+    static let clotheslineNotesKey = "clotheslineNotes"
+    static let clotheslineLinksKey = "clotheslineLinks"
+    static let clotheslineDefault = true
+    /// Las capturas van a la carpeta de Notchly en vez del Escritorio (ver ScreenshotInbox).
+    static let clotheslineInboxKey = "clotheslineInbox"
+    static let clotheslineInboxDefault = false
+    /// Desde Ajustes → Clothesline → Delete All: descuelga las que se fueron a la Papelera.
+    static let screenshotsTrashedNotification = Notification.Name("com.notchly.screenshotsTrashed")
+    /// Desde Ajustes → Clothesline → Delete All de los textos: descuelga las notas y los links.
+    static let copiedTextsDeletedNotification = Notification.Name("com.notchly.copiedTextsDeleted")
+
+    static var clothesline: Bool { bool(clotheslineKey, clotheslineDefault) }
+    static var clotheslineScreenshots: Bool { clothesline && bool(clotheslineScreenshotsKey, clotheslineDefault) }
+    static var clotheslineNotes: Bool { clothesline && bool(clotheslineNotesKey, clotheslineDefault) }
+    static var clotheslineLinks: Bool { clothesline && bool(clotheslineLinksKey, clotheslineDefault) }
+    static var clotheslineInbox: Bool { clotheslineScreenshots && bool(clotheslineInboxKey, clotheslineInboxDefault) }
+
+    private static func bool(_ key: String, _ fallback: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
 }
