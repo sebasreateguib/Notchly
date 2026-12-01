@@ -17,29 +17,47 @@ Notchly is a personal, open-source project. It is free and not for sale.
 
 ### Music
 - Shows what's playing in **Apple Music** and **Spotify**. Other sources, such as videos in a browser, are ignored.
-- Album artwork, title, artist, a progress bar you can drag, play/pause, next, previous, shuffle and repeat.
+- Album artwork, title, artist, a progress bar you can drag with the time played and left, play/pause, next and previous.
+- The list button shows shuffle, repeat and **Open app**. The device button picks where the sound plays (speakers, headphones, a display).
 - Optional high-resolution artwork (2000 × 2000) from the iTunes Search API, cached on disk.
 - An accent color taken from the artwork tints the visualizer in the wings.
 
 ### Calendar
-- A 7-day strip with the events of the selected day.
+- The selected day on the left (weekday, date and week number) with its events as colored cards and its reminders, and the month grid on the right.
+- Click a day to see its agenda. Swipe sideways over the month grid (or use the arrows that appear on hover) to change month, and click the month name to go back to today. Swiping anywhere else changes area.
+- **+** creates a one-hour event on the selected day and opens it in Calendar; the expand button opens Calendar.
 - A **Join** button for Zoom, Google Meet, Microsoft Teams, Webex and FaceTime links.
+- Check a reminder's circle to complete it. macOS asks for access to Reminders the first time you see the calendar.
 - Option to hide all-day events.
 
 ### Shelf
 - Drag files, links or text to the notch to keep them for later.
 - Drag them back out, open them, show them in Finder, copy them, or send them with AirDrop.
 
+### Notices (Light mode on)
+- Caps Lock, copy, paste (⌘V), a tap on Shift and mute send a dot of light up to the notch, which widens to say what happened (with the start of what you copied or pasted). Light then runs along its outline: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock and a faint line for mute.
+- Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
+
+### Notices (Light mode on)
+- Caps Lock, copy, paste (⌘V), a tap on Shift and mute show an icon and one word beside the notch while light runs along its outline: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock and a faint line for mute.
+- Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
+
+### Notices and downloads (Light mode off)
+- Charging, battery warnings, Caps Lock and copy widen the notch slightly into a compact capsule: an icon on one side and a ring, On/Off or a check on the other. Volume, brightness and the keyboard light grow it down with a bar like macOS's.
+- While something downloads to your **Downloads** folder, the capsule shows an arrow and a progress ring. When it's done, it grows into a card with the file's thumbnail, name and size.
+- The progress comes from the same system progress Finder shows, which browsers publish for their downloads. macOS asks for access to the Downloads folder to recognize the finished file. Turn it off in Settings → General.
+
 ### Lock screen
-- While music is playing, locking your Mac shows the artwork full screen with playback controls.
-- Press a key or click to shrink it to a mini player and get to the login field.
+- While music is playing, locking your Mac shows the artwork full screen with playback controls. The art, animated or static, is shown whole as a square as tall as the screen, with its colors blending out to the sides.
+- Press a key or click to shrink it to a mini player and get to the login field. The artwork shrinks into the mini player, and grows back when you click it. With lyrics shown, the artwork, clock and player move to the left to make room for them.
+- The next lock starts the way you left it with a click, full screen or mini player (shrinking it by typing doesn't count). Lyrics are always off until you turn them on.
 - The mini player sits on real Liquid Glass that bends the wallpaper behind it. Pick its style in Settings → Lock Screen: Liquid, Clear, Lens, Frosted, Milky or Smoked.
 
 ### AI agents
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
 
 - **Supported agents:** Claude Code and Cursor. The icons for Codex, OpenCode and Antigravity are already included for later.
-- **In the wings:** the agent's icon and three bouncing dots while it works. With more than one agent active, a counter shows how many.
+- **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, a spinning ring takes the indicator's place, with one segment per agent in its color and the count inside.
 - **An animated Claude Code character.** It's drawn by hand from its parts (body, eyes, arms, legs) and animated at the display's refresh rate:
 
   | State | Animation |
@@ -50,15 +68,17 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
   | Editing | walks back and forth |
   | Running | walks in place |
   | Needs you | raises an arm and waves |
-  | Done | spins around with both arms up |
+  | Done | celebrates: a spin, two jumps or a flipping hop |
   | Error | X eyes and a shake |
 
+  Every few seconds it also does a little gesture like the one in Claude Code's welcome screen (jump, wink, sneeze, boop, peekaboo, drop, a quick look around), and it hops when you give it a task.
+
 - **The Agents area** shows the project, git branch, task time and the latest steps ("Read README.md", "Edit NotchView.swift", "Run Build Notchly"). It also shows the file being edited with its `+N −M` line count.
-- **Notifications.** The notch opens by itself when an agent finishes, fails, or needs your permission or an answer:
-  - **Finished:** a summary of the agent's last message (lead sentence plus bullet points) and the steps, files and lines it changed. It closes after 5 seconds.
+- **Notifications.** When an agent finishes, fails, or needs your permission or an answer:
+  - **Finished or failed:** the notch doesn't open by itself. The wings show the agent with a green check (or a red cross if it failed) until you open the notch, which then shows a summary of the agent's last message (lead sentence plus bullet points) and the steps, files and lines it changed.
   - **Needs you:** it stays open until you answer in the terminal.
   - Each notification has its own sound, and every type can be turned off in Settings.
-- **Light effects.** While an agent works, a line of light traces the top edge of the screen and the outline of the notch, with a highlight running along it (pulsing yellow when the agent needs you). When it finishes, a wave of light in the agent's color spreads from the notch across the screen, or a red one if it failed.
+- **Light effects.** While an agent works, a line of light traces the top edge of the screen and the outline of the notch, with a highlight running along it (pulsing yellow when the agent needs you). When it finishes, a ring of light in the agent's color bursts from under the notch and sweeps down off the screen while the outline stays lit for a moment (red if it failed).
 - **Permissions from the notch.** When Claude Code asks for permission, the notch shows what it wants to do (the command, file, link or MCP tool) with **Allow**, **Always allow**, **Deny** and **Terminal** buttons. **Always allow** also saves the rule Claude Code suggests. **Terminal** hands the question back to the terminal as usual.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
 
@@ -140,6 +160,31 @@ Two details about Cursor:
 - **Permission hooks aren't used.** In `preToolUse`, `beforeShellExecution` and similar hooks, Cursor blocks the action if the hook doesn't answer correctly, so Notchly stays out of them. As a result, Cursor's steps appear once each tool has finished, and there is no "needs you" notification for Cursor.
 - **`beforeSubmitPrompt` expects an answer.** The helper replies `{"continue":true}` right away, even when Notchly is closed.
 
+#### Cursor CLI on the Grok agent
+
+Newer versions of the Cursor CLI (`agent`) run on Grok's agent, which keeps its own hooks and may skip the ones in `~/.cursor` and `~/.claude` (`[compat.cursor]` and `[compat.claude]` in `~/.grok/config.toml`). Create `~/.grok/hooks/notchly.json` with one entry like this for each of these events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopFailure`, `StopCancelled`, `SessionEnd` and `Notification` (the latter with `"matcher": "permission_prompt"`). Use the full path: `args` runs the helper without a shell.
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/you/Library/Application Support/com.notchly.Notchly/bin/notchly-hook",
+            "args": ["cursor"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Restart the CLI session, or open `/hooks` and press `r`. Permissions are announced in the notch but answered in the terminal.
+
 ### Usage of your AI providers
 
 The agents area of the open notch is always there. With sessions running it lists them (what you asked, the permission mode, what the agent is doing and for how long) with what is left of each provider's 5-hour and weekly limits underneath, and when each one resets; tap a session to follow its steps live and answer its permission requests. With no sessions it shows only the limits (and, for providers that don't store them locally, what you did this week). By default everything is read from files the providers already keep on disk: nothing is sent anywhere and no credentials are read.
@@ -178,7 +223,7 @@ python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event 
 
 | Tab | Options |
 |---|---|
-| General | Glass bottom, haptic feedback |
+| General | Glass bottom, downloads, haptic feedback |
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
@@ -189,7 +234,7 @@ python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event 
 
 Everything runs on your Mac:
 - **Agent events** stay on a local Unix socket that only your user can access. Nothing is sent anywhere.
-- **Calendar events** are read with EventKit, after you grant access.
+- **Calendar events and reminders** are read with EventKit, after you grant access. They're only changed when you press **+** or complete a reminder.
 - **High-resolution artwork** is the only network request. It sends the song's title and artist to Apple's iTunes Search API. Turn it off in Settings → Music to keep everything offline.
 
 ## How it works

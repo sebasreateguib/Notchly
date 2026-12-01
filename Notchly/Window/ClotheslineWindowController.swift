@@ -84,6 +84,9 @@ final class ClotheslineWindowController {
 
     /// Se llama con cada cambio de UserDefaults: todo lo de aquí no hace nada si ya está como debe.
     private func applySettings() {
+        let appearance = NotchSettings.clotheslineAppearance.nsAppearance
+        if panel?.appearance?.name != appearance?.name { panel?.appearance = appearance }
+
         if NotchSettings.clotheslineInbox {
             if !ScreenshotInbox.isApplied { ScreenshotInbox.apply() }
         } else {
@@ -270,7 +273,6 @@ private final class ClotheslinePanel: NSPanel {
         // Por encima de las ventanas, por debajo del notch y sus luces.
         level = .mainMenu + 1
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        appearance = NSAppearance(named: .darkAqua)
     }
 
     override var canBecomeKey: Bool { false }

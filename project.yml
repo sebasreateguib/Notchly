@@ -29,6 +29,8 @@ targets:
         LSUIElement: true          # sin icono en el Dock
         NSHumanReadableCopyright: "GPL-3.0 License"
         NSCalendarsFullAccessUsageDescription: "Notchly shows your upcoming events in the notch."
+        NSRemindersFullAccessUsageDescription: "Notchly shows your reminders next to your calendar in the notch."
+        NSDownloadsFolderUsageDescription: "Notchly shows the files you download in the notch."
     entitlements:
       path: Notchly/Notchly.entitlements
       properties:

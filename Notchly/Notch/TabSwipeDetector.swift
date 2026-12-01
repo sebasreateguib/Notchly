@@ -4,16 +4,14 @@ import AppKit
 ///
 /// Suma el movimiento de un gesto (de `began` a `ended`) y cambia una sola vez por gesto, cuando
 /// pasa el umbral y es claramente más lateral que vertical. La inercia (`momentumPhase`) no cuenta.
-/// Si el gesto empieza sobre una vista con scroll propio (la fila del shelf), no hace nada. En el
-/// calendario, el gesto desliza la rueda de días en lugar de cambiar de pestaña.
+/// Si el gesto empieza sobre una vista con scroll propio (la fila del shelf), no hace nada. Sobre
+/// el mes del calendario, el gesto cambia de mes en lugar de cambiar de pestaña.
 @MainActor
 final class TabSwipeDetector {
-    /// Puntos de desplazamiento para cambiar de pestaña.
+    /// Puntos de desplazamiento para cambiar de pestaña o de mes.
     private static let threshold: CGFloat = 40
-    /// Puntos de desplazamiento de los dedos por cada día de la rueda.
-    private static let pointsPerDay: CGFloat = 55
 
-    private enum Mode { case tabs, days, blocked }
+    private enum Mode { case tabs, months, blocked }
 
     private var total = CGSize.zero
     private var mode = Mode.tabs
@@ -28,15 +26,10 @@ final class TabSwipeDetector {
             if !model.swipeExclusionFrame.contains(point) {
                 mode = .tabs
             } else if model.tab == .calendar {
-                mode = .days
-                model.calendar.beginScrub()
+                mode = .months
             } else {
                 mode = .blocked
             }
-        }
-        if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-            if mode == .days { model.calendar.endScrub() }
-            return
         }
         guard event.phase.contains(.changed) else { return }
 
@@ -47,19 +40,19 @@ final class TabSwipeDetector {
         // Dedos hacia la izquierda: lo siguiente entra desde la derecha (como pasar páginas).
         let direction = fingers < 0 ? 1 : -1
 
+        guard !didSwitch, abs(total.width) > Self.threshold, abs(total.width) > 2 * abs(total.height)
+        else { return }
         switch mode {
         case .blocked:
             return
         case .tabs:
-            guard !didSwitch, abs(total.width) > Self.threshold, abs(total.width) > 2 * abs(total.height) else { return }
             model.step(direction)
-            didSwitch = true
-        case .days:
-            // Si el gesto es vertical (la lista de eventos), la rueda no se mueve.
-            guard abs(total.width) > abs(total.height) else { return }
-            if model.calendar.scrub(by: -fingers / Self.pointsPerDay), NotchSettings.haptics {
+        case .months:
+            model.calendar.stepMonth(direction)
+            if NotchSettings.haptics {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
         }
+        didSwitch = true
     }
 }

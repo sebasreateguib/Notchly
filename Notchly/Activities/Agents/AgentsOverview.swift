@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// La vista general del área de agentes: siempre está, haya o no agentes trabajando.
-/// - Con sesiones: una fila por sesión (qué le pediste, modo, qué hace, cuánto lleva) y abajo lo que
-///   te queda de cada proveedor.
-/// - Sin sesiones: solo lo que te queda de cada proveedor, con más espacio.
+/// - Arriba, en gris: cuántas sesiones y de qué proveedores; a la derecha, lo que te queda de la ventana
+///   de 5 horas, solo si hay un proveedor con límites.
+/// - Con sesiones: una fila por sesión (qué le pediste, modo, proyecto y qué hace, cuánto lleva) y abajo,
+///   separado por una línea, la ventana de 5 horas de cada proveedor con su barra.
+/// - Sin sesiones: el límite de cada proveedor, con más espacio.
 /// Tocar una fila abre el detalle de esa sesión (pasos en vivo y permisos).
 struct AgentsOverview: View {
     let sessions: [AgentSession]
@@ -15,10 +17,11 @@ struct AgentsOverview: View {
             header
             if sessions.isEmpty {
                 ProviderLimitsView(usage: usage, style: .roomy)
+                    .padding(.top, 4)
                 Spacer(minLength: 0)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         ForEach(sessions) { session in
                             SessionRow(session: session) { onSelect(session) }
                         }
@@ -32,8 +35,9 @@ struct AgentsOverview: View {
                             .frame(height: 12)
                     }
                 }
-                Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+                Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
                 ProviderLimitsView(usage: usage, style: .compact)
+                    .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -49,33 +53,41 @@ struct AgentsOverview: View {
     private var header: some View {
         HStack(spacing: 6) {
             Text(headline)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-            if !sessions.isEmpty {
-                Text(providerNames)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .lineLimit(1)
-            }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
             Spacer(minLength: 4)
             if usage.isLoading {
                 ProgressView().controlSize(.mini).scaleEffect(0.7)
             }
+            // Solo con un proveedor con límites: con varios no se sabría de cuál es, y cada uno ya
+            // está en su columna abajo.
+            if usage.providers.filter({ !$0.windows.isEmpty }).count == 1,
+               let tightest = ProviderLimitsView.tightestPrimary(in: usage.providers) {
+                Text("\(tightest.window.left)%")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(LimitStyle.textTint(tightest.window.left))
+                    .help("\(tightest.provider.agent.displayName): \(tightest.window.left)% left in the \(LimitStyle.windowName(tightest.window.label).lowercased())")
+            }
         }
+        .padding(.horizontal, 2)
     }
 
+    /// «3 sessions · Claude and Codex».
     private var headline: String {
         switch sessions.count {
         case 0: "No agents working"
-        case 1: "1 session"
-        default: "\(sessions.count) sessions"
+        case 1: "1 session · \(providerNames)"
+        default: "\(sessions.count) sessions · \(providerNames)"
         }
     }
 
-    /// Los proveedores con sesión, sin repetir: «Claude, Codex».
+    /// Los proveedores con sesión, sin repetir: «Claude», «Claude and Codex», «Claude, Codex and Cursor».
     private var providerNames: String {
         var seen = Set<AgentKind>()
-        return sessions.map(\.agent).filter { seen.insert($0).inserted }.map(\.displayName).joined(separator: ", ")
+        let names = sessions.map(\.agent).filter { seen.insert($0).inserted }.map(\.displayName)
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + last
     }
 }
 
@@ -86,48 +98,60 @@ private struct SessionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 11) {
+                // Gris, como el resto de la fila; solo toma color cuando te espera o falló.
                 AgentGlyph(agent: session.agent, state: session.state, size: 14)
+                    .saturation(needsAttention ? 1 : 0)
+                    .opacity(needsAttention ? 1 : 0.85)
                     .frame(width: 18, height: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
                         Text(session.title ?? session.agent.displayName)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         if let badge = session.modeBadge {
                             Text(badge)
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(session.agent.color)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(Capsule().fill(session.agent.color.opacity(0.18)))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .fill(.white.opacity(0.12)))
                                 .fixedSize()
                         }
                     }
                     Text("\(session.projectName) · \(session.activity)")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(subtitleColor)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
                 elapsed
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(.white.opacity(hovering ? 0.08 : 0)))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.vertical, 3.5)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(.white.opacity(hovering ? 0.06 : 0)))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
+    private var needsAttention: Bool {
+        session.state == .waiting || session.state == .error
+    }
+
     private var subtitleColor: Color {
-        session.state == .waiting ? .yellow : .white.opacity(0.45)
+        switch session.state {
+        case .waiting: .yellow
+        case .error: Color(red: 1, green: 0.45, blue: 0.4)
+        default: .white.opacity(0.4)
+        }
     }
 
     /// Tiempo de la tarea: corre mientras trabaja, queda fijo al terminar.
@@ -137,8 +161,8 @@ private struct SessionRow: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let seconds = Int((session.taskEndedAt ?? context.date).timeIntervalSince(start))
                 Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.45))
             }
         }
     }

@@ -13,6 +13,18 @@ enum NotchAnimation {
     /// pasarse ni rebotar. El icono y el porcentaje se desvanecen mientras tanto.
     static let levelResize = Animation.spring(response: 0.5, dampingFraction: 1.0)
     static let levelContentOut = Animation.easeOut(duration: 0.2)
+    /// Lo que había en las alas vuelve cuando la barra bajo el notch ya casi se recogió.
+    static let wingsReturn = Animation.easeOut(duration: 0.2).delay(0.2)
+    /// Sin light mode, la cápsula y la tarjeta: la forma se estira con un rebote leve.
+    static let islandMorph = Animation.spring(response: 0.4, dampingFraction: 0.76)
+    static let islandCollapse = Animation.spring(response: 0.36, dampingFraction: 0.9)
+    /// Al cambiar de contenido, el viejo se va enseguida y el nuevo entra con la forma casi en su sitio.
+    static var islandContent: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.18)),
+                    removal: .opacity.animation(.easeOut(duration: 0.08)))
+    }
+    /// Cuánto se queda la tarjeta de la descarga terminada.
+    static let downloadCardHold: Duration = .seconds(3.8)
     /// Al conectar el cargador, la luz se llena desde la izquierda hasta la carga, sin pasarse.
     static let chargeFill = Animation.spring(response: 0.85, dampingFraction: 1)
     /// Cuánto se queda el aviso de carga a la vista, para que la luz termine de llenarse.

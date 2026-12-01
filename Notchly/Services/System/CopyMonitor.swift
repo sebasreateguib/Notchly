@@ -47,21 +47,27 @@ final class CopyMonitor {
         let pasteboard = NSPasteboard.general
         guard pasteboard.changeCount != lastCount else { return }
         lastCount = pasteboard.changeCount
+        read { [weak self] content in self?.onCopy?(content) }
+    }
+
+    /// Lo que hay ahora en el portapapeles, para avisar. No entrega nada si es privado o no se avisa.
+    func read(_ deliver: @escaping @MainActor (CopiedContent) -> Void) {
         guard !IsSecureEventInputEnabled() else { return }
+        let pasteboard = NSPasteboard.general
 
         switch Self.classify(pasteboard) {
         case .none:
             return
         case .text:
-            onCopy?(.text)
+            deliver(.text)
         case .image(let source):
             let side = Self.thumbnailSide
-            Task { [weak self] in
+            Task {
                 // Decodificar un screenshot de pantalla completa tarda: se hace fuera del hilo principal.
                 guard let thumbnail = await Task.detached(priority: .userInitiated, operation: {
                     Self.thumbnail(from: source, side: side)
                 }).value else { return }
-                self?.onCopy?(.image(thumbnail))
+                deliver(.image(thumbnail))
             }
         }
     }

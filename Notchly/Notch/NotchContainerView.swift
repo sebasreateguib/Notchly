@@ -7,6 +7,7 @@ struct NotchContainerView: View {
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.showCalendarKey) private var showCalendar = NotchSettings.showCalendarDefault
     @AppStorage(NotchSettings.hideAllDayEventsKey) private var hideAllDayEvents = NotchSettings.hideAllDayEventsDefault
+    @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
     /// Hay algo arrastrándose sobre el notch abierto.
     @State private var isDropTargeted = false
     /// Compartido por los dos grupos de iconos: la cápsula del elegido viaja de un lado al otro,
@@ -16,7 +17,7 @@ struct NotchContainerView: View {
     var body: some View {
         let size = model.bodySize
         let radii = model.radii
-        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height)
+        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height, tab: model.tab)
 
         VStack(spacing: 0) {
             // Franja negra fuera de la pantalla que se superpone con el borde de arriba de la forma,
@@ -43,12 +44,13 @@ struct NotchContainerView: View {
             // dejaba las alas fuera de la parte visible.)
             NotchBackground(
                 shape: NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom),
-                glass: glassBottom && model.state == .open
+                glass: glassBottom && (model.state == .open || model.isSystemHUDShown),
+                isCompact: model.isCompactBackground
             )
             .overlay(alignment: .top) {
                 // Contenido abierto con tamaño fijo: así no se reacomoda mientras la forma crece.
                 openContent
-                    .padding(NotchGeometry.openPadding)
+                    .padding(NotchGeometry.openPadding(for: model.tab))
                     .padding(.top, model.notchSize.height)
                     .frame(width: openSize.width, height: openSize.height, alignment: .top)
                     .opacity(model.isContentVisible ? 1 : 0)
@@ -58,21 +60,32 @@ struct NotchContainerView: View {
             .overlay(alignment: .topLeading) {
                 // Iconos de las áreas a los dos lados del notch físico (ver NotchTab.side).
                 tabBar(.left)
-                    .padding(.leading, radii.top + NotchGeometry.openPadding.leading)
+                    .padding(.leading, radii.top + NotchGeometry.tabInset(for: model.tab))
             }
             .overlay(alignment: .topTrailing) {
                 tabBar(.right)
-                    .padding(.trailing, radii.top + NotchGeometry.openPadding.trailing)
+                    .padding(.trailing, radii.top + NotchGeometry.tabInset(for: model.tab))
             }
             // Los iconos que aparecen o desaparecen (el calendario desde el menú) lo hacen animados.
             .animation(NotchAnimation.tabSwitch, value: model.tabs)
             .overlay(alignment: .top) {
                 // Alas con el notch cerrado.
-                NotchPeekView(music: model.music, agents: model.agents, level: model.visibleLevel, wingWidth: model.wingWidth)
+                NotchPeekView(music: model.music, agents: model.agents, level: model.wingLevel,
+                              finished: model.unseenFinishes, wingWidth: model.wingWidth,
+                              showsNotice: model.isNoticeShown)
                     .frame(width: size.width, height: model.notchSize.height)
-                    .opacity(model.isPeekContentVisible ? 1 : 0)
+                    .opacity(model.isPeekContentVisible && model.island == nil && !model.isSystemHUDShown ? 1 : 0)
+                    // Se apagan de golpe antes de que baje la barra, y vuelven cuando ya se recogió.
+                    .animation(model.isSystemHUDShown ? NotchAnimation.contentOut : NotchAnimation.wingsReturn,
+                               value: model.isSystemHUDShown)
                     .blur(radius: model.isPeekContentVisible ? 0 : NotchAnimation.contentBlur)
                     .allowsHitTesting(false)
+            }
+            .overlay(alignment: .top) {
+                systemHUD
+            }
+            .overlay(alignment: .top) {
+                islandContent
             }
             .overlay(alignment: .top) {
                 // Fila de la canción nueva, colgando bajo las alas: «♪ Título — Artista».
@@ -83,9 +96,25 @@ struct NotchContainerView: View {
                     .blur(radius: model.isTrackBannerTextVisible ? 0 : NotchAnimation.contentBlur)
                     .allowsHitTesting(false)
             }
+            .overlay {
+                // El filo gris de la cápsula y la tarjeta (la mitad de afuera la recorta la forma;
+                // la franja de arriba lo tapa en el borde de la pantalla). El notch solo, sin filo:
+                // tiene que fundirse con el físico.
+                NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom)
+                    .stroke(.white.opacity(0.11), lineWidth: 2)
+                    .opacity(model.shownIsland == nil ? 0 : 1)
+                    .allowsHitTesting(false)
+            }
             .frame(width: size.width + 2 * radii.top, height: size.height)
             .clipShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
-            .shadow(color: .black.opacity(model.state == .open ? 0.5 : 0), radius: 8, y: 2)
+            .shadow(color: .black.opacity(model.state == .open || model.isSystemHUDShown
+                                          || model.shownIsland != nil ? 0.5 : 0),
+                    radius: 8, y: 2)
+            .overlay(alignment: .topTrailing) {
+                // La bolita, a la derecha del cuerpo (las orejas de arriba no cuentan).
+                agentBubble
+                    .offset(x: bubbleSize - radii.top + Self.bubbleGap, y: (model.notchSize.height - bubbleSize) / 2)
+            }
             .contentShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
             // Soltar en cualquier parte del notch (abierto o todavía abriéndose, sobre el contenido o
             // sobre los iconos) lo guarda en el shelf.
@@ -118,9 +147,83 @@ struct NotchContainerView: View {
         .onChange(of: showCalendar, initial: true) { _, shows in
             model.showsCalendar = shows
         }
+        .onChange(of: lightMode, initial: true) { _, isOn in
+            model.isLightMode = isOn
+        }
         .onChange(of: model.state) { _, state in
             if state == .open { model.calendar.selectToday() }
         }
+    }
+
+    /// Espacio entre el notch y la bolita.
+    private static let bubbleGap: CGFloat = 7
+    private var bubbleSize: CGFloat { model.notchSize.height - 9 }
+
+    /// Cuántos agentes van en la bolita; `nil` si no se muestra. Solo con las alas de los agentes a la
+    /// vista y varios de un mismo proveedor (con varios proveedores está el anillo).
+    private var bubbleCount: Int? {
+        guard model.state == .closed, model.isPeekShown, model.isPeekContentVisible, model.visibleLevel == nil,
+              model.island == nil, model.agents.isActive, !model.agents.isMixedTeam else { return nil }
+        let count = model.agents.activeSessions.count
+        return count > 1 ? count : nil
+    }
+
+    /// Una bolita negra, suelta del notch, con cuántos agentes hay. Amarillo el número si alguno te
+    /// necesita. Sale de adentro del notch y vuelve a él.
+    private var agentBubble: some View {
+        let count = bubbleCount
+        let waits = model.agents.activeSessions.contains { $0.state == .waiting }
+        return ZStack {
+            if let count {
+                Text("\(min(count, 99))")
+                    .font(.system(size: bubbleSize * 0.5, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(waits ? Color.yellow : .white)
+                    .contentTransition(.numericText(value: Double(count)))
+                    .frame(width: bubbleSize, height: bubbleSize)
+                    .background(Circle().fill(.black))
+                    .transition(.offset(x: -(bubbleSize + Self.bubbleGap))
+                        .combined(with: .scale(scale: 0.5))
+                        .combined(with: .opacity))
+            }
+        }
+        .frame(width: bubbleSize, height: bubbleSize)
+        .animation(.spring(response: 0.42, dampingFraction: 0.74), value: count)
+        .allowsHitTesting(false)
+    }
+
+    /// El volumen o una luz, con su barra, debajo del notch físico (sin light mode).
+    private var systemHUD: some View {
+        let isVisible = model.isSystemHUDShown && model.isPeekContentVisible
+        return ZStack {
+            if let level = model.level, level.isAdjustable {
+                NotchSystemHUDView(level: level)
+            }
+        }
+        .frame(width: model.notchSize.width + NotchGeometry.systemHUDExtraWidth,
+               height: NotchGeometry.systemHUDHeight)
+        // Un poco arriba del centro: abajo el cristal se curva.
+        .offset(y: -3)
+        .padding(.top, model.notchSize.height)
+        .opacity(isVisible ? 1 : 0)
+        .blur(radius: isVisible ? 0 : NotchAnimation.contentBlur)
+        .allowsHitTesting(false)
+    }
+
+    /// Sin light mode: la cápsula (avisos, descarga) o la tarjeta del archivo descargado.
+    private var islandContent: some View {
+        let isVisible = model.state == .closed && model.isPeekContentVisible
+        return ZStack(alignment: .top) {
+            if let island = model.island {
+                NotchIslandView(island: island, notchSize: model.notchSize,
+                                chargeProgress: model.chargeProgress)
+                    .id(island.key)
+                    .transition(NotchAnimation.islandContent)
+            }
+        }
+        .animation(NotchAnimation.islandMorph, value: model.island?.key)
+        .opacity(isVisible ? 1 : 0)
+        .blur(radius: isVisible ? 0 : NotchAnimation.contentBlur)
+        .allowsHitTesting(false)
     }
 
     private var trackBanner: some View {
@@ -178,18 +281,20 @@ struct NotchContainerView: View {
                 CalendarView(calendar: model.calendar, showsAllDayEvents: !hideAllDayEvents) { frame in
                     model.swipeExclusionFrames[.calendar] = frame
                 }
+                .frame(width: NotchGeometry.playerWidth, alignment: .top)
                 .transition(Self.tabTransition(slide))
             case .shelf:
                 ShelfView(shelf: model.shelf, isDropTargeted: isDropTargeted) { frame in
                     model.swipeExclusionFrames[.shelf] = frame
                 }
+                .frame(width: NotchGeometry.playerWidth, alignment: .top)
                 .transition(Self.tabTransition(slide))
             case .agents:
                 AgentsView(store: model.agents, usage: model.usage, isVisible: model.isContentVisible)
+                    .frame(width: NotchGeometry.playerWidth, alignment: .top)
                     .transition(Self.tabTransition(slide))
             }
         }
-        .frame(width: NotchGeometry.playerWidth, alignment: .top)
     }
 
     private static func tabTransition(_ slide: CGFloat) -> AnyTransition {

@@ -5,21 +5,50 @@ import SwiftUI
 /// | Situación | Izquierda | Derecha |
 /// |---|---|---|
 /// | Solo música | carátula | visualizador |
-/// | Agente trabajando (con o sin música) | icono del agente | tres puntos saltando (con varios, cuántos) |
+/// | Agente trabajando (con o sin música) | icono del agente | indicador animado (con varios proveedores, un anillo con un tramo por agente) |
+/// | Agentes que terminaron, sin abrir todavía | icono del último | cuántos son (verde; rojo si alguno falló) |
+///
+/// Con un agente trabajando y avisos sin ver, la derecha sigue igual y el aviso es un
+/// puntito verde en el icono de la izquierda.
 ///
 /// Con un agente trabajando, el agente toma las dos alas aunque suene
-/// música; cuando termina, vuelven la carátula y el visualizador.
+/// música; cuando termina, vuelven la carátula y el visualizador. Con varios agentes de un mismo
+/// proveedor, cuántos son va en una bolita aparte, fuera del notch (NotchContainerView).
 struct NotchPeekView: View {
     let music: MusicService
     let agents: AgentSessionStore
     /// Volumen, brillo o carga que acabas de mostrar: gana a todo lo demás mientras se ve.
     var level: NotchLevel?
+    /// Agentes que terminaron con el notch cerrado: se muestran hasta que lo abras.
+    var finished: [AgentFinishNotice] = []
     /// Ancho de cada ala (más anchas con el volumen, el brillo o la carga).
     var wingWidth: CGFloat = NotchGeometry.peekWingWidth
+    /// Un aviso con light mode: ocupa las alas con su texto (NoticeWings).
+    var showsNotice = false
 
     var body: some View {
+        ZStack {
+            if showsNotice, let level {
+                NoticeWings(level: level, wingWidth: wingWidth)
+                    .id(level.kind)
+                    .transition(.blurReplace)
+            } else {
+                wings
+                    .transition(.blurReplace)
+            }
+        }
+        .animation(.smooth(duration: 0.2), value: showsNotice)
+        .animation(.smooth(duration: 0.2), value: level?.kind)
+    }
+
+    private var wings: some View {
         let agent = agents.isActive ? agents.current : nil
-        HStack {
+        let latest = finished.last
+        // Avisos de agentes sin ver, sin ninguno trabajando: alas anchas, como con el volumen.
+        let showsNotices = level == nil && agent == nil && !finished.isEmpty
+        let wide = level != nil || showsNotices
+        let active = agent == nil ? [] : agents.activeSessions
+        return HStack {
             Group {
                 if let level {
                     LevelSymbol(level: level)
@@ -27,6 +56,18 @@ struct NotchPeekView: View {
                     // Quieto: lo que se mueve son los puntos de la derecha.
                     AgentGlyph(agent: agent.agent, state: agent.state, size: 18)
                         .frame(width: 20, height: 20)
+                        .overlay(alignment: .bottomTrailing) {
+                            if !finished.isEmpty {
+                                UnseenDot(failed: finished.contains(where: \.failed))
+                                    .offset(x: 3, y: 2)
+                                    .transition(.scale.combined(with: .opacity))
+                            }
+                        }
+                } else if let latest {
+                    AgentGlyph(agent: latest.agent, state: latest.failed ? .error : .done, size: 18)
+                        .frame(width: 20, height: 20)
+                        .frame(width: 32)
+                        .id(latest.sessionID)
                 } else if music.showsLiveActivity {
                     ArtworkView(image: music.artwork, cornerRadius: 5)
                         .frame(width: 20, height: 20)
@@ -62,21 +103,132 @@ struct NotchPeekView: View {
                         .lineLimit(1)
                         .fixedSize()
                         .frame(width: 44)
+                } else if agent != nil, agents.isMixedTeam {
+                    // Con varios proveedores, el anillo toma el lugar del indicador.
+                    AgentRing(sessions: active)
                 } else if let agent {
-                    AgentActivityIndicator(state: agent.state, color: agent.state.tint(for: agent.agent),
-                                           count: agents.activeCount)
+                    AgentActivityIndicator(state: agent.state, color: agent.state.tint(for: agent.agent))
+                } else if !finished.isEmpty {
+                    UnseenNotices(count: finished.count, failed: finished.contains(where: \.failed))
                 } else {
                     MusicVisualizer(isPlaying: music.nowPlaying?.isPlaying == true, color: music.accentColor)
                         .frame(width: MusicVisualizer.width, height: 14)
                 }
             }
-            .frame(width: level == nil ? 20 : 44)  // en el centro del ala
+            .frame(width: wide ? 44 : 20)  // en el centro del ala
             .transition(.blurReplace)
         }
         // Centra lo de cada ala.
-        .padding(.horizontal, level == nil ? (wingWidth - 20) / 2 : 4)
+        .padding(.horizontal, wide ? 4 : (wingWidth - 20) / 2)
         .animation(.smooth(duration: 0.3), value: agents.isActive)
+        .animation(.smooth(duration: 0.3), value: finished)
+        .animation(.smooth(duration: 0.3), value: active.map(\.id))
         .animation(.smooth(duration: 0.2), value: level)
+    }
+}
+
+/// Cuántos avisos de agentes no viste, en el ala derecha: una campana con un puntito (verde, o rojo
+/// si alguno falló) y el número al lado. La campana se mueve con cada aviso nuevo.
+private struct UnseenNotices: View {
+    let count: Int
+    let failed: Bool
+    /// Sube al aparecer y con cada aviso nuevo: la campana se mueve.
+    @State private var ring = 0
+
+    var body: some View {
+        HStack(spacing: 4) {
+            bell
+            Text(count > 99 ? "99+" : "\(count)")
+                .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.92))
+                .contentTransition(.numericText(value: Double(count)))
+                .animation(.smooth(duration: 0.25), value: count)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            ring += 1
+        }
+        .onChange(of: count) { _, _ in ring += 1 }
+    }
+
+    @ViewBuilder
+    private var bell: some View {
+        let image = Image(systemName: "bell.badge.fill")
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(failed ? Color.red : Color.green, .white.opacity(0.92))
+            .font(.system(size: 12, weight: .semibold))
+        if #available(macOS 15, *) {
+            image.symbolEffect(.wiggle.byLayer, options: .nonRepeating, value: ring)
+        } else {
+            image.symbolEffect(.bounce, value: ring)
+        }
+    }
+}
+
+/// Agentes de varios proveedores a la vez: un anillo que gira, con un tramo por cada uno en su color
+/// (el del que te necesita, amarillo y latiendo) y en el centro cuántos son.
+private struct AgentRing: View {
+    let sessions: [AgentSession]
+    /// Más tramos no se distinguen; el número sigue diciendo cuántos hay.
+    private static let limit = 8
+    /// Segundos por vuelta.
+    private static let period = 3.0
+
+    /// Si no entran todos, quedan seguro los que te necesitan; el orden no cambia.
+    private var segments: [AgentSession] {
+        guard sessions.count > Self.limit else { return sessions }
+        let waiting = sessions.filter { $0.state == .waiting }
+        let kept = Set((waiting + sessions.filter { $0.state != .waiting }).prefix(Self.limit).map(\.id))
+        return sessions.filter { kept.contains($0.id) }
+    }
+
+    var body: some View {
+        let segments = segments
+        ZStack {
+            TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+                let time = context.date.timeIntervalSinceReferenceDate
+                let turn = time.truncatingRemainder(dividingBy: Self.period) / Self.period
+                // Entre 0,35 y 1, una vez por segundo.
+                let beat = 0.675 + 0.325 * cos(time * 2 * .pi)
+                let spins = sessions.contains { $0.state.isWorking }
+                ZStack {
+                    ForEach(Array(segments.enumerated()), id: \.element.id) { index, session in
+                        let part = 1 / Double(segments.count)
+                        // El hueco entre tramos (las puntas redondas se comen una parte).
+                        let gap = min(0.036, part * 0.22)
+                        Circle()
+                            .trim(from: Double(index) * part + gap, to: Double(index + 1) * part - gap)
+                            .stroke(session.state.tint(for: session.agent),
+                                    style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .opacity(session.state == .waiting ? beat : 1)
+                    }
+                }
+                // Si todos te esperan, se queda quieto.
+                .rotationEffect(.degrees((spins ? turn * 360 : 0) - 90))
+            }
+            Text("\(min(sessions.count, 99))")
+                .font(.system(size: sessions.count > 9 ? 8 : 9.5, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+                .contentTransition(.numericText(value: Double(sessions.count)))
+                .animation(.smooth(duration: 0.25), value: sessions.count)
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// Puntito sobre el icono del agente que trabaja: hay agentes que terminaron y no viste. Verde, o
+/// rojo si alguno falló.
+private struct UnseenDot: View {
+    let failed: Bool
+
+    var body: some View {
+        Circle()
+            .fill(failed ? Color.red : Color.green)
+            .frame(width: 7, height: 7)
+            .padding(1.5)
+            .background(Circle().fill(.black))
     }
 }
 

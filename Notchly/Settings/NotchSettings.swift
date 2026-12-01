@@ -27,9 +27,19 @@ enum NotchSettings {
     }
 
     /// Si la columna de letras se ve ahora en la pantalla bloqueada (botón abajo a la derecha). Es aparte
-    /// de `lockScreenLyrics`: ocultar la columna no deja de buscar letras, así el botón sigue ahí.
+    /// de `lockScreenLyrics`: ocultar la columna no deja de buscar letras, así el botón sigue ahí. Cada
+    /// bloqueo empieza sin ella.
     static let lockScreenLyricsShownKey = "lockScreenLyricsShown"
-    static let lockScreenLyricsShownDefault = true
+    static let lockScreenLyricsShownDefault = false
+
+    /// Dejaste el reproductor reducido (con un clic): el próximo bloqueo empieza así. Una tecla para
+    /// escribir la contraseña también lo reduce, pero no cuenta.
+    static let lockScreenStartsMiniKey = "lockScreenStartsMini"
+
+    static var lockScreenStartsMini: Bool {
+        get { UserDefaults.standard.bool(forKey: lockScreenStartsMiniKey) }
+        set { UserDefaults.standard.set(newValue, forKey: lockScreenStartsMiniKey) }
+    }
 
     /// Carátula animada (video en loop) en la pantalla bloqueada, para los álbumes que Apple Music
     /// publica con una. Se descarga de music.apple.com y necesita la carátula en alta resolución.
@@ -114,6 +124,14 @@ enum NotchSettings {
     static let lockScreenGlassKey = "lockScreenGlass"
     static let lockScreenGlassDefault = LockScreenGlass.Look.liquid.rawValue
 
+    /// Sin light mode, el avance de las descargas en el notch y la tarjeta del archivo al terminar.
+    static let downloadsKey = "downloads"
+    static let downloadsDefault = true
+
+    static var downloadsEnabled: Bool {
+        UserDefaults.standard.object(forKey: downloadsKey) as? Bool ?? downloadsDefault
+    }
+
     /// Light mode: todos los efectos de luz alrededor del notch (NotchEffectsView), es decir la línea
     /// del volumen y el brillo y las luces de los agentes. Apagado, el notch se ve sin luces.
     static let lightModeKey = "lightMode"
@@ -176,6 +194,22 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: copyHUDKey) as? Bool ?? copyHUDDefault
     }
 
+    /// Avisar en el notch cuando pegas con ⌘V.
+    static let pasteHUDKey = "pasteHUD"
+    static let pasteHUDDefault = true
+
+    static var pasteHUDEnabled: Bool {
+        UserDefaults.standard.object(forKey: pasteHUDKey) as? Bool ?? pasteHUDDefault
+    }
+
+    /// Avisar en el notch cuando tocas Shift solo.
+    static let shiftHUDKey = "shiftHUD"
+    static let shiftHUDDefault = true
+
+    static var shiftHUDEnabled: Bool {
+        UserDefaults.standard.object(forKey: shiftHUDKey) as? Bool ?? shiftHUDDefault
+    }
+
     /// Al cambiar de canción, el notch cerrado crece un momento y muestra «♪ Título — Artista».
     static let trackBannerKey = "trackBanner"
     static let trackBannerDefault = true
@@ -226,6 +260,8 @@ enum NotchSettings {
     static let clotheslineNotesKey = "clotheslineNotes"
     static let clotheslineLinksKey = "clotheslineLinks"
     static let clotheslineDefault = true
+    static let clotheslineAppearanceKey = "clotheslineAppearance"
+    static let clotheslineAppearanceDefault = ClotheslineAppearance.system.rawValue
     /// Las capturas van a la carpeta de Notchly en vez del Escritorio (ver ScreenshotInbox).
     static let clotheslineInboxKey = "clotheslineInbox"
     static let clotheslineInboxDefault = false
@@ -239,6 +275,11 @@ enum NotchSettings {
     static var clotheslineNotes: Bool { clothesline && bool(clotheslineNotesKey, clotheslineDefault) }
     static var clotheslineLinks: Bool { clothesline && bool(clotheslineLinksKey, clotheslineDefault) }
     static var clotheslineInbox: Bool { clotheslineScreenshots && bool(clotheslineInboxKey, clotheslineInboxDefault) }
+
+    static var clotheslineAppearance: ClotheslineAppearance {
+        UserDefaults.standard.string(forKey: clotheslineAppearanceKey)
+            .flatMap(ClotheslineAppearance.init) ?? .system
+    }
 
     private static func bool(_ key: String, _ fallback: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback

@@ -21,10 +21,25 @@ final class NotchWindowController {
     /// Cambios de volumen y brillo, y el momento de conectar el cargador, para mostrarlos en el notch.
     private let volume = SystemVolumeService()
     private let brightness = BrightnessService()
+    private let keyboardLight = KeyboardBacklightService()
+    /// Notchly se queda con las teclas de volumen y brillo para que no salga el aviso de macOS.
+    /// Se revisa cada tanto: cambian los ajustes y el permiso de Accesibilidad.
+    private lazy var mediaKeys = MediaKeyInterceptor { [weak self] press in
+        self?.handle(press) ?? false
+    }
+    private var mediaKeysTimer: Timer?
+    private var keyboardLightBeforeOff: Float = 0.5
+    private let volumeFeedback = NSSound(
+        contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff",
+        byReference: true)
     private let battery = BatteryService()
     /// Caps Lock activado o desactivado, y texto o imágenes copiados, para avisar en el notch.
     private let capsLock = CapsLockMonitor()
     private let copyMonitor = CopyMonitor()
+    /// Pegar y tocar Shift. Como las teclas de volumen, se enciende cuando está el permiso.
+    private let keyNotices = KeyNoticeMonitor()
+    /// Las descargas, para mostrar su avance sin light mode.
+    private let downloads = DownloadService()
     #if DEBUG
     private var simulationObserver: NSObjectProtocol?
     #endif
@@ -37,9 +52,14 @@ final class NotchWindowController {
         fileDrag.stop()
         volume.stop()
         brightness.stop()
+        keyboardLight.stop()
+        mediaKeysTimer?.invalidate()
+        mediaKeys.stop()
         battery.stop()
         capsLock.stop()
         copyMonitor.stop()
+        keyNotices.stop()
+        downloads.stop()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
@@ -119,6 +139,11 @@ final class NotchWindowController {
             self?.model.showLevel(NotchLevel(kind: .brightness, value: level))
         }
         brightness.start()
+        keyboardLight.onChange = { [weak self] level in
+            self?.model.showLevel(NotchLevel(kind: .keyboard, value: level))
+        }
+        keyboardLight.start()
+        startMediaKeys()
         battery.onPluggedIn = { [weak self] fraction in
             self?.model.showCharge(fraction)
         }
@@ -137,6 +162,19 @@ final class NotchWindowController {
             self?.model.showCopied(copied)
         }
         copyMonitor.start()
+        keyNotices.onPaste = { [weak self] in
+            self?.copyMonitor.read { content in self?.model.showPasted(content) }
+        }
+        keyNotices.onShiftTap = { [weak self] isRight in
+            self?.model.showShift(isRight: isRight)
+        }
+        downloads.onChange = { [weak self] activity in
+            self?.model.downloadChanged(activity)
+        }
+        downloads.onFinished = { [weak self] file in
+            self?.model.downloadFinished(file)
+        }
+        updateDownloads()
         #if DEBUG
         startSimulation()
         #endif
@@ -164,6 +202,112 @@ final class NotchWindowController {
             y: frame.maxY - Self.windowSize.height + NotchGeometry.topOverflow
         ))
         effectsPanel?.setFrame(frame, display: false)
+    }
+
+    // MARK: - Teclas de volumen y brillo
+
+    private func startMediaKeys() {
+        updateMediaKeys()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.updateMediaKeys()
+                self?.updateDownloads()
+            }
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        mediaKeysTimer = timer
+    }
+
+    private func updateMediaKeys() {
+        if NotchSettings.pasteHUDEnabled || NotchSettings.shiftHUDEnabled {
+            keyNotices.start()
+        } else {
+            keyNotices.stop()
+        }
+        if NotchSettings.levelHUDEnabled, MediaKeyInterceptor.hasAccess {
+            mediaKeys.start()
+        } else {
+            mediaKeys.stop()
+        }
+    }
+
+    /// Solo se miran las descargas si se van a mostrar. Va con el mismo temporizador que las teclas,
+    /// porque depende de los ajustes.
+    private func updateDownloads() {
+        if NotchSettings.downloadsEnabled, !NotchSettings.lightMode {
+            downloads.start()
+        } else {
+            downloads.stop()
+        }
+    }
+
+    /// Hace lo que haría macOS con la tecla y lo muestra en el notch. `false` deja que la maneje
+    /// macOS: cuando el notch no puede mostrarlo o la salida o la pantalla no se dejan cambiar.
+    private func handle(_ press: MediaKeyPress) -> Bool {
+        guard NotchSettings.levelHUDEnabled, panel?.isVisible == true,
+              model.state == .closed, !model.isFileDragActive else { return false }
+        let shift = press.modifiers.contains(.shift)
+        let option = press.modifiers.contains(.option)
+        // ⌥ sola con estas teclas abre sus ajustes de macOS.
+        if option, !shift { return false }
+        // ⌥⇧: pasos cuatro veces más finos.
+        let steps: Float = option && shift ? 64 : 16
+
+        switch press.key {
+        case .volumeUp, .volumeDown:
+            guard volume.canSetVolume else { return false }
+            guard press.isDown else { return true }
+            volume.setVolume(Self.step(volume.volume, up: press.key == .volumeUp, steps: steps))
+            showVolume()
+            // ⇧ invierte el sonido de confirmación.
+            playVolumeFeedback(inverted: shift && !option)
+        case .mute:
+            guard volume.canMute else { return false }
+            guard press.isDown, !press.isRepeat else { return true }
+            volume.setMuted(!volume.isMuted)
+            showVolume()
+        case .brightnessUp, .brightnessDown:
+            guard let current = brightness.current else { return false }
+            guard press.isDown else { return true }
+            let target = Self.step(current, up: press.key == .brightnessUp, steps: steps)
+            guard brightness.set(target) else { return false }
+            model.showLevel(NotchLevel(kind: .brightness, value: target), fromKeys: true)
+        case .keyboardUp, .keyboardDown, .keyboardToggle:
+            // Con light mode no hay luz para el teclado: su aviso lo muestra macOS.
+            guard !NotchSettings.lightMode, let current = keyboardLight.current else { return false }
+            guard press.isDown else { return true }
+            let target: Float
+            if press.key == .keyboardToggle {
+                if current > 0 { keyboardLightBeforeOff = current }
+                target = current > 0 ? 0 : keyboardLightBeforeOff
+            } else {
+                target = Self.step(current, up: press.key == .keyboardUp, steps: steps)
+            }
+            guard keyboardLight.set(target) else { return false }
+            model.showLevel(NotchLevel(kind: .keyboard, value: target), fromKeys: true)
+        }
+        return true
+    }
+
+    /// El paso siguiente de la escala, con holgura para las salidas que redondean el valor.
+    private static func step(_ value: Float, up: Bool, steps: Float) -> Float {
+        let position = value * steps
+        let next = up ? (position + 0.1).rounded(.down) + 1 : (position - 0.1).rounded(.up) - 1
+        return min(1, max(0, next / steps))
+    }
+
+    private func showVolume() {
+        model.showLevel(NotchLevel(kind: .volume, value: volume.volume, isMuted: volume.isMuted), fromKeys: true)
+    }
+
+    /// El «pop» de macOS al cambiar el volumen, si lo tienes prendido en Ajustes del Sistema → Sonido.
+    /// Con el clic de Notchly prendido ya suena ese.
+    private func playVolumeFeedback(inverted: Bool) {
+        let enabled = UserDefaults.standard.integer(forKey: "com.apple.sound.beep.feedback") == 1
+        guard !NotchSettings.levelClick, enabled != inverted else { return }
+        volumeFeedback?.stop()
+        volumeFeedback?.play()
     }
 
     /// La pantalla con notch si hay una; si no, la principal.
@@ -207,20 +351,43 @@ final class NotchWindowController {
         switch event {
         case "volume": model.showLevel(NotchLevel(kind: .volume, value: value ?? 0.6))
         case "brightness": model.showLevel(NotchLevel(kind: .brightness, value: value ?? 0.7))
+        case "keyboard": model.showLevel(NotchLevel(kind: .keyboard, value: value ?? 0.5))
         case "charge": model.showCharge(value ?? 0.64)
         case "lowbattery": model.showBatteryAlert(.lowBattery, value ?? 0.2)
         case "lowpower": model.showBatteryAlert(.lowPower, value ?? 0.35)
         case "capslockon": model.showCapsLock(true)
         case "capslockoff": model.showCapsLock(false)
         case "copytext": model.showCopied(.text)
+        case "paste": model.showPasted(.text)
+        case "shift": model.showShift(isRight: false)
+        case "mute": model.showLevel(NotchLevel(kind: .volume, value: 0.5, isMuted: true))
         case "copyimage":
             let thumbnail = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: nil) ?? NSImage()
             model.showCopied(.image(thumbnail))
         case "track": model.simulateTrackChange()
+        case "download": simulateDownload()
         case "agentdone": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .done))
         case "agenterror": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .error))
         case "agentwaiting": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .waiting))
         default: NSLog("Notchly simulate: evento desconocido «%@»", event)
+        }
+    }
+
+    /// Una descarga de mentira: avanza, llega al 100 % y sale la tarjeta.
+    private func simulateDownload() {
+        let id = UUID()
+        Task { [weak self] in
+            for step in 0...20 {
+                let fraction = 0.6 + 0.02 * Double(step)
+                self?.model.downloadChanged(DownloadActivity(id: id, fraction: fraction))
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            self?.model.downloadChanged(DownloadActivity(id: id, fraction: 1, isComplete: true))
+            try? await Task.sleep(for: .milliseconds(900))
+            self?.model.downloadFinished(FinishedDownload(
+                id: id, name: "Dunes.jpg", size: 1_600_000, folder: "Downloads",
+                thumbnail: NSImage(contentsOfFile: "/System/Library/CoreServices/DefaultDesktop.heic")))
+            self?.model.downloadChanged(nil)
         }
     }
     #endif

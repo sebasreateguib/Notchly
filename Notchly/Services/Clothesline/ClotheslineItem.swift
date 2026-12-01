@@ -65,6 +65,23 @@ struct ClotheslineItem: Identifiable, Equatable {
     }
 }
 
+/// El color del tendedero: el de macOS, o siempre claro u oscuro.
+enum ClotheslineAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+
+    /// `nil` deja que la ventana siga la apariencia de macOS.
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 /// Carpetas de Notchly para el tendedero, en Application Support.
 enum ClotheslineFolders {
     private static let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

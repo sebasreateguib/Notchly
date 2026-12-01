@@ -33,24 +33,72 @@ enum NotchGeometry {
     static let trackBannerHeight: CGFloat = 26
     /// Ancho extra del cuerpo mientras se ve esa fila, para que el título respire.
     static let trackBannerExtraWidth: CGFloat = 36
+    /// Sin light mode, el volumen y las luces: cuánto más ancho que el notch físico y cuánto le
+    /// crece hacia abajo.
+    static let systemHUDExtraWidth: CGFloat = 112
+    static let systemHUDHeight: CGFloat = 48
+    static let systemHUDRadii = (top: CGFloat(12), bottom: CGFloat(26))
+    /// Sin light mode (NotchIslandView): la cápsula compacta tiene un ala a cada lado del notch
+    /// físico, con su alto; la tarjeta es algo más ancha y cuelga por debajo.
+    static let islandWingWidth: CGFloat = 38
+    static let islandCardExtraWidth: CGFloat = 44
+    static let islandCardHeight: CGFloat = 64
+    static let islandCompactRadii = (top: CGFloat(6), bottom: CGFloat(18))
+    static let islandCardRadii = (top: CGFloat(12), bottom: CGFloat(32))
+
+    static func islandCompactWidth(notch: CGSize) -> CGFloat {
+        notch.width + 2 * islandWingWidth
+    }
+
+    static func islandCardSize(notch: CGSize) -> CGSize {
+        CGSize(width: islandCompactWidth(notch: notch) + islandCardExtraWidth,
+               height: notch.height + islandCardHeight)
+    }
     /// Margen alrededor del contenido abierto.
     static let openPadding = EdgeInsets(top: 10, leading: 22, bottom: 20, trailing: 22)
 
-    /// Ancho del reproductor abierto (carátula + columna de texto).
+    /// Música va más compacta: menos ancha y menos alta, con los iconos más cerca de la orilla para
+    /// que no se metan detrás del notch físico.
+    static let musicPadding = EdgeInsets(top: 4, leading: 20, bottom: 16, trailing: 20)
+    static let musicTabInset: CGFloat = 12
+
+    static let calendarPadding = EdgeInsets(top: 4, leading: 22, bottom: 16, trailing: 22)
+
+    static func openPadding(for tab: NotchTab) -> EdgeInsets {
+        switch tab {
+        case .music: musicPadding
+        case .calendar: calendarPadding
+        case .shelf, .agents: openPadding
+        }
+    }
+
+    /// Margen de los iconos de las áreas respecto a la orilla.
+    static func tabInset(for tab: NotchTab) -> CGFloat {
+        tab == .music ? musicTabInset : openPadding.leading
+    }
+
+    /// Ancho de las demás áreas.
     @MainActor
     static var playerWidth: CGFloat {
         MusicPlayerView.artworkSize + MusicPlayerView.columnSpacing + MusicPlayerView.columnWidth
     }
-    /// Notch abierto: el contenido empieza debajo del notch físico. Todas las áreas (música,
-    /// calendario) usan el mismo tamaño, así cambiar de pestaña no hace saltar la forma.
+    /// Notch abierto: el contenido empieza debajo del notch físico. Shelf y agentes miden lo mismo;
+    /// música es más chica y el calendario un poco más alto.
     @MainActor
-    static func openSize(notchHeight: CGFloat) -> CGSize {
-        let width: CGFloat = openPadding.leading + playerWidth + openPadding.trailing
-        let height: CGFloat = notchHeight + openPadding.top + MusicPlayerView.artworkSize + openPadding.bottom
-        return CGSize(width: width, height: height)
+    static func openSize(notchHeight: CGFloat, tab: NotchTab) -> CGSize {
+        let padding = openPadding(for: tab)
+        let content = switch tab {
+        case .music: MusicPlayerView.size
+        case .calendar: CalendarView.size
+        case .shelf, .agents: CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
+        }
+        return CGSize(width: padding.leading + content.width + padding.trailing,
+                      height: notchHeight + padding.top + content.height + padding.bottom)
     }
 
     // Radios: cerrado se funde con el notch físico, abierto es más redondo.
     static let closedRadii = (top: CGFloat(6), bottom: CGFloat(14))
     static let openRadii = (top: CGFloat(19), bottom: CGFloat(24))
+    /// Música y calendario, más redondos abajo.
+    static let roundRadii = (top: CGFloat(19), bottom: CGFloat(36))
 }

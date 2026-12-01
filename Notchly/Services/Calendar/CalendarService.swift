@@ -2,7 +2,7 @@ import AppKit
 import EventKit
 import SwiftUI
 
-/// Eventos de los próximos días, leídos con EventKit.
+/// Eventos y recordatorios del mes que se ve, leídos con EventKit.
 /// Se refresca solo cuando cambia el calendario, cuando cambia el día y al despertar la Mac.
 @MainActor
 @Observable
@@ -14,27 +14,19 @@ final class CalendarService {
         case denied
     }
 
-    /// Días que muestra la rueda antes y después de hoy (los mismos que boring.notch).
-    static let pastDays = 7
-    static let futureDays = 14
-
     private(set) var access: Access
     /// Hoy a medianoche.
     private(set) var today: Date
+    /// El día elegido, a medianoche. Su mes es el que se ve.
     var selectedDate: Date {
         didSet {
-            guard !isScrubbing else { return }
-            withAnimation(Self.wheelSettle) { syncWheel() }
+            if !calendar.isDate(selectedDate, equalTo: oldValue, toGranularity: .month) { reload() }
         }
     }
-    /// Dónde está la rueda de días, en días desde el primero. Mientras la deslizas tiene fracciones
-    /// y sigue a los dedos; al soltar, se asienta en el día elegido.
-    private(set) var wheelPosition = Double(CalendarService.pastDays)
-    private var isScrubbing = false
-    private var scrubStart: Double = 0
-    private static let wheelSettle = Animation.spring(response: 0.4, dampingFraction: 0.85)
-    /// Eventos de todos los días de la rueda, con los de todo el día primero y luego por hora.
+    /// Eventos del mes, con los de todo el día primero y luego por hora.
     private(set) var events: [CalendarEvent] = []
+    /// Recordatorios del mes sin completar, por hora.
+    private(set) var reminders: [CalendarReminder] = []
 
     private let store = EKEventStore()
     private let calendar = Calendar.current
@@ -70,49 +62,19 @@ final class CalendarService {
         observers.removeAll()
     }
 
-    var days: [Date] {
-        (-Self.pastDays...Self.futureDays).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
-    }
-
     func isToday(_ day: Date) -> Bool { calendar.isDate(day, inSameDayAs: today) }
 
     func selectToday() {
-        // Si el notch se cerró a mitad de un gesto, el gesto ya no cuenta.
-        isScrubbing = false
         selectedDate = today
     }
 
-    // MARK: - Deslizar la rueda
-
-    func beginScrub() {
-        isScrubbing = true
-        scrubStart = wheelPosition
+    /// El mismo día del mes anterior (-1) o del siguiente (1).
+    func stepMonth(_ offset: Int) {
+        if let date = calendar.date(byAdding: .month, value: offset, to: selectedDate) { selectedDate = date }
     }
 
-    /// Mueve la rueda `days` días (con fracciones) desde donde empezó el gesto. El día elegido es el
-    /// que queda al centro. Dice si cambió.
-    @discardableResult
-    func scrub(by offset: Double) -> Bool {
-        guard isScrubbing else { return false }
-        let last = Double(days.count - 1)
-        var position = scrubStart + offset
-        // Pasado el primer o el último día, la rueda resiste en vez de frenar en seco.
-        if position < 0 { position *= 0.3 } else if position > last { position = last + (position - last) * 0.3 }
-        wheelPosition = position
-        let day = days[Int(min(last, max(0, position.rounded())))]
-        guard day != selectedDate else { return false }
-        selectedDate = day
-        return true
-    }
-
-    func endScrub() {
-        guard isScrubbing else { return }
-        isScrubbing = false
-        withAnimation(Self.wheelSettle) { syncWheel() }
-    }
-
-    private func syncWheel() {
-        if let index = days.firstIndex(of: selectedDate) { wheelPosition = Double(index) }
+    func reminders(on day: Date) -> [CalendarReminder] {
+        reminders.filter { calendar.isDate($0.due, inSameDayAs: day) }
     }
 
     func events(on day: Date, includeAllDay: Bool) -> [CalendarEvent] {
@@ -150,6 +112,50 @@ final class CalendarService {
         }
     }
 
+    /// Abre Calendario.app.
+    func openCalendarApp() {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
+            NSWorkspace.shared.openApplication(at: app, configuration: .init())
+        }
+    }
+
+    /// Como el «+» de Calendario: crea un evento de una hora en el día elegido (a la próxima hora si es
+    /// hoy, si no a las 9) y lo abre para que le pongas nombre. Sin permiso, solo abre la app.
+    func newEvent() {
+        let isToday = isToday(selectedDate)
+        let hour = isToday ? min(23, calendar.component(.hour, from: Date()) + 1) : 9
+        guard access == .granted, let target = store.defaultCalendarForNewEvents,
+              let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: selectedDate)
+        else { return openCalendarApp() }
+        let event = EKEvent(eventStore: store)
+        event.calendar = target
+        event.title = "New Event"
+        event.startDate = start
+        event.endDate = start.addingTimeInterval(3600)
+        do {
+            try store.save(event, span: .thisEvent)
+        } catch {
+            return openCalendarApp()
+        }
+        open(CalendarEvent(event))
+        reload()
+    }
+
+    /// La primera vez que se ve el calendario, pide también los recordatorios.
+    func requestRemindersAccessIfNeeded() {
+        guard access == .granted, EKEventStore.authorizationStatus(for: .reminder) == .notDetermined else { return }
+        store.requestFullAccessToReminders { @Sendable [weak self] _, _ in
+            Task { @MainActor in self?.reload() }
+        }
+    }
+
+    func complete(_ reminder: CalendarReminder) {
+        guard let item = store.calendarItem(withIdentifier: reminder.id) as? EKReminder else { return }
+        item.isCompleted = true
+        try? store.save(item, commit: true)
+        reload()
+    }
+
     func join(_ event: CalendarEvent) {
         guard let url = event.meetingURL else { return }
         NSWorkspace.shared.open(url)
@@ -160,23 +166,21 @@ final class CalendarService {
     private func reload() {
         let now = calendar.startOfDay(for: Date())
         if now != today {
+            // Si estabas en «hoy», sigues en hoy.
+            let followsToday = selectedDate == today
             today = now
+            if followsToday { selectedDate = now }
         }
-        if !days.contains(selectedDate) {
-            selectedDate = today
-        }
-        // Los días de la rueda se corren cuando cambia el día.
-        syncWheel()
 
         access = Self.currentAccess()
-        guard access == .granted,
-              let start = days.first,
-              let end = days.last.flatMap({ calendar.date(byAdding: .day, value: 1, to: $0) }) else {
+        guard let month = calendar.dateInterval(of: .month, for: selectedDate) else { return }
+        reloadReminders(in: month)
+        guard access == .granted else {
             events = []
             return
         }
 
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let predicate = store.predicateForEvents(withStart: month.start, end: month.end, calendars: nil)
         events = store.events(matching: predicate)
             .filter { !Self.isDeclined($0) }
             .map(CalendarEvent.init)
@@ -184,6 +188,24 @@ final class CalendarService {
                 if a.isAllDay != b.isAllDay { return a.isAllDay }
                 return a.start < b.start
             }
+    }
+
+    /// EventKit los entrega después y fuera del hilo principal.
+    private func reloadReminders(in month: DateInterval) {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else {
+            reminders = []
+            return
+        }
+        let predicate = store.predicateForIncompleteReminders(
+            withDueDateStarting: month.start, ending: month.end, calendars: nil)
+        store.fetchReminders(matching: predicate) { @Sendable [weak self] found in
+            let reminders = (found ?? []).compactMap(CalendarReminder.init).sorted { $0.due < $1.due }
+            Task { @MainActor in
+                // Si mientras tanto cambiaste de mes, estos ya no son.
+                guard let self, month.contains(self.selectedDate) else { return }
+                self.reminders = reminders
+            }
+        }
     }
 
     private static func isDeclined(_ event: EKEvent) -> Bool {

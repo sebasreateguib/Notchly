@@ -13,6 +13,11 @@ final class ClotheslineStore {
     var isRevealed = false
     /// La tarjeta que se acaba de copiar, para mostrar "Copied" un momento.
     private(set) var copiedID: UUID?
+    /// Las que se quitaron a mano y van cayendo. No se vacía: si saliera de aquí mientras la vista
+    /// todavía se está yendo, la tarjeta volvería de un salto a su lugar.
+    private(set) var fallingIDs: Set<UUID> = []
+    /// Lo que tarda en caer una tarjeta.
+    static let fallDuration: TimeInterval = 0.55
     /// Lo que ocupa cada tarjeta en la ventana (origen arriba a la izquierda): fuera de ahí, los
     /// clics pasan a las apps de abajo.
     @ObservationIgnored var hitRects: [UUID: CGRect] = [:]
@@ -112,6 +117,17 @@ final class ClotheslineStore {
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
 
+    /// Quitar a mano: la tarjeta se cae del hilo y después sale de la lista. Con "Reducir movimiento"
+    /// sale sin caer.
+    func drop(_ item: ClotheslineItem) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return remove(item) }
+        guard fallingIDs.insert(item.id).inserted else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.fallDuration))
+            self?.remove(item)
+        }
+    }
+
     func remove(_ item: ClotheslineItem) {
         items.removeAll { $0.id == item.id }
         hitRects[item.id] = nil
@@ -187,12 +203,12 @@ final class ClotheslineStore {
             guard let path = entry["path"], let kind = entry["kind"].flatMap(ClotheslineItem.Kind.init),
                   FileManager.default.fileExists(atPath: path) else { return nil }
             let url = URL(fileURLWithPath: path)
+            let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
             switch kind {
             case .screenshot:
-                return ClotheslineItem(url: url, kind: kind, thumbnail: Self.thumbnail(url))
+                return ClotheslineItem(url: url, kind: kind, thumbnail: Self.thumbnail(url), date: date)
             case .note, .link:
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-                let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
                 return ClotheslineItem(url: url, kind: kind, text: text, date: date)
             }
         }

@@ -10,8 +10,9 @@ struct LockScreenMiniPlayerView: View {
     /// Volumen del sistema para la barra de abajo. Quien muestre el reproductor lo arranca (`start()`).
     let volume: SystemVolumeService
     let onExpand: () -> Void
-    /// `false` con la carátula a pantalla completa: ahí ya se ve la carátula, el reproductor no la repite.
-    var showsArtwork = true
+    /// 0 con la carátula a pantalla completa: ahí ya se ve, el reproductor no la repite y centra el
+    /// título. 1 en el mini. Los valores intermedios son la animación entre los dos.
+    var artworkAmount: CGFloat = 1
     /// `false` cuando va dentro de la ventana de la carátula a pantalla completa: el cristal solo
     /// tiene que ver esa ventana (ver LockScreenGlass).
     var seesLockScreen = true
@@ -21,13 +22,17 @@ struct LockScreenMiniPlayerView: View {
     static let size = CGSize(width: 292, height: 180)
     /// Margen alrededor del cristal para que la sombra no se corte en el borde de la ventana.
     static let margin: CGFloat = 24
+    /// Del borde del cristal a su contenido, arriba y a los lados.
+    static let inset: CGFloat = 16
+    static let artworkSide: CGFloat = 50
+    static let artworkCornerRadius: CGFloat = 10
 
     private static let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
 
     var body: some View {
         content
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
+            .padding(.horizontal, Self.inset)
+            .padding(.top, Self.inset)
             .padding(.bottom, 12)
             .frame(width: Self.size.width, height: Self.size.height)
             .environment(\.colorScheme, .dark)  // texto e iconos blancos
@@ -81,46 +86,32 @@ struct LockScreenMiniPlayerView: View {
             .allowsHitTesting(false)
     }
 
-    @ViewBuilder
     private func header(_ nowPlaying: NowPlaying) -> some View {
-        if showsArtwork {
-            HStack(spacing: 12) {
-                ArtworkView(image: music.artwork, cornerRadius: 10)
-                    .frame(width: 50, height: 50)
-                    .overlay(alignment: .bottomLeading) {
-                        if let icon = music.sourceAppIcon {
-                            Image(nsImage: icon).resizable()
-                                .frame(width: 18, height: 18)
-                                .shadow(color: .black.opacity(0.4), radius: 2)
-                                .offset(x: -3, y: 3)
-                        }
+        MiniHeaderLayout(artworkAmount: artworkAmount, artworkSide: Self.artworkSide,
+                         visualizerWidth: MusicVisualizer.width) {
+            ArtworkView(image: music.artwork, cornerRadius: Self.artworkCornerRadius)
+                .overlay(alignment: .bottomLeading) {
+                    if let icon = music.sourceAppIcon {
+                        Image(nsImage: icon).resizable()
+                            .frame(width: 18, height: 18)
+                            .shadow(color: .black.opacity(0.4), radius: 2)
+                            .offset(x: -3, y: 3)
                     }
-                titles(nowPlaying, alignment: .leading)
-                Spacer(minLength: 4)
-                visualizer(nowPlaying)
-            }
-        } else {
-            // Sin carátula: el título y el artista al centro, y el visualizador a la derecha sin
-            // empujarlos (con lugar a los dos lados para que el texto no lo pise).
-            titles(nowPlaying, alignment: .center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, MusicVisualizer.width + 8)
-                .overlay(alignment: .trailing) { visualizer(nowPlaying) }
-        }
-    }
-
-    private func titles(_ nowPlaying: NowPlaying, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 2) {
+                }
+                // Aparece al final, cuando la carátula grande ya llegó a su lugar.
+                .opacity(max(0, (artworkAmount - 0.75) / 0.25))
+            visualizer(nowPlaying)
             Text(nowPlaying.title)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
             if let artist = nowPlaying.artist {
                 Text(artist)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1)
             }
         }
-        .lineLimit(1)
     }
 
     private func visualizer(_ nowPlaying: NowPlaying) -> some View {
@@ -145,6 +136,50 @@ struct LockScreenMiniPlayerView: View {
                 .disabled(!nowPlaying.supports(.setRepeatMode))
         }
         .frame(height: 30)
+    }
+}
+
+/// Cabecera del reproductor: carátula, visualizador y los textos (en ese orden).
+/// Con `artworkAmount` en 0 los textos van al centro y el visualizador a la derecha sin empujarlos;
+/// en 1, carátula a la izquierda y los textos a su lado. En medio se deslizan de un lugar al otro.
+private struct MiniHeaderLayout: Layout {
+    let artworkAmount: CGFloat
+    let artworkSide: CGFloat
+    let visualizerWidth: CGFloat
+
+    private static let spacing: CGFloat = 12
+    private static let lineSpacing: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let text = textHeight(subviews.dropFirst(2), width: width)
+        return CGSize(width: width, height: text + (max(artworkSide, text) - text) * artworkAmount)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count > 2 else { return }
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: artworkSide, height: artworkSide))
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing,
+                          proposal: ProposedViewSize(width: visualizerWidth, height: 12))
+
+        let texts = subviews.dropFirst(2)
+        let centeredWidth = bounds.width - 2 * (visualizerWidth + 8)
+        let leadingWidth = bounds.width - artworkSide - visualizerWidth - 3 * Self.spacing - 4
+        let line = ProposedViewSize(width: centeredWidth + (leadingWidth - centeredWidth) * artworkAmount, height: nil)
+        var y = bounds.midY - textHeight(texts, width: line.width ?? bounds.width) / 2
+        for text in texts {
+            let size = text.sizeThatFits(line)
+            let centered = (bounds.width - size.width) / 2
+            let x = centered + (artworkSide + Self.spacing - centered) * artworkAmount
+            text.place(at: CGPoint(x: bounds.minX + x, y: y), anchor: .topLeading, proposal: line)
+            y += size.height + Self.lineSpacing
+        }
+    }
+
+    private func textHeight(_ texts: Subviews.SubSequence, width: CGFloat) -> CGFloat {
+        let heights = texts.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return heights.reduce(0, +) + Self.lineSpacing * CGFloat(max(0, heights.count - 1))
     }
 }
 

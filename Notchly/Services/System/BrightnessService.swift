@@ -14,6 +14,8 @@ final class BrightnessService {
 
     private typealias GetBrightness = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private let getBrightness: GetBrightness?
+    private typealias SetBrightness = @convention(c) (CGDirectDisplayID, Float) -> Int32
+    private let setBrightness: SetBrightness?
     private var level: Float?
     private var timer: Timer?
 
@@ -21,9 +23,24 @@ final class BrightnessService {
         let path = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
         if let handle = dlopen(path, RTLD_LAZY), let symbol = dlsym(handle, "DisplayServicesGetBrightness") {
             getBrightness = unsafeBitCast(symbol, to: GetBrightness.self)
+            setBrightness = dlsym(handle, "DisplayServicesSetBrightness")
+                .map { unsafeBitCast($0, to: SetBrightness.self) }
         } else {
             getBrightness = nil
+            setBrightness = nil
         }
+    }
+
+    /// El brillo ahora (0 a 1); `nil` si la pantalla principal no lo deja leer (un monitor externo).
+    var current: Float? { read() }
+
+    /// `false` si macOS no dejó cambiarlo.
+    @discardableResult
+    func set(_ value: Float) -> Bool {
+        let value = min(1, max(0, value))
+        guard let setBrightness, setBrightness(CGMainDisplayID(), value) == 0 else { return false }
+        level = value
+        return true
     }
 
     func start() {

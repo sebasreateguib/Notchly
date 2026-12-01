@@ -74,6 +74,19 @@ final class SystemVolumeService {
         }
     }
 
+    /// La salida deja cambiar el volumen (algunas lo muestran pero no lo dejan tocar).
+    var canSetVolume: Bool { isAvailable && isSettable(Self.volumeAddress) }
+    var canMute: Bool { isSettable(Self.muteAddress) }
+
+    private func isSettable(_ address: AudioObjectPropertyAddress) -> Bool {
+        guard currentDevice != kAudioObjectUnknown else { return false }
+        var address = address
+        var settable: DarwinBoolean = false
+        return AudioObjectHasProperty(currentDevice, &address)
+            && AudioObjectIsPropertySettable(currentDevice, &address, &settable) == noErr
+            && settable.boolValue
+    }
+
     func setVolume(_ newVolume: Float) {
         guard currentDevice != kAudioObjectUnknown, isAvailable else { return }
         let clamped = min(1, max(0, newVolume))

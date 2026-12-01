@@ -7,6 +7,9 @@ import SwiftUI
 ///
 /// Los de Cursor (https://cursor.com/docs/agent/hooks) se traducen aquí mismo a los de Claude Code,
 /// así el resto de Notchly no distingue entre los dos (ver `CursorHooks`).
+///
+/// El CLI de Cursor sobre el agente de Grok (hooks en `~/.grok/hooks/`) ya manda los nombres de
+/// Claude Code, pero con sus propias herramientas y algunos eventos de más (ver `isFromGrok`).
 struct AgentEvent: Decodable, Sendable {
     let sessionID: String
     let hookEventName: String
@@ -59,6 +62,10 @@ struct AgentEvent: Decodable, Sendable {
         case filePath = "file_path"
         case edits
         case errorMessage = "error_message"
+        // Solo el agente de Grok.
+        case grokEventName = "hookEventName"
+        case reason
+        case subagentType
     }
 
     init(from decoder: Decoder) throws {
@@ -89,6 +96,26 @@ struct AgentEvent: Decodable, Sendable {
             || CursorHooks.claudeEvent(for: event) != nil
         permissionSuggestions = try? container.decodeIfPresent(JSONValue.self, forKey: .permissionSuggestions)
         permissionMode = try? container.decodeIfPresent(String.self, forKey: .permissionMode)
+
+        if container.contains(.grokEventName) {
+            let reason = try? container.decodeIfPresent(String.self, forKey: .reason)
+            let isSubagent = (try? container.decodeIfPresent(String.self, forKey: .subagentType)) != nil
+            // Un subagente no es tu sesión, y al cerrar la sesión llega un `Stop` de más que no es
+            // el final de una tarea.
+            let isExtraStop = event == "Stop" && reason != nil && reason != "end_turn"
+            if isSubagent || isExtraStop {
+                hookEventName = Self.ignored
+            } else {
+                hookEventName = event == "StopCancelled" ? "Interrupted" : event
+            }
+            agent = stamped
+            toolName = tool.map(CursorHooks.claudeTool)
+            toolInput = Self.normalized(input)
+            lastAssistantMessage = lastMessage
+            error = errorKind
+            errorDetails = details
+            return
+        }
 
         guard let cursorEvent = CursorHooks.claudeEvent(for: event) else {
             agent = fromCursor ? .cursor : stamped
@@ -132,18 +159,27 @@ struct AgentEvent: Decodable, Sendable {
         default:
             break
         }
-        // El archivo puede venir con otro nombre: se deja también en `file_path`.
-        if var fields = input, fields["file_path"] == nil,
-           let path = fields["path"] ?? fields["target_file"] ?? fields["file"] {
-            fields["file_path"] = path
-            input = fields
-        }
         hookEventName = name
         self.toolName = toolName
-        toolInput = input
+        toolInput = Self.normalized(input)
         lastAssistantMessage = lastMessage
         error = errorKind
         errorDetails = details
+    }
+
+    /// Un evento que llega pero no cambia nada en el notch.
+    static let ignored = "Ignored"
+
+    /// El archivo y su contenido pueden venir con otro nombre: se dejan también como en Claude Code.
+    private static func normalized(_ input: [String: JSONValue]?) -> [String: JSONValue]? {
+        guard var fields = input else { return nil }
+        if fields["file_path"] == nil, let path = fields["path"] ?? fields["target_file"] ?? fields["file"] {
+            fields["file_path"] = path
+        }
+        if fields["content"] == nil, let contents = fields["contents"] {
+            fields["content"] = contents
+        }
+        return fields
     }
 
     /// Un campo de texto de `tool_input` (`file_path`, `command`, `pattern`…).
@@ -179,8 +215,15 @@ enum CursorHooks {
     /// Las herramientas de Cursor con el nombre que usa Claude Code (para el título y el estado).
     static func claudeTool(_ tool: String) -> String {
         switch tool {
-        case "Shell": "Bash"
+        case "Shell", "run_terminal_command": "Bash"
         case "Delete": "Delete"
+        case "read_file": "Read"
+        case "write": "Write"
+        case "hashline_edit": "Edit"
+        case "grep": "Grep"
+        case "web_search": "WebSearch"
+        case "web_fetch": "WebFetch"
+        case "spawn_subagent": "Task"
         case "MultiEdit", "StrReplace", "search_replace", "edit_file": "Edit"
         case "Search", "codebase_search": "Grep"
         case "LS", "list_dir": "LS"

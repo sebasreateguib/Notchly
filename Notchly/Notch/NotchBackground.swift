@@ -11,6 +11,8 @@ import SwiftUI
 struct NotchBackground: View {
     let shape: NotchShape
     let glass: Bool
+    /// El notch está crecido con el volumen o una luz: es mucho más bajo, el negro termina antes.
+    var isCompact = false
     /// El estilo del cristal, elegido en Ajustes → General.
     @AppStorage(NotchSettings.notchGlassKey) private var glassLook = NotchSettings.notchGlassDefault
 
@@ -22,13 +24,15 @@ struct NotchBackground: View {
                 // El notch vive en un Space privado por encima de todo (NotchSpace): desde ahí el cristal
                 // normal no ve lo de atrás y no lo deforma. Como en la pantalla bloqueada, la imagen de
                 // atrás la toma el servidor de ventanas.
-                LockScreenGlass(cornerRadius: NotchGeometry.openRadii.bottom,
+                LockScreenGlass(cornerRadius: isCompact ? NotchGeometry.systemHUDRadii.bottom
+                                    : NotchGeometry.openRadii.bottom,
                                 look: LockScreenGlass.Look(rawValue: glassLook) ?? .liquid, seesLockScreen: true)
                     .id(glassLook)  // un cristal nuevo por estilo: algunas variantes no cambian en vivo
                     .opacity(glass ? 1 : 0)
 
                 shape
-                    .fill(LinearGradient(stops: Style.fadeStops, startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(stops: isCompact ? Style.compactFadeStops : Style.fadeStops,
+                                         startPoint: .top, endPoint: .bottom))
 
                 shape
                     .fill(.black)
@@ -49,6 +53,13 @@ struct NotchBackground: View {
             .init(color: .black, location: 0.48),
             .init(color: .black.opacity(0.55), location: 0.66),
             .init(color: .black.opacity(0), location: 0.85),
+        ]
+        /// Con la barra del volumen: negro solo donde está el notch físico y cristal donde va la barra.
+        static let compactFadeStops: [Gradient.Stop] = [
+            .init(color: .black, location: 0),
+            .init(color: .black, location: 0.3),
+            .init(color: .black.opacity(0.5), location: 0.52),
+            .init(color: .black.opacity(0), location: 0.75),
         ]
     }
 }

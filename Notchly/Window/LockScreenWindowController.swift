@@ -13,6 +13,10 @@ import SwiftUI
 /// Al quitarlo no desaparece del todo: se reduce a un mini reproductor abajo al centro (como el
 /// widget de "Ahora suena" de macOS en el video de referencia). Clic en su carátula: vuelve a
 /// pantalla completa. Está debajo del reloj, así que no tapa el login y se queda mientras escribes.
+/// El próximo bloqueo empieza como lo dejaste con el clic (ver `lockScreenStartsMini`) y sin la letra.
+/// Entre los dos modos hay una animación: la ventana grande lleva la carátula hasta la miniatura (o de
+/// vuelta) y al final se intercambia con la del mini, que es igual en ese punto.
+///
 /// Las teclas y clics se leen con `CGEventSource` (cuánto pasó desde la última tecla o clic),
 /// que no pide permisos de accesibilidad.
 @MainActor
@@ -29,7 +33,20 @@ final class LockScreenWindowController {
     private var miniPanel: LockScreenPanel?
     private var isMiniVisible = false
     private var miniFadeGeneration = 0
-    /// Si el usuario ocultó el overlay manualmente en esta sesión de bloqueo (para ver el login).
+    /// Animación entre la carátula a pantalla completa y el mini.
+    private enum Morph { case none, collapsing, expanding }
+    private var morph = Morph.none
+    /// Sube con cada animación nueva o cancelada; así los pasos de una vieja no tocan la actual.
+    private var morphGeneration = 0
+    private let transition = LockScreenTransition()
+    private var mode = Mode.hidden
+    /// Para expandir y reducir. Arranca despacio y frena largo: moviendo algo tan grande, un resorte se
+    /// siente como un golpe.
+    private static let morphAnimation = Animation.timingCurve(0.42, 0, 0.16, 1, duration: 0.8)
+    private static let morphDuration = Duration.milliseconds(800)
+    /// El cruce entre la ventana grande y el mini, cuando se ven iguales.
+    private static let handoffDuration: TimeInterval = 0.22
+    /// El overlay está reducido al mini en este bloqueo.
     private var isDismissedForCurrentLock = false
     /// Recuerda si el overlay ya se activó en este bloqueo, para que pausar no lo cierre de golpe.
     private var activeDuringCurrentLock = false
@@ -92,6 +109,8 @@ final class LockScreenWindowController {
     }
 
     func tearDown() {
+        cancelMorph()
+        mode = .hidden
         observationTask?.cancel()
         observationTask = nil
         resumePendingContinuation()
@@ -154,12 +173,12 @@ final class LockScreenWindowController {
                     wasLocked = isLocked
                     self.handleLockStateChange(isLocked: isLocked)
                 }
-                // Si la pantalla se duerme estando bloqueada, al despertar vuelve a salir la carátula
-                // aunque la hayas quitado antes.
+                // Si la pantalla se duerme estando bloqueada, al despertar vuelve a salir como la
+                // dejaste, aunque una tecla la haya reducido.
                 let isAsleep = self.lockMonitor.isScreenAsleep
                 if isAsleep != wasAsleep {
                     wasAsleep = isAsleep
-                    if isAsleep, isLocked { self.isDismissedForCurrentLock = false }
+                    if isAsleep, isLocked { self.isDismissedForCurrentLock = NotchSettings.lockScreenStartsMini }
                     // La tecla o el clic con que despertaste la pantalla no quita la carátula;
                     // la siguiente tecla (la primera de la contraseña) sí.
                     if !isAsleep { self.shownAt = ProcessInfo.processInfo.systemUptime }
@@ -177,8 +196,10 @@ final class LockScreenWindowController {
 
     private func handleLockStateChange(isLocked: Bool) {
         if isLocked { isPreviewing = false }
-        isDismissedForCurrentLock = false
+        isDismissedForCurrentLock = NotchSettings.lockScreenStartsMini
         activeDuringCurrentLock = false
+        // La letra no queda puesta para la próxima vez. Al final: guardar avisa a `defaultsObserver`.
+        UserDefaults.standard.set(false, forKey: NotchSettings.lockScreenLyricsShownKey)
     }
 
     private var isEnabled: Bool {
@@ -214,18 +235,110 @@ final class LockScreenWindowController {
             mode = .hidden
         }
 
-        // Al reducir o expandir, una ventana se desvanece mientras la otra aparece (~0.2 s, como en
-        // el video de referencia).
+        self.mode = mode
+        // Solo se anima si se ve: bloqueada, con la pantalla despierta y sin "Reducir movimiento".
+        let animates = lockMonitor.isLocked && !lockMonitor.isScreenAsleep
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
         switch mode {
         case .expanded:
-            hideMini()
-            showPanel()
+            if animates, morph == .expanding {
+                updateRootView()
+            } else if animates, isMiniVisible || morph == .collapsing {
+                expandAnimated()
+            } else {
+                if morph != .none { panel?.alphaValue = 1 }
+                cancelMorph()
+                transition.progress = 0
+                hideMini()
+                showPanel()
+            }
         case .mini:
-            hidePanel()
-            showMini()
+            if animates, isVisible {
+                collapseAnimated()
+            } else {
+                cancelMorph()
+                hidePanel()
+                showMini()
+            }
         case .hidden:
+            cancelMorph()
             hidePanel()
             hideMini()
+        }
+        // Oculta, la vista igual tiene que saber si montar o soltar el video.
+        if !isVisible { updateRootView() }
+    }
+
+    // MARK: - Animación entre pantalla completa y mini
+
+    private func cancelMorph() {
+        morph = .none
+        morphGeneration += 1
+    }
+
+    /// La ventana grande se encoge hasta el mini; al llegar, el mini aparece encima y ella se va.
+    private func collapseAnimated() {
+        guard morph != .collapsing else { return }
+        morph = .collapsing
+        morphGeneration += 1
+        let generation = morphGeneration
+        removePreviewEscMonitor()
+        stopInputWatch()
+        withAnimation(Self.morphAnimation) {
+            transition.progress = 1
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.morphDuration)
+            guard let self, self.morphGeneration == generation else { return }
+            self.showMini(duration: Self.handoffDuration) { [weak self] in
+                guard let self, self.morphGeneration == generation else { return }
+                self.morph = .none
+                self.hidePanel()
+            }
+        }
+    }
+
+    /// La ventana grande entra debajo del mini con su mismo aspecto, el mini se va y ella crece.
+    /// Si todavía se estaba reduciendo, da la vuelta desde donde iba.
+    private func expandAnimated() {
+        guard let screen = Self.preferredScreen(), let panel else { return }
+        morph = .expanding
+        morphGeneration += 1
+        let generation = morphGeneration
+        // Las teclas y clics de antes (el clic que expande) no cuentan.
+        shownAt = ProcessInfo.processInfo.systemUptime
+        startInputWatch()
+
+        let wasVisible = isVisible
+        if !wasVisible {
+            transition.progress = 1
+            isVisible = true
+            fadeGeneration += 1
+            volume.start()
+            updateRootView()
+            panel.setFrame(screen.frame, display: true)
+            panel.contentView?.frame = NSRect(origin: .zero, size: screen.frame.size)
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            lockSpace?.moveExclusively(panel)
+            miniPanel?.orderFrontRegardless()
+            onVisibilityChanged(true)
+        }
+
+        Task { [weak self] in
+            // Un par de cuadros para que la vista se dibuje reducida antes de mostrarla.
+            if !wasVisible { try? await Task.sleep(for: .milliseconds(40)) }
+            guard let self, self.morphGeneration == generation else { return }
+            panel.alphaValue = 1
+            self.hideMini(duration: Self.handoffDuration)
+            self.updateRootView()
+            withAnimation(Self.morphAnimation) {
+                self.transition.progress = 0
+            }
+            try? await Task.sleep(for: Self.morphDuration)
+            guard self.morphGeneration == generation else { return }
+            self.morph = .none
         }
     }
 
@@ -251,9 +364,12 @@ final class LockScreenWindowController {
             topSafeArea: screen.safeAreaInsets.top,
             // Oculta, la vista no necesita actualizar el reloj ni el progreso.
             isScreenAsleep: lockMonitor.isScreenAsleep || !isVisible,
+            mountsVideo: !lockMonitor.isScreenAsleep && (isVisible || mode == .mini),
+            miniBottom: Self.miniBottom(),
+            transition: transition,
             isPreview: isPreviewing
         ) { [weak self] in
-            self?.dismissFromUser()
+            self?.dismissFromUser(remember: true)
         }
     }
 
@@ -312,7 +428,7 @@ final class LockScreenWindowController {
         isVisible = false
         fadeGeneration += 1
         let generation = fadeGeneration
-        volume.stop()
+        if !isMiniVisible { volume.stop() }
         onVisibilityChanged(false)
 
         let finish: @MainActor () -> Void = { [weak self] in
@@ -341,6 +457,8 @@ final class LockScreenWindowController {
         guard let screen = Self.preferredScreen() else { return }
         let panel = LockScreenPanel(contentRect: Self.miniFrame(on: screen))
         panel.alphaValue = 0
+        // Encima de la ventana grande: al animar, se cruzan una sobre la otra.
+        panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
         let hosting = NSHostingView(rootView: LockScreenMiniPlayerView(music: music, volume: volume) { [weak self] in
             self?.expandFromMini()
         })
@@ -361,12 +479,17 @@ final class LockScreenWindowController {
     private static func miniFrame(on screen: NSScreen) -> NSRect {
         let margin = LockScreenMiniPlayerView.margin
         let size = LockScreenMiniPlayerView.size
-        let gap: CGFloat = 20
-        let bottom = screen.frame.minY + lowestFreeHeight() + gap
+        let bottom = screen.frame.minY + miniBottom()
         return NSRect(x: screen.frame.midX - size.width / 2 - margin,
                       y: bottom - margin,
                       width: size.width + 2 * margin,
                       height: size.height + 2 * margin)
+    }
+
+    /// Altura del cristal del mini sobre el borde de abajo.
+    private static func miniBottom() -> CGFloat {
+        let gap: CGFloat = 20
+        return lowestFreeHeight() + gap
     }
 
     /// Hasta qué altura (desde el borde de abajo) llega lo que dibuja macOS en la pantalla bloqueada.
@@ -382,12 +505,15 @@ final class LockScreenWindowController {
         return 72  // arriba de "Touch ID or Enter Password"
     }
 
-    private func showMini() {
+    private func showMini(duration: TimeInterval = 0.25, completion: (@MainActor () -> Void)? = nil) {
         guard let screen = Self.preferredScreen() else { return }
         if miniPanel == nil { prepareMiniWindow() }
         guard let miniPanel else { return }
         startCollapsedWatch()
-        guard !isMiniVisible else { return }
+        guard !isMiniVisible else {
+            completion?()
+            return
+        }
         isMiniVisible = true
         miniFadeGeneration += 1
         volume.start()  // para la barra de volumen del mini
@@ -397,18 +523,20 @@ final class LockScreenWindowController {
         miniPanel.orderFrontRegardless()
         lockSpace?.moveExclusively(miniPanel)
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
+            context.duration = duration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             miniPanel.animator().alphaValue = 1
+        } completionHandler: {
+            MainActor.assumeIsolated { completion?() }
         }
     }
 
-    private func hideMini(animated: Bool = true) {
+    private func hideMini(animated: Bool = true, duration: TimeInterval = 0.18) {
         stopCollapsedWatch()
         guard isMiniVisible, let miniPanel else { return }
         isMiniVisible = false
         miniFadeGeneration += 1
-        volume.stop()
+        if !isVisible { volume.stop() }
         let generation = miniFadeGeneration
 
         let finish: @MainActor () -> Void = { [weak self] in
@@ -422,7 +550,7 @@ final class LockScreenWindowController {
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
+            context.duration = duration
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             miniPanel.animator().alphaValue = 0
         } completionHandler: {
@@ -432,6 +560,7 @@ final class LockScreenWindowController {
 
     private func expandFromMini() {
         isDismissedForCurrentLock = false
+        NotchSettings.lockScreenStartsMini = false
         evaluateVisibility()
     }
 
@@ -445,8 +574,8 @@ final class LockScreenWindowController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard let self, !Task.isCancelled else { return }
-                if self.loginRequest() != nil {
-                    self.dismissFromUser()
+                if let request = self.loginRequest() {
+                    self.dismissFromUser(remember: request == .click)
                     return
                 }
             }
@@ -518,11 +647,13 @@ final class LockScreenWindowController {
         collapsedWatchTask = nil
     }
 
-    private func dismissFromUser() {
+    /// `remember`: lo redujiste con un clic, así que el próximo bloqueo también empieza reducido.
+    private func dismissFromUser(remember: Bool) {
         if isPreviewing {
             isPreviewing = false
         } else {
             isDismissedForCurrentLock = true
+            if remember { NotchSettings.lockScreenStartsMini = true }
         }
         evaluateVisibility()
     }
@@ -531,7 +662,7 @@ final class LockScreenWindowController {
         guard previewEscMonitor == nil else { return }
         previewEscMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == 53 { // Esc
-                MainActor.assumeIsolated { self?.dismissFromUser() }
+                MainActor.assumeIsolated { self?.dismissFromUser(remember: false) }
                 return nil
             }
             return event

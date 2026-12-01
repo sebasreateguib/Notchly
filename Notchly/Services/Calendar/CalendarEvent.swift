@@ -54,3 +54,24 @@ struct CalendarEvent: Identifiable, Equatable, Sendable {
         return nil
     }
 }
+
+/// Un recordatorio con fecha, copiado de EventKit.
+struct CalendarReminder: Identifiable, Equatable, Sendable {
+    let id: String
+    let title: String
+    let due: Date
+    /// `false` si es para el día, sin hora.
+    let hasTime: Bool
+    /// El color de su lista.
+    let color: Color
+
+    init?(_ reminder: EKReminder) {
+        guard let components = reminder.dueDateComponents,
+              let due = Calendar.current.date(from: components) else { return nil }
+        id = reminder.calendarItemIdentifier
+        title = reminder.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled"
+        self.due = due
+        hasTime = components.hour != nil
+        color = Color(nsColor: reminder.calendar?.color ?? .systemOrange)
+    }
+}

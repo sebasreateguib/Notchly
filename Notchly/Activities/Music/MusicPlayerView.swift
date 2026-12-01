@@ -1,32 +1,50 @@
 import SwiftUI
 
-/// Reproductor con el notch abierto: carátula grande a la izquierda y, a la derecha,
-/// título, artista, álbum, progreso y controles.
-/// Tipografía, colores y botones copiados de la referencia del usuario (estilo Apple Music):
-/// letra del sistema chica, botones sin fondo, play/pausa mucho más grande que el resto.
+/// Reproductor con el notch abierto, como la referencia del usuario: arriba la carátula chica con el
+/// título, el artista y el visualizador; en medio la barra con lo que va y lo que falta; abajo los
+/// controles grandes, con las opciones a la izquierda y la salida de audio a la derecha.
 /// Todo empieza debajo del notch físico, que tapa la franja de arriba.
 struct MusicPlayerView: View {
     let music: MusicService
 
+    /// Lo que mide el reproductor: es más compacto que las demás áreas (ver NotchGeometry.openSize).
+    static let size = CGSize(width: 300, height: 124)
+    /// Alto de las demás áreas del notch abierto.
     static let artworkSize: CGFloat = 130
+    /// Y su ancho: la suma de estas tres (NotchGeometry.playerWidth).
     static let columnSpacing: CGFloat = 18
     static let columnWidth: CGFloat = 208
 
+    private static let coverSize: CGFloat = 56
+
+    /// Lo que ocupa el lugar de la barra mientras se eligen opciones o salida.
+    private enum Panel: Equatable { case options, outputs }
+    @State private var panel: Panel?
+    @State private var outputs: [AudioOutput] = []
+    @State private var currentOutput: AudioOutput?
+
     var body: some View {
         if let nowPlaying = music.nowPlaying {
-            HStack(alignment: .top, spacing: Self.columnSpacing) {
-                artwork
-                // La columna mide lo mismo que la carátula. Si algún día no cabe, crece hacia abajo
-                // (alineada arriba) y nunca hacia arriba, donde la taparía el notch físico.
-                VStack(alignment: .leading, spacing: 0) {
-                    titles(nowPlaying)
-                        .padding(.top, 6)
-                    Spacer(minLength: 6)
-                    ProgressRow(nowPlaying: nowPlaying, timeColor: music.accentColor) { music.seek(to: $0) }
-                    Spacer(minLength: 4)
-                    controls(nowPlaying)
+            VStack(spacing: 0) {
+                header(nowPlaying)
+                Spacer(minLength: 0)
+                middle(nowPlaying)
+                    .frame(height: 20)
+                Spacer(minLength: 0)
+                controls(nowPlaying)
+            }
+            .frame(width: Self.size.width, height: Self.size.height)
+            // La salida puede cambiar por fuera (conectar unos audífonos).
+            .task {
+                while !Task.isCancelled {
+                    currentOutput = AudioOutputs.current()
+                    try? await Task.sleep(for: .seconds(2))
                 }
-                .frame(width: Self.columnWidth, height: Self.artworkSize, alignment: .top)
+            }
+            // Las opciones se van solas, para que la barra no quede escondida.
+            .task(id: panel) {
+                guard panel != nil, (try? await Task.sleep(for: .seconds(6))) != nil else { return }
+                show(nil)
             }
         } else {
             emptyState
@@ -35,36 +53,32 @@ struct MusicPlayerView: View {
 
     // MARK: - Partes
 
-    private var artwork: some View {
-        ArtworkView(image: music.artwork, cornerRadius: 12)
-            .frame(width: Self.artworkSize, height: Self.artworkSize)
-            // Brillo de la carátula detrás, difuminado.
-            .background {
-                if let image = music.artwork {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaleEffect(1.25)
-                        .blur(radius: 40)
-                        .opacity(0.45)
-                        .allowsHitTesting(false)
-                }
+    private func header(_ nowPlaying: NowPlaying) -> some View {
+        HStack(spacing: 12) {
+            // Clic en la carátula: abre la app que reproduce.
+            Button { music.openSourceApp() } label: {
+                ArtworkView(image: music.artwork, cornerRadius: 11)
+                    .frame(width: Self.coverSize, height: Self.coverSize)
+                    // Una carátula que no es cuadrada se recorta aquí.
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
-            .overlay(alignment: .bottomTrailing) { sourceAppBadge }
+            .buttonStyle(PressStyle())
+            titles(nowPlaying)
+            Spacer(minLength: 8)
+            MusicVisualizer(isPlaying: nowPlaying.isPlaying, color: music.accentColor, barCount: 6)
+                .frame(width: 22, height: 8)
+        }
+        .padding(.horizontal, 2)
     }
 
     private func titles(_ nowPlaying: NowPlaying) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             Text(nowPlaying.title)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
             if let artist = nowPlaying.artist {
                 Text(artist)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(music.accentColor)
-            }
-            if let album = nowPlaying.album {
-                Text(album)
-                    .font(.system(size: 11))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(.white.opacity(0.55))
             }
         }
@@ -73,39 +87,80 @@ struct MusicPlayerView: View {
         .animation(.smooth(duration: 0.3), value: nowPlaying.trackID)
     }
 
-    /// Icono de la app que reproduce, en la esquina de la carátula. Clic para abrirla.
     @ViewBuilder
-    private var sourceAppBadge: some View {
-        if let icon = music.sourceAppIcon {
-            Button { music.openSourceApp() } label: {
-                Image(nsImage: icon).resizable().frame(width: 26, height: 26)
-                    .shadow(color: .black.opacity(0.5), radius: 3)
+    private func middle(_ nowPlaying: NowPlaying) -> some View {
+        ZStack {
+            switch panel {
+            case nil:
+                ProgressRow(nowPlaying: nowPlaying) { music.seek(to: $0) }
+                    .transition(.blurReplace)
+            case .options:
+                options(nowPlaying)
+                    .transition(.blurReplace)
+            case .outputs:
+                outputPicker
+                    .transition(.blurReplace)
             }
-            .buttonStyle(.plain)
-            .offset(x: 5, y: 5)
         }
     }
 
-    /// Cinco botones repartidos parejo a lo ancho de la columna, sin fondos:
-    /// los de los lados chicos, play/pausa grande y grueso.
+    private func options(_ nowPlaying: NowPlaying) -> some View {
+        let repeatMode = nowPlaying.repeatMode ?? .off
+        return HStack(spacing: 10) {
+            Chip(symbol: "shuffle", title: "Shuffle", showsTitle: false,
+                 isOn: nowPlaying.shuffleMode?.isOn ?? false,
+                 tint: music.accentColor) { music.toggleShuffle() }
+                .disabled(!nowPlaying.supports(.setShuffleMode))
+            Chip(symbol: repeatMode == .track ? "repeat.1" : "repeat",
+                 title: repeatMode == .track ? "Repeat one" : "Repeat", showsTitle: false,
+                 isOn: repeatMode != .off, tint: music.accentColor) { music.cycleRepeat() }
+                .disabled(!nowPlaying.supports(.setRepeatMode))
+            Chip(symbol: "arrow.up.forward.app", title: "Open app", showsTitle: false, isOn: false,
+                 tint: music.accentColor) { music.openSourceApp() }
+        }
+    }
+
+    private var outputPicker: some View {
+        HStack(spacing: 6) {
+            // Caben tres: la que suena y las dos primeras de las demás.
+            ForEach(outputs.prefix(3)) { output in
+                Chip(symbol: output.symbol, title: output.name, isOn: output.id == currentOutput?.id,
+                     tint: music.accentColor) {
+                    AudioOutputs.select(output)
+                    currentOutput = output
+                    show(nil)
+                }
+            }
+        }
+    }
+
+    /// Cinco columnas parejas: opciones, anterior, play/pausa, siguiente y salida.
     private func controls(_ nowPlaying: NowPlaying) -> some View {
         HStack(spacing: 0) {
-            ModeButton(symbol: "shuffle", isOn: nowPlaying.shuffleMode?.isOn ?? false,
-                       tint: music.accentColor) { music.toggleShuffle() }
-                .disabled(!nowPlaying.supports(.setShuffleMode))
-            ControlButton(symbol: "backward.fill", size: 12, weight: .semibold) { music.previous() }
+            ControlButton(symbol: "list.bullet", size: 16, weight: .semibold, dimmed: panel != .options) {
+                show(panel == .options ? nil : .options)
+            }
+            ControlButton(symbol: "backward.fill", size: 22) { music.previous() }
                 .disabled(!nowPlaying.supports(.previousTrack))
-            ControlButton(symbol: nowPlaying.isPlaying ? "pause.fill" : "play.fill", size: 24, weight: .bold) {
+            ControlButton(symbol: nowPlaying.isPlaying ? "pause.fill" : "play.fill", size: 34) {
                 music.togglePlayPause()
             }
-            ControlButton(symbol: "forward.fill", size: 12, weight: .semibold) { music.next() }
+            ControlButton(symbol: "forward.fill", size: 22) { music.next() }
                 .disabled(!nowPlaying.supports(.nextTrack))
-            ModeButton(symbol: nowPlaying.repeatMode == .track ? "repeat.1" : "repeat",
-                       isOn: (nowPlaying.repeatMode ?? .off) != .off,
-                       tint: music.accentColor) { music.cycleRepeat() }
-                .disabled(!nowPlaying.supports(.setRepeatMode))
+            ControlButton(symbol: currentOutput?.symbol ?? "laptopcomputer", size: 17, weight: .semibold,
+                          dimmed: panel != .outputs) {
+                let all = AudioOutputs.all()
+                let current = AudioOutputs.current()
+                currentOutput = current
+                outputs = all.filter { $0.id == current?.id } + all.filter { $0.id != current?.id }
+                show(panel == .outputs ? nil : .outputs)
+            }
         }
-        .frame(height: 32)
+        .frame(height: 36)
+    }
+
+    private func show(_ newPanel: Panel?) {
+        withAnimation(.smooth(duration: 0.22)) { panel = newPanel }
     }
 
     private var emptyState: some View {
@@ -116,12 +171,13 @@ struct MusicPlayerView: View {
                 .font(.system(size: 13))
         }
         .foregroundStyle(.white.opacity(0.5))
-        .frame(maxWidth: .infinity, minHeight: Self.artworkSize)
+        .frame(width: Self.size.width, height: Self.size.height)
     }
 }
 
 /// Color de los botones en reposo: gris muy claro, como en la referencia. Al pasar el cursor, blanco.
 private let buttonColor = Color.white.opacity(0.85)
+private let dimmedColor = Color.white.opacity(0.55)
 
 /// Estilo común: sin fondo, se achica un poco al presionar.
 private struct PressStyle: ButtonStyle {
@@ -132,11 +188,13 @@ private struct PressStyle: ButtonStyle {
     }
 }
 
-/// Botón de reproducción. Ocupa un quinto de la fila, así los cinco quedan parejos.
+/// Botón sin fondo. Ocupa un quinto de la fila, así los cinco quedan parejos. Los de las orillas van
+/// más apagados.
 private struct ControlButton: View {
     let symbol: String
     let size: CGFloat
-    let weight: Font.Weight
+    var weight: Font.Weight = .regular
+    var dimmed = false
     let action: () -> Void
 
     @State private var hovering = false
@@ -147,7 +205,7 @@ private struct ControlButton: View {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: weight))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(hovering ? .white : buttonColor)
+                .foregroundStyle(hovering ? .white : (dimmed ? dimmedColor : buttonColor))
                 .opacity(isEnabled ? 1 : 0.35)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -158,45 +216,51 @@ private struct ControlButton: View {
     }
 }
 
-/// Botón de modo (aleatorio, repetir): apagado en gris claro como los demás,
-/// encendido con el color de la carátula y un puntito debajo.
-private struct ModeButton: View {
+/// Una opción (solo el icono, en un círculo) o una salida de audio (icono y nombre). La activa, con el
+/// color de la carátula.
+private struct Chip: View {
     let symbol: String
+    /// Sin mostrarlo, queda como ayuda al dejar el cursor y para VoiceOver.
+    let title: String
+    var showsTitle = true
     let isOn: Bool
     let tint: Color
     let action: () -> Void
 
-    @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(isOn ? tint : (hovering ? .white : buttonColor))
-                .overlay(alignment: .bottom) {
-                    Circle().fill(tint)
-                        .frame(width: 3, height: 3)
-                        .offset(y: 6)
-                        .opacity(isOn ? 1 : 0)
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: showsTitle ? 9.5 : 10, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                if showsTitle {
+                    Text(title)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .lineLimit(1)
                 }
-                .opacity(isEnabled ? 1 : 0.35)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
+            }
+            .foregroundStyle(isOn ? tint : .white.opacity(0.75))
+            .padding(.horizontal, showsTitle ? 9 : 0)
+            // Sin nombre, el ancho es igual al alto: un círculo.
+            .frame(minWidth: showsTitle ? nil : 20)
+            .frame(height: 20)
+            .background(.white.opacity(isOn ? 0.18 : 0.1), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.35)
+            .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
-        .onHover { hovering = $0 }
+        .help(title)
+        .accessibilityLabel(title)
         .animation(.smooth(duration: 0.2), value: isOn)
-        .animation(.smooth(duration: 0.15), value: hovering)
     }
 }
 
-/// Barra de progreso con los tiempos debajo: transcurrido a la izquierda, duración a la derecha.
+/// La barra de progreso con lo que va a la izquierda y lo que falta a la derecha.
 /// Se puede arrastrar para hacer seek.
 private struct ProgressRow: View {
     let nowPlaying: NowPlaying
-    let timeColor: Color
     let onSeek: (TimeInterval) -> Void
 
     @State private var dragFraction: Double?
@@ -207,37 +271,45 @@ private struct ProgressRow: View {
             let elapsed = dragFraction.map { $0 * duration } ?? nowPlaying.elapsed(at: context.date)
             let fraction = duration > 0 ? min(1, elapsed / duration) : 0
 
-            VStack(spacing: 5) {
+            HStack(spacing: 10) {
+                time(Self.format(elapsed), alignment: .leading)
                 GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.18))
-                        Capsule().fill(.white)
-                            .frame(width: proxy.size.width * fraction)
-                    }
-                    .frame(height: dragFraction == nil ? 5 : 7)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            dragFraction = min(1, max(0, value.location.x / proxy.size.width))
+                    Rectangle()
+                        .fill(.white.opacity(0.12))
+                        .overlay(alignment: .leading) {
+                            // La punta del avance es redonda, como los extremos de la barra.
+                            Capsule()
+                                .fill(.white.opacity(dragFraction == nil ? 0.52 : 0.85))
+                                .frame(width: fraction > 0
+                                       ? max(dragFraction == nil ? 10 : 13, proxy.size.width * fraction) : 0)
                         }
-                        .onEnded { _ in
-                            if let dragFraction, duration > 0 { onSeek(dragFraction * duration) }
-                            dragFraction = nil
-                        })
+                        .clipShape(Capsule())
+                        .frame(height: dragFraction == nil ? 10 : 13)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                dragFraction = min(1, max(0, value.location.x / proxy.size.width))
+                            }
+                            .onEnded { _ in
+                                if let dragFraction, duration > 0 { onSeek(dragFraction * duration) }
+                                dragFraction = nil
+                            })
                 }
-                .frame(height: 9)
                 .animation(.smooth(duration: 0.15), value: dragFraction == nil)
-
-                HStack {
-                    Text(Self.format(elapsed))
-                    Spacer()
-                    Text(Self.format(duration))
-                }
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(timeColor)
+                time(duration > 0 ? "−" + Self.format(duration - elapsed) : "--:--", alignment: .trailing)
             }
         }
+    }
+
+    /// Ancho fijo: la barra no cambia de largo con los segundos.
+    private func time(_ text: String, alignment: Alignment) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.65))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: 36, alignment: alignment)
     }
 
     private static func format(_ seconds: TimeInterval) -> String {

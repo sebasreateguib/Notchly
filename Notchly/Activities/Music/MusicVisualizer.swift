@@ -4,7 +4,7 @@ import SwiftUI
 // Adaptado de boring.notch (GPL-3.0), boringNotch/components/Music/MusicVisualizer.swift,
 // de Harsh Vardhan Goswami: https://github.com/TheBoredTeam/boring.notch
 //
-// Cuatro barras de 2 pt redondeadas. Cada 0.3 s cada barra elige una altura al azar (35–100 %)
+// Barras de 2 pt redondeadas (cuatro en las alas). Cada 0.3 s cada barra elige una altura al azar (35–100 %)
 // y va hacia ella; en pausa quedan quietas al 35 %. No analiza el audio.
 // El color lo pone `MusicVisualizer`: las barras son una máscara sobre un degradado del color
 // de la carátula, igual que en boring.notch.
@@ -13,6 +13,7 @@ import SwiftUI
 struct MusicVisualizer: View {
     var isPlaying: Bool
     var color: Color
+    var barCount = 4
 
     /// Ancho natural: 4 barras de 2 pt con 2 pt de separación.
     static let width: CGFloat = 16
@@ -20,15 +21,16 @@ struct MusicVisualizer: View {
     var body: some View {
         Rectangle()
             .fill(color.gradient)
-            .mask { AudioSpectrumView(isPlaying: isPlaying) }
+            .mask { AudioSpectrumView(isPlaying: isPlaying, barCount: barCount) }
     }
 }
 
 private struct AudioSpectrumView: NSViewRepresentable {
     var isPlaying: Bool
+    var barCount: Int
 
     func makeNSView(context: Context) -> AudioSpectrum {
-        let view = AudioSpectrum()
+        let view = AudioSpectrum(barCount: barCount)
         view.setPlaying(isPlaying)
         return view
     }
@@ -39,7 +41,7 @@ private struct AudioSpectrumView: NSViewRepresentable {
 }
 
 private final class AudioSpectrum: NSView {
-    private static let barCount = 4
+    private let barCount: Int
     private static let barWidth: CGFloat = 2
     private static let restScale: CGFloat = 0.35
     private static let step: TimeInterval = 0.3
@@ -49,10 +51,11 @@ private final class AudioSpectrum: NSView {
     private var timer: Timer?
     private var isPlaying = false
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(barCount: Int) {
+        self.barCount = barCount
+        super.init(frame: .zero)
         wantsLayer = true
-        for _ in 0..<Self.barCount {
+        for _ in 0..<barCount {
             let bar = CAShapeLayer()
             bar.fillColor = NSColor.white.cgColor
             bars.append(bar)
@@ -67,7 +70,7 @@ private final class AudioSpectrum: NSView {
     override func layout() {
         super.layout()
         let width = Self.barWidth, spacing = Self.barWidth
-        let total = CGFloat(Self.barCount) * width + CGFloat(Self.barCount - 1) * spacing
+        let total = CGFloat(barCount) * width + CGFloat(barCount - 1) * spacing
         let startX = (bounds.width - total) / 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)

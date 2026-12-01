@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -42,9 +43,14 @@ private struct GeneralSettings: View {
     @AppStorage(NotchSettings.batteryAlertsKey) private var batteryAlerts = NotchSettings.batteryAlertsDefault
     @AppStorage(NotchSettings.capsLockHUDKey) private var capsLockHUD = NotchSettings.capsLockHUDDefault
     @AppStorage(NotchSettings.copyHUDKey) private var copyHUD = NotchSettings.copyHUDDefault
+    @AppStorage(NotchSettings.pasteHUDKey) private var pasteHUD = NotchSettings.pasteHUDDefault
+    @AppStorage(NotchSettings.shiftHUDKey) private var shiftHUD = NotchSettings.shiftHUDDefault
+    @AppStorage(NotchSettings.downloadsKey) private var downloads = NotchSettings.downloadsDefault
     @AppStorage(NotchSettings.trackBannerKey) private var trackBanner = NotchSettings.trackBannerDefault
     @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
     @AppStorage(NotchSettings.levelClickKey) private var levelClick = NotchSettings.levelClickDefault
+    @State private var hasAccessibility = MediaKeyInterceptor.hasAccess
+    private let recheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
@@ -55,7 +61,20 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $levelHUD) {
                     Text("Volume and brightness")
-                    Text("When you change them, the notch shows the icon and the level.")
+                    Text("When you change them, the notch shows the icon and the level. With Light mode off, it grows down with a bar like macOS's, also for the keyboard light.")
+                }
+                if levelHUD {
+                    LabeledContent {
+                        if hasAccessibility {
+                            Label("Allowed", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        } else {
+                            Button("Allow…") { requestAccessibility() }
+                        }
+                    } label: {
+                        Text("Replace the macOS popup")
+                        Text("Needs Accessibility, so Notchly can handle the volume and brightness keys itself. Without it, macOS shows its own popup too.")
+                    }
                 }
                 Toggle(isOn: $capsLockHUD) {
                     Text("Caps Lock")
@@ -64,6 +83,14 @@ private struct GeneralSettings: View {
                 Toggle(isOn: $copyHUD) {
                     Text("Copy")
                     Text("When you copy text or an image, the notch shows \"Copied\" (with a thumbnail for images). Passwords from password managers are ignored.")
+                }
+                Toggle(isOn: $pasteHUD) {
+                    Text("Paste")
+                    Text("When you paste with ⌘V, the notch shows \"Pasted\". Needs Accessibility.")
+                }
+                Toggle(isOn: $shiftHUD) {
+                    Text("Shift")
+                    Text("When you tap Shift on its own, the notch shows it. Typing capitals doesn't count. Needs Accessibility.")
                 }
                 Toggle(isOn: $trackBanner) {
                     Text("Song changes")
@@ -77,6 +104,11 @@ private struct GeneralSettings: View {
                     Text("Battery warnings")
                     Text("The notch warns you when the battery drops to 20% and when Low Power Mode turns on.")
                 }
+                Toggle(isOn: $downloads) {
+                    Text("Downloads")
+                    Text("With Light mode off, the notch shows the progress of what you download to your Downloads folder, and the file when it's done. macOS asks for access to that folder.")
+                }
+                .disabled(lightMode)
                 Toggle(isOn: $haptics) {
                     Text("Haptic feedback")
                     Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
@@ -112,6 +144,13 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onReceive(recheck) { _ in hasAccessibility = MediaKeyInterceptor.hasAccess }
+    }
+
+    /// El aviso de macOS agrega Notchly a la lista; el interruptor lo prendes tú.
+    private func requestAccessibility() {
+        // La clave de `kAXTrustedCheckOptionPrompt`, que Swift 6 no deja usar directamente.
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 }
 
@@ -197,6 +236,7 @@ private struct ClotheslineSettings: View {
     @AppStorage(NotchSettings.clotheslineNotesKey) private var notes = NotchSettings.clotheslineDefault
     @AppStorage(NotchSettings.clotheslineLinksKey) private var links = NotchSettings.clotheslineDefault
     @AppStorage(NotchSettings.clotheslineInboxKey) private var inbox = NotchSettings.clotheslineInboxDefault
+    @AppStorage(NotchSettings.clotheslineAppearanceKey) private var appearance = NotchSettings.clotheslineAppearanceDefault
     @State private var screenshotCount = ScreenshotInbox.screenshots().count
     @State private var textCount = ClotheslineFolders.noteFiles().count
 
@@ -210,6 +250,17 @@ private struct ClotheslineSettings: View {
             } footer: {
                 Text("Click a card to copy it, drag it into any app, or right-click for more.")
             }
+            Section {
+                Picker("Color", selection: $appearance) {
+                    ForEach(ClotheslineAppearance.allCases) { option in
+                        Text(option.name).tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text("Light has white frames and Dark has graphite ones. System follows macOS.")
+            }
+            .disabled(!enabled)
             Section("Hang on the line") {
                 Toggle(isOn: $screenshots) {
                     Text("Screenshots")
@@ -528,7 +579,7 @@ private struct AgentSettings: View {
             Section {
                 Toggle(isOn: $alertDone) {
                     Text("When a task finishes")
-                    Text("With a summary of what it did. Closes after 5 seconds. Tasks shorter than 5 seconds don't notify.")
+                    Text("The notch stays closed and shows a check mark until you open it, with a summary of what it did. Tasks shorter than 5 seconds don't notify.")
                 }
                 Toggle(isOn: $alertWaiting) {
                     Text("When it asks for permission or asks you something")
@@ -536,7 +587,7 @@ private struct AgentSettings: View {
                 }
                 Toggle(isOn: $alertError) {
                     Text("When it fails")
-                    Text("For example, when you hit your usage limit or the connection drops.")
+                    Text("Shows a red mark until you open the notch. For example, when you hit your usage limit or the connection drops.")
                 }
                 Toggle(isOn: $alertSound) {
                     Text("Sound")

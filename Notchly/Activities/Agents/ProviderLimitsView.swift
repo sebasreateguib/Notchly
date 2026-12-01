@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// Lo que te queda de cada proveedor de IA (Claude, Codex, Cursor…): la ventana de 5 horas y la
-/// semanal, con una barra que se vacía, el porcentaje que queda y cuándo se reinicia. Todo sale de
-/// archivos del disco (ver `UsageReaders`); lo que un proveedor no deja ahí, no se muestra.
+/// Lo que te queda de cada proveedor de IA (Claude, Codex, Cursor…). De cada uno se muestra su ventana
+/// más corta (la de 5 horas; si el plan no tiene, la que haya): a la izquierda cuál es, a la derecha
+/// cuánto queda y cuándo se reinicia, y debajo una barra a lo ancho que se vacía. Debajo, la semanal
+/// igual pero más chica, con una barra fina y tenue. Todo sale
+/// de archivos del disco (ver `UsageReaders`); lo que un proveedor no deja ahí, no se muestra.
 struct ProviderLimitsView: View {
     enum Style {
-        /// Una línea por proveedor, bajo la lista de sesiones. Solo los que tienen límites que mostrar.
+        /// Bajo la lista de sesiones: un medidor por proveedor con límites, uno al lado del otro.
         case compact
-        /// Dos líneas por proveedor, cuando no hay sesiones y sobra espacio. Todos los proveedores.
+        /// Cuando no hay sesiones y sobra espacio: uno por proveedor, todos los proveedores.
         case roomy
     }
 
@@ -17,85 +19,258 @@ struct ProviderLimitsView: View {
     var body: some View {
         // El reinicio se cuenta hacia atrás: se repinta cada medio minuto.
         TimelineView(.periodic(from: .now, by: 30)) { _ in
-            VStack(alignment: .leading, spacing: style == .roomy ? 8 : 4) {
+            VStack(alignment: .leading, spacing: 12) {
                 if !usage.hasLoaded {
                     note("Reading your limits…")
-                } else if shown.isEmpty {
-                    note(usage.providers.isEmpty ? "No AI providers found on this Mac." : "No limits to show yet.")
                 } else {
-                    ForEach(shown) { provider in
-                        LimitsRow(provider: provider, style: style)
+                    switch style {
+                    case .compact:
+                        let withLimits = usage.providers.compactMap { provider in
+                            Self.primary(of: provider).map { (provider: provider, window: $0) }
+                        }
+                        if withLimits.count == 1, let only = withLimits.first {
+                            // Uno solo: a lo ancho, como «5-hour window … 62% left · resets in 2h 13m».
+                            LimitMeter(provider: only.provider, window: only.window, density: .full)
+                        } else if !withLimits.isEmpty {
+                            // Varios: en columnas, cada uno con su nombre y su barra.
+                            HStack(alignment: .top, spacing: 16) {
+                                ForEach(withLimits, id: \.provider.id) { item in
+                                    LimitMeter(provider: item.provider, window: item.window,
+                                               density: withLimits.count == 2 ? .column : .narrow)
+                                }
+                            }
+                        } else if let missing = usage.providers.first(where: { $0.limits == .needsConnection || $0.limitsNote != nil }) {
+                            note("\(missing.agent.displayName): \(LimitStyle.missingText(missing))")
+                        } else {
+                            note(usage.providers.isEmpty ? "No AI providers found on this Mac." : "No limits to show yet.")
+                        }
+                    case .roomy:
+                        if usage.providers.isEmpty {
+                            note("No AI providers found on this Mac.")
+                        } else {
+                            ForEach(usage.providers) { provider in
+                                if let window = Self.primary(of: provider) {
+                                    LimitMeter(provider: provider, window: window, density: .named)
+                                } else {
+                                    MissingLimits(provider: provider)
+                                }
+                            }
+                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 2)
         }
     }
 
-    private var shown: [ProviderUsage] {
-        switch style {
-        case .roomy: usage.providers
-        case .compact: usage.providers.filter { !$0.windows.isEmpty || $0.limits == .needsConnection || $0.limitsNote != nil }
-        }
+    /// La ventana más corta de un proveedor: la de 5 horas (o la única que tenga su plan).
+    static func primary(of provider: ProviderUsage) -> UsageWindow? {
+        provider.windows.min { $0.minutes < $1.minutes }
+    }
+
+    /// De todos los proveedores, la ventana más corta con menos margen (el % del encabezado).
+    static func tightestPrimary(in providers: [ProviderUsage]) -> (provider: ProviderUsage, window: UsageWindow)? {
+        providers
+            .compactMap { provider in primary(of: provider).map { (provider: provider, window: $0) } }
+            .min { $0.window.left < $1.window.left }
     }
 
     private func note(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.white.opacity(0.45))
+            .foregroundStyle(.white.opacity(0.4))
+            .lineLimit(1)
     }
 }
 
-private struct LimitsRow: View {
-    let provider: ProviderUsage
-    let style: ProviderLimitsView.Style
+extension UsageWindow {
+    /// Cuánto queda, de 0 a 100. Si ya se reinició desde que se midió, queda entero.
+    var left: Int { hasReset() ? 100 : max(0, 100 - Int(usedPercent.rounded())) }
 
-    var body: some View {
-        HStack(spacing: 8) {
-            AgentGlyph(agent: provider.agent, state: .idle, size: style == .roomy ? 16 : 13)
-                .frame(width: style == .roomy ? 20 : 16, height: style == .roomy ? 20 : 16)
-            Text(provider.agent.displayName)
-                .font(.system(size: style == .roomy ? 12 : 11, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(width: style == .roomy ? 52 : 46, alignment: .leading)
-            if provider.windows.isEmpty {
-                missing
-            } else {
-                HStack(alignment: .top, spacing: style == .roomy ? 14 : 12) {
-                    ForEach(provider.windows) { window in
-                        LimitCell(window: window, style: style)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
+    /// Cuánto dura, según la etiqueta («5h» → 300, «7d» → 10 080).
+    var minutes: Int {
+        guard let unit = label.last, let number = Int(label.dropLast()) else { return .max }
+        switch unit {
+        case "m": return number
+        case "h": return number * 60
+        case "d": return number * 1440
+        default: return .max
         }
-        .help(staleness.map { "Measured \($0) ago" } ?? "")
+    }
+}
+
+/// Un límite: cuál es a la izquierda, cuánto queda y cuándo se reinicia a la derecha, y una barra a lo
+/// ancho con lo que queda.
+private struct LimitMeter: View {
+    enum Density {
+        /// «5-hour window … 62% left · resets in 2h 13m» (un solo proveedor).
+        case full
+        /// «Codex · 5-hour window … 62% left · resets in 2h 13m» (sin sesiones, uno por fila).
+        case named
+        /// «Codex · 5h … 62% · 2h 13m» (dos proveedores, en columnas).
+        case column
+        /// «Codex … 62%» y «week … 40%» (tres o más; el reinicio queda en la ayuda).
+        case narrow
     }
 
-    /// Sin límites que mostrar: por qué, y (con espacio) lo que hiciste esta semana.
-    private var missing: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(Self.missingText(provider))
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
-                .lineLimit(1)
-            if style == .roomy {
-                Text(Self.activityLine(provider))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.32))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+    let provider: ProviderUsage
+    let window: UsageWindow
+    let density: Density
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // La ventana de 5 horas: cuánto queda, cuándo se reinicia y una barra gruesa.
+            line(title: title, value: value(window), reset: reset(window), size: 11, tint: LimitStyle.textTint(window.left))
+            bar(left: window.left, height: 4, fill: LimitStyle.barTint(window.left), track: 0.1)
+                .padding(.top, 5)
+            // La semanal, debajo: lo mismo, más chico y con una barra fina y tenue.
+            if let other {
+                line(title: otherTitle(other), value: value(other), reset: reset(other), size: 10,
+                     tint: other.left < 30 ? LimitStyle.textTint(other.left) : .white.opacity(0.7))
+                    .padding(.top, 6)
+                bar(left: other.left, height: 2.5,
+                    fill: other.left < 30 ? LimitStyle.textTint(other.left) : .white.opacity(0.5), track: 0.07)
+                    .padding(.top, 4)
             }
         }
+        .help(helpText)
+    }
+
+    private func line(title: String, value: String, reset: String, size: CGFloat, tint: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(.white.opacity(0.4))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            (Text(value)
+                .font(.system(size: size, weight: .semibold).monospacedDigit())
+                .foregroundStyle(tint)
+             + Text(reset)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(.white.opacity(0.4)))
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
+    private func bar(left: Int, height: CGFloat, fill: Color, track: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(track))
+                Capsule()
+                    .fill(fill)
+                    .frame(width: max(height, proxy.size.width * Double(left) / 100))
+            }
+        }
+        .frame(height: height)
+        .animation(.smooth(duration: 0.4), value: left)
+    }
+
+    private var wide: Bool { density == .full || density == .named }
+
+    private var title: String {
+        let name = provider.agent.displayName
+        switch density {
+        case .full: return LimitStyle.windowName(window.label)
+        case .named: return "\(name) · \(LimitStyle.windowName(window.label))"
+        case .column: return "\(name) · \(window.label)"
+        case .narrow: return name
+        }
+    }
+
+    /// «Weekly window» a lo ancho, «week» en columnas.
+    private func otherTitle(_ other: UsageWindow) -> String {
+        if wide { return LimitStyle.windowName(other.label) }
+        return other.label == "7d" ? "week" : other.label
+    }
+
+    /// «62% left» a lo ancho, «62%» en columnas.
+    private func value(_ window: UsageWindow) -> String {
+        wide ? "\(window.left)% left" : "\(window.left)%"
+    }
+
+    /// « · resets in 2h 13m» a lo ancho, « · 2h13m» en columnas, nada en las angostas.
+    private func reset(_ window: UsageWindow) -> String {
+        let text: String
+        switch density {
+        case .full, .named: text = LimitFormat.reset(window, compact: false)
+        case .column: text = LimitFormat.reset(window, compact: true)
+        case .narrow: text = ""
+        }
+        return text.isEmpty ? "" : " · \(text)"
+    }
+
+    /// La otra ventana (la semanal), si la hay.
+    private var other: UsageWindow? {
+        provider.windows.filter { $0.id != window.id }.max { $0.minutes < $1.minutes }
+    }
+
+    private var helpText: String {
+        let windows = provider.windows.sorted { $0.minutes < $1.minutes }.map { window in
+            let reset = LimitFormat.reset(window, compact: false)
+            return "\(LimitStyle.windowName(window.label)): \(window.left)% left" + (reset.isEmpty ? "" : ", \(reset)")
+        }
+        var lines = [provider.agent.displayName] + windows
+        if let staleness { lines.append("Measured \(staleness) ago") }
+        return lines.joined(separator: "\n")
     }
 
     /// Cuánto hace que se midieron los límites, si ya no están frescos.
     private var staleness: String? {
-        guard !provider.windows.isEmpty, let measured = provider.windowsMeasuredAt else { return nil }
+        guard let measured = provider.windowsMeasuredAt else { return nil }
         let seconds = Date().timeIntervalSince(measured)
         guard seconds > 10 * 60 else { return nil }
         return LimitFormat.age(seconds)
+    }
+}
+
+/// Un proveedor sin límites que mostrar: su nombre y por qué, con lo que hiciste esta semana.
+private struct MissingLimits: View {
+    let provider: ProviderUsage
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(provider.agent.displayName)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.4))
+            Spacer(minLength: 4)
+            Text(LimitStyle.missingText(provider))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.4))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .help(LimitStyle.activityLine(provider))
+    }
+}
+
+enum LimitStyle {
+    /// «5h» → «5-hour window», «7d» → «Weekly window».
+    static func windowName(_ label: String) -> String {
+        if label == "7d" { return "Weekly window" }
+        guard let unit = label.last, let number = Int(label.dropLast()) else { return "\(label) window" }
+        switch unit {
+        case "m": return "\(number)-minute window"
+        case "h": return "\(number)-hour window"
+        case "d": return "\(number)-day window"
+        default: return "\(label) window"
+        }
+    }
+
+    /// El texto del porcentaje: blanco mientras sobra, amarillo cuando queda poco y rojo casi al tope.
+    static func textTint(_ left: Int) -> Color {
+        switch left {
+        case ..<10: Color(red: 1, green: 0.42, blue: 0.36)
+        case ..<30: Color(red: 1, green: 0.84, blue: 0.4)
+        default: .white
+        }
+    }
+
+    /// La barra: blanca mientras sobra, con los mismos avisos de color.
+    static func barTint(_ left: Int) -> Color {
+        left < 30 ? textTint(left) : .white.opacity(0.92)
     }
 
     static func missingText(_ provider: ProviderUsage) -> String {
@@ -124,77 +299,6 @@ private struct LimitsRow: View {
         case (nil, let week?): return "Nothing today · 7d \(week)"
         case (let today?, nil): return "Today \(today)"
         case (let today?, let week?): return today == week ? "Today \(today)" : "Today \(today) · 7d \(week)"
-        }
-    }
-}
-
-/// Un límite: su nombre («5h», «7d»), una barra con lo que queda y el porcentaje, y cuándo se reinicia.
-/// Si ya se reinició desde que se midió, el número guardado no vale: queda entero y dice «reset».
-private struct LimitCell: View {
-    let window: UsageWindow
-    let style: ProviderLimitsView.Style
-
-    private var expired: Bool { window.hasReset() }
-    private var left: Int { expired ? 100 : max(0, 100 - Int(window.usedPercent.rounded())) }
-
-    var body: some View {
-        switch style {
-        case .compact:
-            HStack(spacing: 4) {
-                label
-                bar(width: 30)
-                Text("\(left)%")
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(tint)
-                    .fixedSize()
-                Text(LimitFormat.reset(window, compact: true))
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.38))
-                    .fixedSize()
-            }
-            .fixedSize()
-            .frame(minWidth: 112, alignment: .leading)
-        case .roomy:
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    label
-                    bar(width: 40)
-                    Text("\(left)% left")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(tint)
-                        .fixedSize()
-                }
-                Text(LimitFormat.reset(window, compact: false))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .fixedSize()
-            }
-            .fixedSize()
-            .frame(minWidth: 112, alignment: .leading)
-        }
-    }
-
-    private var label: some View {
-        Text(window.label)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.55))
-            .fixedSize()
-    }
-
-    private func bar(width: CGFloat) -> some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(.white.opacity(0.14))
-            Capsule().fill(tint).frame(width: width * Double(left) / 100)
-        }
-        .frame(width: width, height: 4)
-    }
-
-    /// Verde mientras sobra, amarillo cuando queda poco y rojo casi al tope.
-    private var tint: Color {
-        switch left {
-        case ..<10: Color(red: 0.95, green: 0.38, blue: 0.32)
-        case ..<30: .yellow
-        default: Color(red: 0.30, green: 0.86, blue: 0.52)
         }
     }
 }

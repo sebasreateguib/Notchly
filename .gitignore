@@ -25,6 +25,7 @@ docs/referencias/
 tools/medir-video.py
 tools/simulate.sh
 tools/simular-*.py
+tools/simular-*.sh
 
 # Python
 __pycache__/

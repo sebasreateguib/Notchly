@@ -24,7 +24,11 @@
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Notchly shows your upcoming events in the notch.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Notchly shows the files you download in the notch.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>GPL-3.0 License</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Notchly shows your reminders next to your calendar in the notch.</string>
 </dict>
 </plist>

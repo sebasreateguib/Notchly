@@ -228,14 +228,11 @@ private enum PixelSprite {
 /// - Trabajando: saltan en el color del agente (un ciclo de 1 s, cada punto 0,15 s después del anterior).
 /// - Te necesita: quietos en amarillo, parpadeando los tres juntos.
 /// - Terminado o falló: quietos en verde o rojo.
-/// Con más de un agente activo, el número va a la derecha de los puntos.
 struct AgentActivityIndicator: View {
     let state: AgentState
     var color: Color? = nil
     /// Alto de referencia: cada punto mide el 22 % y el espacio entre ellos el 10 %.
     var size: CGFloat = 14
-    /// Agentes trabajando o esperándote.
-    var count = 1
 
     /// Cuál se usa, elegido en Ajustes → Agents.
     enum Style: String, CaseIterable, Identifiable {
@@ -260,23 +257,14 @@ struct AgentActivityIndicator: View {
     private static let delays = [0.0, 0.15, 0.3]
 
     var body: some View {
-        HStack(spacing: size * 0.14) {
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !state.isWorking && state != .waiting)) { context in
-                let time = context.date.timeIntervalSinceReferenceDate
-                switch style {
-                case .dots: dots(at: time)
-                case .pixels: pixels(at: time)
-                case .comet: comet(at: time)
-                }
-            }
-            if count > 1 {
-                Text("\(min(count, 9))")
-                    .font(.system(size: size * 0.55, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.75))
-                    .transition(.scale.combined(with: .opacity))
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !state.isWorking && state != .waiting)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            switch style {
+            case .dots: dots(at: time)
+            case .pixels: pixels(at: time)
+            case .comet: comet(at: time)
             }
         }
-        .animation(.smooth(duration: 0.25), value: count)
     }
 
     private func dots(at time: TimeInterval) -> some View {

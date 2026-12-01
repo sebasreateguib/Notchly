@@ -80,6 +80,8 @@ struct AgentSession: Identifiable, Equatable, Sendable {
 
     let id: String
     let agent: AgentKind
+    /// Cuándo apareció: el orden de los puntos de las alas no cambia con cada evento.
+    var firstSeenAt = Date()
     var cwd: String?
     var branch: String?
     var state: AgentState = .idle
@@ -213,10 +215,16 @@ final class AgentSessionStore {
         }
     }
 
-    /// Cuántos agentes están trabajando o esperándote (el número junto a los puntos en las alas).
-    var activeCount: Int {
-        sessions.values.filter { $0.state.isWorking || $0.state == .waiting }.count
+    /// Los agentes que están trabajando o esperándote, en el orden en que aparecieron (un punto por
+    /// cada uno en las alas).
+    var activeSessions: [AgentSession] {
+        sessions.values.filter { $0.state.isWorking || $0.state == .waiting }
+            .sorted { ($0.firstSeenAt, $0.id) < ($1.firstSeenAt, $1.id) }
     }
+
+    /// Hay activos de más de un proveedor (Claude y Cursor, por ejemplo): las alas muestran el anillo
+    /// en vez de la bolita con el número.
+    var isMixedTeam: Bool { Set(activeSessions.map(\.agent)).count > 1 }
 
     /// El notch se abrió por un aviso de esta sesión: se muestra ella hasta que se cierre.
     func focus(_ id: String) {
@@ -368,6 +376,7 @@ final class AgentSessionStore {
     }
 
     func apply(_ event: AgentEvent) {
+        guard event.hookEventName != AgentEvent.ignored else { return }
         log.debug("\(event.hookEventName, privacy: .public) \(event.toolName ?? "", privacy: .public) in \(event.sessionID, privacy: .public)")
         var session = sessions[event.sessionID] ?? AgentSession(id: event.sessionID, agent: event.agent)
         if let cwd = event.cwd, cwd != session.cwd {

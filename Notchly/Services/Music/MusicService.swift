@@ -26,6 +26,8 @@ final class MusicService {
 
     /// Letra sincronizada de la canción (vacía si no hay o todavía no llegó). La usa la pantalla bloqueada.
     private(set) var lyrics: [LyricLine] = []
+    /// Todavía no se sabe si esta canción tiene letra. La pantalla bloqueada espera antes de recentrar.
+    private(set) var isSearchingLyrics = false
 
     private let provider: NowPlayingProvider?
     private var artworkHash: Int?
@@ -227,6 +229,7 @@ final class MusicService {
                 lyricsTask?.cancel()
                 lyricsKey = nil
                 lyrics = []
+                isSearchingLyrics = false
             }
             return
         }
@@ -235,6 +238,7 @@ final class MusicService {
         guard key != lyricsKey else { return }
         lyricsKey = key
         lyrics = []
+        isSearchingLyrics = true
         lyricsTask?.cancel()
 
         let title = nowPlaying.title
@@ -248,10 +252,14 @@ final class MusicService {
                 switch result {
                 case .found(let lines):
                     self.lyrics = lines
+                    self.isSearchingLyrics = false
                     return
                 case .none:
+                    self.isSearchingLyrics = false
                     return
                 case .failed:
+                    // Los reintentos tardan: mientras tanto se muestra como una canción sin letra.
+                    self.isSearchingLyrics = false
                     guard (try? await Task.sleep(for: .seconds(delay))) != nil else { return }
                     delay *= 2
                 }
