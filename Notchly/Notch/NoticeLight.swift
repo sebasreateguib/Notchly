@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Los avisos de un instante con light mode (Caps Lock, copiar, pegar, Shift y silencio): el notch se
@@ -8,28 +9,54 @@ import SwiftUI
 /// - **Caps Lock**: dos destellos de todo el contorno, uno al aparecer y otro ya ancho.
 /// - **Copiar**: un destello va de izquierda a derecha y vuelve. **Pegar**: al revés.
 /// - **Shift**: nace en el centro del borde de abajo y se parte en dos hacia las esquinas.
-/// - **Silencio**: apenas una línea tenue en el borde de abajo.
+/// - **Silencio**: la luz del borde de abajo se enciende y se recoge al centro hasta apagarse.
+/// - **Canción nueva** (`trackTint`): un destello del color del álbum cruza el contorno de izquierda a
+///   derecha, desde el ala donde aparece la carátula, y todo el contorno se enciende un momento.
+/// - **Bienvenida** (`isWelcome`): un destello da una vuelta entera al contorno de la tarjeta mientras
+///   crece, y deja un filo de luz mientras se queda.
 struct NoticeGlowView: View, Animatable {
     /// El aviso a la vista; `nil` si no hay.
     let level: NotchLevel?
     var notch: CGSize
     let width: CGFloat
     let start: Date
+    /// La bienvenida al abrir la app, en vez de un aviso.
+    var isWelcome = false
+    /// Los radios de la forma (arriba y abajo): la tarjeta de bienvenida los tiene más grandes.
+    var ear = NotchGeometry.closedRadii.top
+    var corner = NotchGeometry.closedRadii.bottom
+    /// El color del álbum de la canción nueva, en vez de un aviso.
+    var trackTint: Color?
+    /// La tarjeta del límite de uso de un agente, en vez de un aviso.
+    var usage: UsageLimitNotice?
 
-    /// Cuando ya no queda luz de ningún aviso.
-    private static let length: TimeInterval = 1.2
+    /// Cuando ya no queda luz: la de un aviso es corta; la de la bienvenida dura lo que la tarjeta.
+    private static let noticeLength: TimeInterval = 1.2
+    private static let welcomeLength: TimeInterval = 4.4
+    private static let trackLength: TimeInterval = 1.4
+    /// Lo que se queda la tarjeta del límite (`NotchAnimation.usageCardHold`).
+    private static let usageLength: TimeInterval = 6.5
+    private var length: TimeInterval {
+        isWelcome ? Self.welcomeLength : usage != nil ? Self.usageLength
+            : trackTint != nil ? Self.trackLength : Self.noticeLength
+    }
     @State private var isLit = false
 
-    nonisolated var animatableData: CGSize.AnimatableData {
-        get { notch.animatableData }
-        set { notch.animatableData = newValue }
+    nonisolated var animatableData: AnimatablePair<CGSize.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(notch.animatableData, .init(ear, corner)) }
+        set {
+            notch.animatableData = newValue.first
+            ear = newValue.second.first
+            corner = newValue.second.second
+        }
     }
 
     var body: some View {
         TimelineView(.animation(paused: !isLit)) { context in
             let elapsed = context.date.timeIntervalSince(start)
             Canvas { graphics, _ in
-                guard isLit, let level, elapsed >= 0, elapsed < Self.length else { return }
+                guard isLit, level != nil || isWelcome || trackTint != nil || usage != nil,
+                      elapsed >= 0, elapsed < length else { return }
                 var light = graphics
                 light.blendMode = .plusLighter
                 draw(&light, level: level, at: elapsed)
@@ -38,7 +65,7 @@ struct NoticeGlowView: View, Animatable {
         .frame(width: width, height: notch.height + 60, alignment: .top)
         .allowsHitTesting(false)
         .task(id: start) {
-            let left = Self.length - Date().timeIntervalSince(start)
+            let left = length - Date().timeIntervalSince(start)
             guard left > 0 else { return }
             isLit = true
             try? await Task.sleep(for: .seconds(left))
@@ -48,8 +75,21 @@ struct NoticeGlowView: View, Animatable {
 
     // MARK: - Cada aviso
 
-    private func draw(_ graphics: inout GraphicsContext, level: NotchLevel, at t: TimeInterval) {
-        let outline = Outline(width: width, notch: notch)
+    private func draw(_ graphics: inout GraphicsContext, level: NotchLevel?, at t: TimeInterval) {
+        if isWelcome {
+            drawWelcome(&graphics, at: t)
+            return
+        }
+        if let usage {
+            drawUsage(&graphics, usage, at: t)
+            return
+        }
+        if let trackTint {
+            drawTrack(&graphics, color: trackTint, at: t)
+            return
+        }
+        guard let level else { return }
+        let outline = Outline(width: width, notch: notch, ear: ear, cornerRadius: corner)
         func track(_ keys: [(Double, Double)]) -> Double { Self.value(keys, at: t) }
 
         switch level.kind {
@@ -78,15 +118,85 @@ struct NoticeGlowView: View, Animatable {
             stroke(&graphics, path, outline, width: 3, blur: 0.6, color: .white, opacity: strength)
 
         case .volume:
-            let strength = track([(0, 0), (0.04, 0.85), (0.2, 0.4), (0.5, 0)])
-            let bottom = outline.path.trimmedPath(from: 0.22, to: 0.78)
-            stroke(&graphics, bottom, outline, width: 6, blur: 4, color: Color(red: 0.75, green: 0.6, blue: 1),
-                   opacity: 0.45 * strength)
-            stroke(&graphics, bottom, outline, width: 2.2, blur: 0.8, color: .white, opacity: 0.6 * strength)
+            // La luz del borde de abajo se enciende y se recoge hacia el centro hasta apagarse: el
+            // sonido que se va. Con los mismos tonos que los demás avisos.
+            let reach = track([(0.03, 0.24), (0.2, 0.22), (0.55, 0.11), (0.9, 0.015)])
+            let strength = track([(0, 0), (0.05, 1), (0.4, 0.8), (0.9, 0)])
+            let bottom = outline.path.trimmedPath(from: 0.5 - reach, to: 0.5 + reach)
+            stroke(&graphics, bottom, outline, width: 16, blur: 9, color: Tones.blue.halo, opacity: 0.6 * strength)
+            stroke(&graphics, bottom, outline, width: 7, blur: 3, color: Tones.blue.mid, opacity: 0.75 * strength)
+            stroke(&graphics, bottom, outline, width: 2.8, blur: 0.6, color: .white, opacity: strength)
 
         case .brightness, .keyboard, .charge, .lowBattery, .lowPower:
             break
         }
+    }
+
+    /// Canción nueva: un destello del color del álbum va de izquierda a derecha por el contorno (nace del
+    /// lado de la carátula) y todo el contorno se enciende de golpe y se apaga suave, para que se note
+    /// aunque el destello vaya lejos.
+    private func drawTrack(_ graphics: inout GraphicsContext, color: Color, at t: TimeInterval) {
+        let outline = Outline(width: width, notch: notch, ear: ear, cornerRadius: corner)
+        let tones = Tones.album(color)
+        let position = Self.value([(0.02, 0), (0.1, 0.07), (0.75, 0.94), (1.0, 1)], at: t)
+        let strength = Self.value([(0, 0), (0.06, 1), (0.85, 1), (1.2, 0)], at: t)
+        comet(&graphics, outline, at: position, length: 120, strength: strength, tones: tones)
+
+        let rim = Self.value([(0, 0), (0.07, 0.9), (0.5, 0.4), (1.3, 0)], at: t)
+        let path = outline.path
+        stroke(&graphics, path, outline, width: 17, blur: 9, color: tones.halo, opacity: 0.65 * rim)
+        stroke(&graphics, path, outline, width: 6, blur: 2.5, color: tones.mid, opacity: 0.75 * rim)
+        stroke(&graphics, path, outline, width: 2.2, blur: 0.6, color: .white, opacity: 0.8 * rim)
+    }
+
+    /// La bienvenida: un destello da la vuelta al contorno de izquierda a derecha (la forma todavía está
+    /// creciendo, y el contorno la sigue) y, al terminar, todo el contorno se enciende y se queda en un
+    /// filo tenue hasta que la tarjeta se recoge.
+    private func drawWelcome(_ graphics: inout GraphicsContext, at t: TimeInterval) {
+        let outline = Outline(width: width, notch: notch, ear: ear, cornerRadius: corner)
+        let position = Self.value([(0.12, 0), (1.4, 1)], at: t)
+        let strength = Self.value([(0, 0), (0.15, 1), (1.3, 1), (1.5, 0)], at: t)
+        comet(&graphics, outline, at: position, length: 120, strength: strength, tones: .blue)
+
+        let rim = Self.value([(1.25, 0), (1.45, 0.95), (2.2, 0.3), (3.9, 0.3), (4.3, 0)], at: t)
+        let path = outline.path
+        stroke(&graphics, path, outline, width: 17, blur: 9, color: Tones.blue.halo, opacity: 0.7 * rim)
+        stroke(&graphics, path, outline, width: 7, blur: 3, color: Tones.blue.mid, opacity: 0.85 * rim)
+        stroke(&graphics, path, outline, width: 2.4, blur: 0.6, color: .white, opacity: rim)
+    }
+
+    /// El límite de uso, en el color del agente que avisa:
+    /// - **80 % y 90 %**: un destello da la vuelta a la tarjeta mientras crece, como la bienvenida.
+    /// - **Agotado**: todo el contorno destella dos veces, como una alarma.
+    /// Después el filo se queda encendido y late despacio mientras la tarjeta se lee.
+    private func drawUsage(_ graphics: inout GraphicsContext, _ usage: UsageLimitNotice, at t: TimeInterval) {
+        let outline = Outline(width: width, notch: notch, ear: ear, cornerRadius: corner)
+        // Del color del agente que avisa (naranja Claude, azul Codex); lo grave lo dice el destello.
+        let tones = Tones.album(usage.agent.color)
+        // Hasta dónde llega la entrada; desde ahí el filo late sin saltos (empieza en `rest`).
+        let settle: Double = usage.isExhausted ? 1.1 : 2.2
+        let rest = 0.45
+        let rim: Double
+        if t < settle {
+            if usage.isExhausted {
+                rim = Self.value([(0, 0), (0.06, 1), (0.2, 0.55), (0.3, 0.1), (0.38, 0.1), (0.46, 1),
+                                  (0.7, 0.6), (settle, rest)], at: t)
+            } else {
+                let position = Self.value([(0.12, 0), (1.4, 1)], at: t)
+                let strength = Self.value([(0, 0), (0.15, 1), (1.3, 1), (1.5, 0)], at: t)
+                comet(&graphics, outline, at: position, length: 120, strength: strength, tones: tones)
+                rim = Self.value([(1.25, 0), (1.45, 0.95), (settle, rest)], at: t)
+            }
+        } else {
+            // Late cada 1,8 s y se apaga al final, junto con la tarjeta.
+            let breath = rest - 0.12 + 0.12 * cos((t - settle) * 2 * .pi / 1.8)
+            let fade = Self.value([(Self.usageLength - 0.7, 1), (Self.usageLength - 0.1, 0)], at: t)
+            rim = breath * fade
+        }
+        let path = outline.path
+        stroke(&graphics, path, outline, width: 17, blur: 9, color: tones.halo, opacity: 0.7 * rim)
+        stroke(&graphics, path, outline, width: 7, blur: 3, color: tones.mid, opacity: 0.85 * rim)
+        stroke(&graphics, path, outline, width: 2.4, blur: 0.6, color: .white, opacity: rim)
     }
 
     private struct Tones {
@@ -96,6 +206,17 @@ struct NoticeGlowView: View, Animatable {
 
         static let blue = Tones(halo: Color(red: 0.22, green: 0.5, blue: 1),
                                 mid: Color(red: 0.55, green: 0.9, blue: 1), core: .white)
+        /// El color del álbum es apagado (para leerse sobre negro): como luz se sube a un tono vivo, con un
+        /// centro más claro. Un álbum casi gris da una luz blanca.
+        static func album(_ color: Color) -> Tones {
+            let rgb = NSColor(color).usingColorSpace(.sRGB) ?? .white
+            var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+            rgb.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+            let vivid = saturation < 0.06 ? 0 : min(1, max(0.6, saturation * 2.2))
+            return Tones(halo: Color(hue: hue, saturation: vivid, brightness: 1),
+                         mid: Color(hue: hue, saturation: vivid * 0.45, brightness: 1), core: .white)
+        }
+
         static let warm = Tones(halo: Color(red: 0.4, green: 0.65, blue: 1),
                                 mid: Color(red: 0.85, green: 0.96, blue: 1), core: Color(red: 1, green: 0.97, blue: 0.9))
     }
@@ -139,10 +260,10 @@ struct NoticeGlowView: View, Animatable {
         /// Cuánto se extiende la luz sobre el borde de la pantalla.
         private static let reach: CGFloat = 70
 
-        init(width: CGFloat, notch: CGSize) {
+        init(width: CGFloat, notch: CGSize, ear top: CGFloat, cornerRadius: CGFloat) {
             let gap: CGFloat = 1
-            let top = NotchGeometry.closedRadii.top
-            let corner = NotchGeometry.closedRadii.bottom
+            // Con la forma todavía chica, un radio grande no puede pasar de la mitad de su lado.
+            let corner = min(cornerRadius, notch.height / 2, notch.width / 2)
             let left = width / 2 - notch.width / 2 - gap
             let right = width / 2 + notch.width / 2 + gap
             let bottom = notch.height + gap

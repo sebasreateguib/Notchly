@@ -14,6 +14,7 @@ final class ProviderUsageService {
     private(set) var updatedAt: Date?
 
     @ObservationIgnored private let claudeIndex = ClaudeTranscriptIndex()
+    @ObservationIgnored private let codexIndex = CodexSessionIndex()
     /// No se vuelve a leer antes de esto (abrir y cerrar el notch no relee cientos de MB).
     private static let minimumInterval: TimeInterval = 20
 
@@ -23,10 +24,11 @@ final class ProviderUsageService {
         if !force, let updatedAt, Date().timeIntervalSince(updatedAt) < Self.minimumInterval { return }
         isLoading = true
         let index = claudeIndex
+        let codexSessions = codexIndex
         let fromAccount = (claude: NotchSettings.claudeAccountLimits, codex: NotchSettings.codexAccountLimits)
         Task {
             let result = await Task.detached(priority: .utility) {
-                await Self.load(claudeIndex: index, fromAccount: fromAccount)
+                await Self.load(claudeIndex: index, codexIndex: codexSessions, fromAccount: fromAccount)
             }.value
             providers = result
             hasLoaded = true
@@ -35,7 +37,8 @@ final class ProviderUsageService {
         }
     }
 
-    nonisolated private static func load(claudeIndex: ClaudeTranscriptIndex, fromAccount: (claude: Bool, codex: Bool)) async -> [ProviderUsage] {
+    nonisolated private static func load(claudeIndex: ClaudeTranscriptIndex, codexIndex: CodexSessionIndex,
+                                         fromAccount: (claude: Bool, codex: Bool)) async -> [ProviderUsage] {
         var result: [ProviderUsage] = []
         for agent in UsageProviders.supported where UsageProviders.isInstalled(agent) {
             switch agent {
@@ -44,7 +47,9 @@ final class ProviderUsageService {
                 result.append(await UsageReaders.claude(index: claudeIndex, account: account))
             case .codex:
                 let account = fromAccount.codex ? await CodexAccountLimits.shared.fetch() : nil
-                result.append(UsageReaders.codex(account: account))
+                var codex = UsageReaders.codex(account: account)
+                codex.insights = await codexIndex.insights()
+                result.append(codex)
             case .cursor: result.append(UsageReaders.cursor())
             case .opencode, .antigravity: break
             }

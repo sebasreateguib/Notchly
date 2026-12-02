@@ -11,6 +11,8 @@ import SwiftUI
 ///   humo); late en amarillo si te necesita.
 /// - **Nivel**: la línea de luz del volumen, el brillo y la carga.
 /// - **Aviso**: Caps Lock, copiar, pegar, Shift y silencio (NoticeLight.swift).
+/// - **Bienvenida**: al abrir la app, un destello recorre el contorno de la tarjeta (NoticeLight.swift).
+/// - **Límite de uso**: la luz del color del aviso recorre la tarjeta del límite de un agente.
 /// Todo solo con el light mode prendido (Ajustes → General); apagado, el notch se ve sin luces.
 struct NotchEffectsView: View {
     let model: NotchViewModel
@@ -26,25 +28,56 @@ struct NotchEffectsView: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
         .allowsHitTesting(false)
-        .animation(.easeInOut(duration: 0.6), value: model.edgeGlow)
         .animation(.easeInOut(duration: 0.3), value: model.level == nil)
         .animation(.easeInOut(duration: 0.3), value: lightMode)
     }
 
     @ViewBuilder
     private func effects(in screen: CGSize) -> some View {
-        if let glow = model.edgeGlow {
-            EdgeGlowView(glow: glow, notch: model.bodySize, width: screen.width, resize: model.shapeAnimation)
-                .transition(.opacity)
-        }
-        // Los avisos de un instante: la luz recorre el contorno del notch ensanchado.
+        // La luz del agente no se corta cuando llega un nivel: se queda mientras se apaga, siguiendo
+        // el ensanchado del notch, y se cruza con la luz del volumen o del brillo que entra.
+        AgentGlowLayer(glow: model.edgeGlow,
+                       notch: model.level == nil ? model.bodySize : model.levelGlowSize,
+                       width: screen.width,
+                       resize: model.shapeAnimation)
+        // Los avisos de un instante y la bienvenida: la luz recorre el contorno del notch ensanchado.
+        let welcome = model.showsWelcome && model.state == .closed
+        let glowShape = GlowShape(size: welcome ? model.bodySize : model.levelGlowSize,
+                                  top: welcome ? model.radii.top : NotchGeometry.closedRadii.top,
+                                  bottom: welcome ? model.radii.bottom : NotchGeometry.closedRadii.bottom)
+        let glowShown = (model.isLevelShown || welcome) && model.isPeekShown
         NoticeGlowView(level: model.state == .closed && model.level?.usesNoticeGlow == true ? model.level : nil,
+                       notch: glowShape.size,
+                       width: screen.width,
+                       start: welcome ? model.welcomeStart : model.noticeStart,
+                       isWelcome: welcome,
+                       ear: glowShape.top,
+                       corner: glowShape.bottom)
+            .animation(model.shapeAnimation, value: glowShape)
+            .opacity(glowShown ? 1 : 0)
+            .animation(NotchAnimation.levelContentOut, value: glowShown)
+        // El límite de uso de un agente: la luz del color del aviso recorre el contorno de la tarjeta y se
+        // queda latiendo mientras se lee. La bienvenida tiene prioridad (la tarjeta es la suya).
+        let usageShown = model.state == .closed && model.isPeekShown && model.usageCard != nil && !model.showsWelcome
+        NoticeGlowView(level: nil,
+                       notch: model.bodySize,
+                       width: screen.width,
+                       start: model.usageGlowStart,
+                       ear: model.radii.top,
+                       corner: model.radii.bottom,
+                       usage: model.usageGlow)
+            .animation(model.shapeAnimation, value: model.bodySize)
+            .opacity(usageShown ? 1 : 0)
+            .animation(NotchAnimation.levelContentOut, value: usageShown)
+        // Canción nueva: un destello del color del álbum por el contorno, que sigue al notch mientras
+        // crece con la fila de la canción.
+        NoticeGlowView(level: nil,
                        notch: model.levelGlowSize,
                        width: screen.width,
-                       start: model.noticeStart)
+                       start: model.trackLightStart,
+                       trackTint: model.music.accentColor)
             .animation(model.shapeAnimation, value: model.levelGlowSize)
-            .opacity(model.isLevelShown && model.isPeekShown ? 1 : 0)
-            .animation(NotchAnimation.levelContentOut, value: model.isLevelShown && model.isPeekShown)
+            .opacity(model.state == .closed && model.isPeekShown ? 1 : 0)
         // Sigue puesta mientras se va: se achica con el notch y se apaga a la vez.
         if let level = model.level, model.state == .closed, level.hasGlow, !level.usesNoticeGlow {
             LevelGlowView(fraction: model.glowFraction(for: level),
@@ -55,7 +88,11 @@ struct NotchEffectsView: View {
                           width: screen.width,
                           resize: model.shapeAnimation)
                 .opacity(model.isLevelShown && model.isPeekShown ? 1 : 0)
-                .animation(NotchAnimation.levelContentOut, value: model.isLevelShown && model.isPeekShown)
+                // Entra rápido y se va más despacio: mientras vuelve la luz del agente, las dos se
+                // solapan y nunca queda la pantalla sin luz.
+                .animation(model.isLevelShown && model.isPeekShown ? NotchAnimation.levelContentOut
+                                                                   : .easeIn(duration: 0.4),
+                           value: model.isLevelShown && model.isPeekShown)
                 .transition(.opacity)
         }
         ForEach(model.ripples) { ripple in
@@ -63,6 +100,13 @@ struct NotchEffectsView: View {
                 .animation(model.shapeAnimation, value: model.bodySize)
         }
     }
+}
+
+/// La forma del contorno de luz de los avisos y la bienvenida: tamaño y radios de las esquinas.
+private struct GlowShape: Equatable {
+    var size: CGSize
+    var top: CGFloat
+    var bottom: CGFloat
 }
 
 /// Una onda: cuándo empezó y de qué color.
@@ -74,22 +118,28 @@ struct NotchRipple: Identifiable, Equatable {
     let origin: CGSize
     let start = Date()
 
-    /// El centro de las líneas: el mismo color con un poco de luz, sin llegar a blanco.
+    /// El centro de las líneas: el mismo color con bastante luz, casi blanco.
     var core: Color {
         let base = NSColor(color).usingColorSpace(.sRGB)
-        return base?.blended(withFraction: 0.28, of: .white).map(Color.init(nsColor:)) ?? color
+        return base?.blended(withFraction: 0.5, of: .white).map(Color.init(nsColor:)) ?? color
     }
 
     /// Lo que tarda en cruzar la pantalla y salir por abajo.
-    static let duration: TimeInterval = 0.92
+    static let duration: TimeInterval = 1.3
     /// El contorno del notch queda encendido un rato después de que pasa el anillo.
-    static let lifetime: TimeInterval = 2.2
+    static let lifetime: TimeInterval = 3.0
+    /// Desde cuándo el contorno empieza a apagarse (la misma proporción de la vida de siempre).
+    static let outlineFadeStart: TimeInterval = lifetime * 0.61
 }
 
 /// El borde de luz: de qué color y si late (te necesita).
 struct NotchEdgeGlow: Equatable {
     let color: Color
     let pulses: Bool
+    /// Es la luz de la mascota (varios proveedores): usa los azules de la luz del volumen, que son los de
+    /// su misma familia y tan intensos como las demás. Un azul solo, aunque sea el mismo, se ve menos
+    /// vivo que un naranja (pesa menos a la vista), y por eso no sale de `LightFlow.tones`.
+    var isMascot = false
 }
 
 // MARK: - Onda
@@ -118,22 +168,23 @@ private struct RippleView: View, Animatable {
         }
     }
 
-    /// La "explosión": un anillo en forma de U, ancho y de fondo casi plano, que sale de debajo del
-    /// notch, se ensancha más que la pantalla y se va por abajo. Son tres hilos paralelos pegados (el
-    /// de afuera el más brillante) con un velo lechoso por dentro, como el borde de un vidrio.
+    /// La "explosión": un anillo en forma de cuenco, que nace pegado al notch con su ancho, baja a
+    /// velocidad casi constante y se ensancha cada vez más rápido hasta salirse de la pantalla por
+    /// los lados y por abajo. Son tres hilos finos paralelos (casi blancos en el centro) con un resplandor
+    /// tenue pegado a la línea; por dentro queda oscuro. Medido sobre un video de Glance (el notch de
+    /// regla): al principio mide lo mismo que el notch, a los ~0,13 s 1,4 veces y sigue creciendo.
     private func ring(_ graphics: inout GraphicsContext, size: CGSize, elapsed: Double) {
         let progress = elapsed / NotchRipple.duration
         guard progress > 0, progress < 1 else { return }
-        // Arranca rápido y apenas frena. Medido sobre la referencia: a la mitad del tiempo va por dos
-        // tercios de la pantalla.
-        let reach = 1 - pow(1 - progress, 1.2)
-        let width = size.width * (0.09 + 1.3 * reach)
-        let bottom = size.height * (0.04 + 1.11 * reach)
-        let radius = width * 0.3
+        let start = CGSize(width: notch.width * 1.1, height: notch.height + 22)
+        let width = start.width + (size.width * 1.4 - start.width) * pow(progress, 1.5)
+        let bottom = start.height + (size.height * 1.15 - start.height) * progress
+        // Casi la mitad del ancho: el fondo es una curva continua, no un rectángulo de esquinas.
+        let radius = width * 0.42
         let out = max(0, (progress - 0.72) / 0.28)
         let strength = min(1, progress / 0.05) * (1 - out * out * (3 - 2 * out))
         // Los hilos de adentro se separan apenas sale.
-        let apart = min(1, reach * 5)
+        let apart = min(1, progress * 5)
 
         func path(inset: CGFloat) -> Path {
             Self.bowl(centerX: size.width / 2, width: width - 2 * inset * apart, bottom: bottom - inset * apart,
@@ -149,26 +200,30 @@ private struct RippleView: View, Animatable {
                      style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
 
-        // El velo: por dentro, pegado al borde y desvanecido hacia el notch.
+        // El velo, apenas: por dentro, pegado al borde y desvanecido hacia el notch.
         var inside = outer
         inside.closeSubpath()
         var veil = graphics
         veil.clip(to: inside)
-        stroke(outer, ripple.color, 0.3, width: 230, blur: 55, in: veil)
-        stroke(outer, ripple.core, 0.1, width: 90, blur: 28, in: veil)
+        stroke(outer, ripple.color, 0.14, width: 150, blur: 45, in: veil)
+        stroke(outer, ripple.core, 0.05, width: 70, blur: 24, in: veil)
 
-        // El halo y la banda tenue entre los dos primeros hilos.
-        stroke(outer, ripple.color, 0.5, width: 34, blur: 18, in: graphics)
-        stroke(path(inset: 8), ripple.color, 0.3, width: 17, blur: 3, in: graphics)
+        // El resplandor pegado a la línea y la banda tenue entre los dos primeros hilos.
+        stroke(outer, ripple.color, 0.6, width: 34, blur: 15, in: graphics)
+        stroke(path(inset: 14), ripple.color, 0.3, width: 14, blur: 3, in: graphics)
 
-        stroke(outer, ripple.color, 0.95, width: 9, blur: 3.5, in: graphics)
-        stroke(outer, ripple.core, 1, width: 3.2, blur: 0.8, in: graphics)
-        stroke(path(inset: 15), ripple.color, 0.6, width: 6, blur: 2.5, in: graphics)
-        stroke(path(inset: 15), ripple.core, 0.7, width: 1.8, blur: 0.7, in: graphics)
-        stroke(path(inset: 29), ripple.color, 0.35, width: 1.4, blur: 1, in: graphics)
+        // Tres hilos finos y nítidos; el de afuera el más brillante, el centro casi blanco.
+        stroke(outer, ripple.color, 0.9, width: 6, blur: 2.5, in: graphics)
+        stroke(outer, ripple.core, 1, width: 2.4, blur: 0.6, in: graphics)
+        stroke(path(inset: 14), ripple.color, 0.7, width: 4.5, blur: 2, in: graphics)
+        stroke(path(inset: 14), ripple.core, 0.85, width: 1.6, blur: 0.6, in: graphics)
+        stroke(path(inset: 26), ripple.color, 0.45, width: 3, blur: 1.5, in: graphics)
+        stroke(path(inset: 26), ripple.core, 0.5, width: 1.1, blur: 0.5, in: graphics)
 
-        // Un destello en la curva de la izquierda, donde la luz se concentra.
+        // Destellos donde la luz se concentra, como en la referencia: la línea no brilla pareja.
         stroke(outer.trimmedPath(from: 0.27, to: 0.37), ripple.core, 0.8, width: 6, blur: 3, in: graphics)
+        stroke(outer.trimmedPath(from: 0.46, to: 0.53), ripple.core, 0.5, width: 5, blur: 3, in: graphics)
+        stroke(outer.trimmedPath(from: 0.67, to: 0.72), ripple.core, 0.5, width: 5, blur: 3, in: graphics)
     }
 
     /// Un color que va de tenue arriba (y = 0) a pleno abajo (`bottom`).
@@ -202,7 +257,7 @@ private struct RippleView: View, Animatable {
     /// enciende como un neón al salir la onda, se queda a pleno y se apaga suave al final.
     private func outlineFlash(_ graphics: inout GraphicsContext, size: CGSize, elapsed: Double) {
         guard elapsed > 0, elapsed < NotchRipple.lifetime else { return }
-        let out = max(0, (elapsed - 1.35) / (NotchRipple.lifetime - 1.35))
+        let out = max(0, (elapsed - NotchRipple.outlineFadeStart) / (NotchRipple.lifetime - NotchRipple.outlineFadeStart))
         let strength = min(1, elapsed / 0.06) * (1 - out * out * (3 - 2 * out))
         let path = EdgeGlowView.outline(width: size.width, notch: notch)
         graphics.neon(path, color: ripple.color, strength: strength)
@@ -279,6 +334,47 @@ extension GraphicsContext {
 
 // MARK: - Borde de luz
 
+/// El borde de luz del agente, con entrada y salida suaves. Cuando `glow` pasa a `nil` (el agente
+/// terminó, o llegó un nivel de volumen o brillo), la luz sigue montada mientras se apaga, en vez de
+/// desmontarse de golpe: así se cruza con la que entra, sin un hueco sin luz entre las dos.
+private struct AgentGlowLayer: View {
+    let glow: NotchEdgeGlow?
+    let notch: CGSize
+    let width: CGFloat
+    let resize: Animation
+
+    /// La última luz que hubo, para seguir dibujándola mientras se apaga.
+    @State private var held: NotchEdgeGlow?
+    @State private var releaseTask: Task<Void, Never>?
+
+    /// Se va suave; al volver entra rápido, para cubrir a la luz del nivel que se apaga.
+    private static let fadeOut = Animation.easeInOut(duration: 0.4)
+    private static let fadeIn = Animation.easeOut(duration: 0.4)
+
+    var body: some View {
+        ZStack {
+            if let shown = glow ?? held {
+                EdgeGlowView(glow: shown, notch: notch, width: width, resize: resize)
+                    .opacity(glow == nil ? 0 : 1)
+                    .transition(.opacity)
+            }
+        }
+        .animation(glow == nil ? Self.fadeOut : Self.fadeIn, value: glow == nil)
+        .onAppear { held = glow }
+        .onChange(of: glow) { _, new in
+            releaseTask?.cancel()
+            if let new {
+                held = new
+            } else {
+                releaseTask = Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if !Task.isCancelled { held = nil }
+                }
+            }
+        }
+    }
+}
+
 private struct EdgeGlowView: View {
     let glow: NotchEdgeGlow
     /// El cuerpo del notch cerrado (con sus alas, si están): la línea rodea esa forma.
@@ -288,10 +384,12 @@ private struct EdgeGlowView: View {
     let resize: Animation
 
     var body: some View {
-        let palette = LightFlow.tones(of: glow.color)
+        let palette = glow.isMascot
+            ? LevelGlowView.palette(.volume, capsOn: false, muted: false)
+            : LightFlow.tones(of: glow.color)
         ZStack {
             LevelSmokeView(screenWidth: width, notch: notch, progress: 1, color: palette[1])
-            TimelineView(.animation) { context in
+            TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
                 let time = context.date.timeIntervalSinceReferenceDate
                 // Si te necesita, la luz late.
                 let pulse = glow.pulses ? 0.45 + 0.55 * (sin(time * 4) + 1) / 2 : 1
@@ -312,6 +410,9 @@ private struct EdgeGlowView: View {
                             .blendMode(.plusLighter)
                     }
                 }
+                // En la GPU: pintados por CPU, estos trazos con degradado y desenfoque ocupaban la mitad
+                // del hilo principal y entrecortaban todo lo demás (por ejemplo, arrastrar una tarjeta).
+                .drawingGroup()
                 .opacity(pulse)
             }
         }
@@ -359,6 +460,11 @@ private struct EdgeGlowView: View {
 enum LightFlow {
     /// Cuánto tardan los colores en recorrer una vuelta.
     static let period: TimeInterval = 6
+
+    /// Cada cuánto se redibuja la luz que fluye y su humo. Se mueven muy despacio, y repintarlas en
+    /// cada fotograma (hasta 120 por segundo) llenaba el hilo principal: con el tendedero, arrastrar
+    /// una tarjeta iba a pocos fps.
+    static let frameInterval: TimeInterval = 1.0 / 30
 
     /// El degradado en una franja centrada en el notch (fuera de ella, el color del borde) y que se
     /// desliza hacia la derecha. Mide dos vueltas de la paleta, así la franja siempre queda cubierta.
@@ -549,7 +655,7 @@ private struct LevelSmokeView: View, Animatable {
     var body: some View {
         let line = EdgeGlowView.outline(width: screenWidth, notch: notch)
         let progress = progress
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             Canvas { graphics, _ in
                 guard progress > 0.01 else { return }

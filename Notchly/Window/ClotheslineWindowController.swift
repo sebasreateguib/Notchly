@@ -19,8 +19,6 @@ final class ClotheslineWindowController {
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var hoverSince: Date?
     private var awaySince: Date?
-    /// Desde cuándo el puntero está fuera de la pila desplegada.
-    private var outsidePileSince: Date?
     /// Al colgarse una captura, el tendedero entra solo un momento para mostrarla.
     private var peekUntil: Date?
     private var orderOutTask: Task<Void, Never>?
@@ -143,27 +141,21 @@ final class ClotheslineWindowController {
             return
         }
 
-        // Los clics solo los toma la ventana encima de una tarjeta; el resto pasa a las apps de abajo.
-        let local = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
-        panel.ignoresMouseEvents = !store.hitRects.values.contains { $0.contains(local) }
+        let pressed = NSEvent.pressedMouseButtons != 0
+        if !pressed, store.draggingID != nil { store.draggingID = nil }
 
-        // La pila desplegada se vuelve a plegar cuando el puntero se aleja de las tarjetas.
-        if store.isPileExpanded {
-            if cardsFrame(panel: panel).insetBy(dx: -30, dy: -30).contains(mouse) {
-                outsidePileSince = nil
-            } else {
-                let since = outsidePileSince ?? now
-                outsidePileSince = since
-                if now.timeIntervalSince(since) >= Self.retractDelay {
-                    store.isPileExpanded = false
-                    outsidePileSince = nil
-                }
-            }
+        // Los clics solo los toma la ventana encima de una tarjeta; el resto pasa a las apps de abajo.
+        // Mientras se arrastra una tarjeta no se toca: la ventana es la que lleva el arrastre. Y solo
+        // se asigna si cambia, para no llamar al servidor de ventanas 30 veces por segundo.
+        if store.draggingID == nil {
+            let local = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
+            let ignores = !store.hitRects.values.contains { $0.contains(local) }
+            if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
         }
 
         let peeking = peekUntil.map { now < $0 } ?? false
         // Arrastrando una tarjeta o con su menú abierto, el puntero puede salir sin querer esconderlo.
-        let busy = NSEvent.pressedMouseButtons != 0 || RunLoop.main.currentMode == .eventTracking
+        let busy = pressed || RunLoop.main.currentMode == .eventTracking
         if zone(on: screen, panel: panel).contains(mouse) || peeking || busy {
             awaySince = nil
         } else {
@@ -187,8 +179,6 @@ final class ClotheslineWindowController {
         awaySince = nil
         peekUntil = nil
         guard store.isRevealed else { return }
-        store.isPileExpanded = false
-        outsidePileSince = nil
         store.isRevealed = false
         panel?.ignoresMouseEvents = true
         orderOutTask?.cancel()
@@ -205,22 +195,29 @@ final class ClotheslineWindowController {
         reveal()
     }
 
-    /// El borde derecho de la pantalla, en la mitad de arriba y sin la barra de menús (ahí están los
-    /// iconos y el Centro de control).
+    /// Lo que mide, desde la barra de menús, el tramo del borde derecho que despliega el tendedero: arriba,
+    /// donde nace el cable. No crece con las tarjetas: con la columna llena ocuparía casi todo el borde.
+    private static let revealZoneHeight: CGFloat = 360
+
+    /// El tramo de arriba del borde derecho, sin la barra de menús (ahí están los iconos y el Centro de
+    /// control).
     private func isAtRightEdge(_ point: CGPoint, on screen: NSScreen) -> Bool {
-        let frame = screen.frame
-        return point.x >= frame.maxX - 2
-            && point.y >= frame.midY
-            && point.y < frame.maxY - menuBarHeight(screen)
+        let top = screen.frame.maxY - menuBarHeight(screen)
+        return point.x >= screen.frame.maxX - 2
+            && point.y >= top - Self.revealZoneHeight
+            && point.y < top
     }
 
-    /// Donde el puntero mantiene el tendedero a la vista: la columna principal, las tarjetas (también
-    /// las de la pila desplegada) y el borde por donde entró.
+    /// Donde el puntero mantiene el tendedero a la vista: la columna hasta la última tarjeta, las tarjetas
+    /// y el tramo del borde por donde entró. Debajo de las tarjetas ya no lo sostiene.
     private func zone(on screen: NSScreen, panel: NSPanel) -> CGRect {
         let frame = screen.frame
-        let column = CGRect(x: frame.maxX - ClotheslineLayout.columnWidth - 20, y: panel.frame.minY,
-                            width: ClotheslineLayout.columnWidth + 20, height: panel.frame.height)
-        let edge = CGRect(x: frame.maxX - 40, y: frame.midY, width: 41, height: frame.maxY - frame.midY)
+        let heights = store.visibleItems.map(ClotheslineLayout.cardHeight)
+        let cardsHeight = min(panel.frame.height, ClotheslineLayout.stack(heights).end + 20)
+        let column = CGRect(x: frame.maxX - ClotheslineLayout.columnWidth - 20, y: panel.frame.maxY - cardsHeight,
+                            width: ClotheslineLayout.columnWidth + 20, height: cardsHeight)
+        let top = frame.maxY - menuBarHeight(screen)
+        let edge = CGRect(x: frame.maxX - 40, y: top - Self.revealZoneHeight, width: 41, height: Self.revealZoneHeight)
         return column.union(edge).union(cardsFrame(panel: panel).insetBy(dx: -40, dy: -40))
     }
 
@@ -239,12 +236,10 @@ final class ClotheslineWindowController {
         let frame = screen.frame
         // Cuelga desde donde termina la barra de menús hasta abajo de la pantalla.
         let height = frame.maxY - menuBarHeight(screen) - screen.visibleFrame.minY
-        panel.setFrame(NSRect(x: frame.maxX - ClotheslineLayout.panelWidth, y: screen.visibleFrame.minY,
-                              width: ClotheslineLayout.panelWidth, height: height), display: false)
-        // El hilo principal deja su último lugar a la pila; los hilos extra se llenan enteros.
-        let perColumn = ClotheslineLayout.perColumn(height: height)
-        store.columnCapacity = perColumn
-        store.capacity = min(ClotheslineStore.maxItems, perColumn - 1 + ClotheslineLayout.maxExtraColumns * perColumn)
+        panel.setFrame(NSRect(x: frame.maxX - ClotheslineLayout.columnWidth, y: screen.visibleFrame.minY,
+                              width: ClotheslineLayout.columnWidth, height: height), display: false)
+        // Cuántas caben en el hilo; a la vista van como mucho `visibleLimit`.
+        store.columnCapacity = ClotheslineLayout.perColumn(height: height)
     }
 
     private func menuBarHeight(_ screen: NSScreen) -> CGFloat {

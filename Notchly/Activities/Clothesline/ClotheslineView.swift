@@ -25,14 +25,8 @@ enum ClotheslineLayout {
     static let edgeMargin: CGFloat = 28
     /// La columna principal, con lo que se inclinan las tarjetas y su sombra: lo que entra deslizándose.
     static let columnWidth = cardWidth + edgeMargin + 40
-    /// Entre un cable y el siguiente, cuando la pila se despliega.
-    static let columnSpacing = cardWidth + 26
-    /// Los cables que la pila despliega a la izquierda de la columna principal.
-    static let maxExtraColumns = 3
-    static let panelWidth = columnWidth + CGFloat(maxExtraColumns) * columnSpacing
-    static let pileHeight = photoMaxHeight + captionHeight + 2 * inset
     /// Lo que más puede ocupar una tarjeta en la columna (para saber cuántas caben).
-    static let maxSlot = pinDrop + pileHeight + gap
+    static let maxSlot = pinDrop + photoMaxHeight + captionHeight + 2 * inset + gap
 
     /// Dónde cuelga el hilo de la columna principal.
     static func ropeX(width: CGFloat) -> CGFloat { width - edgeMargin - cardWidth / 2 }
@@ -83,8 +77,8 @@ enum ClotheslineLayout {
 ///
 /// En oscuro los marcos son de grafito; en claro, blancos (se elige en Ajustes → Clothesline).
 ///
-/// Cuando el cable se llena, las más viejas se apilan en el último lugar ("+N"). Al pasar el puntero
-/// por la pila, se despliegan en más hilos hacia la izquierda.
+/// Solo cuelgan las 5 más nuevas (o las que quepan). Las demás esperan sin cargarse y salen una a una,
+/// al final del hilo, cuando se libera un lugar.
 struct ClotheslineView: View {
     let store: ClotheslineStore
     @Environment(\.colorScheme) private var colorScheme
@@ -93,39 +87,19 @@ struct ClotheslineView: View {
         GeometryReader { geo in
             let width = geo.size.width
             let ropeX = ClotheslineLayout.ropeX(width: width)
-            let ordered = Array(store.items.reversed())
-            let perColumn = store.columnCapacity
-            let overflow = ordered.count > perColumn
-            let front = overflow ? Array(ordered.prefix(perColumn - 1)) : ordered
-            let rest = overflow ? Array(ordered.dropFirst(perColumn - 1)) : []
-            let extra = store.isPileExpanded ? Self.chunks(rest, size: perColumn) : []
             ZStack(alignment: .topLeading) {
                 Veil(theme: GalleryTheme(colorScheme))
-                    .frame(width: ClotheslineLayout.columnWidth
-                        + CGFloat(extra.count) * ClotheslineLayout.columnSpacing)
+                    .frame(width: ClotheslineLayout.columnWidth)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .opacity(store.isRevealed ? 1 : 0)
-                ClotheslineColumn(items: front, pile: rest, x: ropeX, height: geo.size.height, store: store)
-                ForEach(extra.indices, id: \.self) { column in
-                    ClotheslineColumn(
-                        items: extra[column], pile: [],
-                        x: ropeX - CGFloat(column + 1) * ClotheslineLayout.columnSpacing,
-                        height: geo.size.height, store: store
-                    )
-                    .transition(.offset(x: 40).combined(with: .opacity))
-                }
+                ClotheslineColumn(items: store.visibleItems, x: ropeX, height: geo.size.height, store: store)
             }
             .frame(width: width, height: geo.size.height, alignment: .topLeading)
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.items.map(\.id))
-            .animation(.spring(response: 0.4, dampingFraction: 0.82), value: store.isPileExpanded)
+            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.visibleItems.map(\.id))
             .offset(x: store.isRevealed ? 0 : ClotheslineLayout.columnWidth + 10)
             .animation(store.isRevealed ? .spring(response: 0.5, dampingFraction: 0.85) : .easeIn(duration: 0.25),
                        value: store.isRevealed)
         }
-    }
-
-    private static func chunks(_ items: [ClotheslineItem], size: Int) -> [[ClotheslineItem]] {
-        stride(from: 0, to: items.count, by: max(1, size)).map { Array(items[$0..<min($0 + size, items.count)]) }
     }
 }
 
@@ -186,10 +160,9 @@ private struct Veil: View {
 
 // MARK: - Columna
 
-/// Un cable con sus tarjetas y, si hace falta, la pila al final.
+/// Un cable con sus tarjetas.
 private struct ClotheslineColumn: View {
     let items: [ClotheslineItem]
-    let pile: [ClotheslineItem]
     let x: CGFloat
     let height: CGFloat
     let store: ClotheslineStore
@@ -197,9 +170,10 @@ private struct ClotheslineColumn: View {
 
     var body: some View {
         let theme = GalleryTheme(colorScheme)
-        let heights = items.map(ClotheslineLayout.cardHeight) + (pile.isEmpty ? [] : [ClotheslineLayout.pileHeight])
+        let heights = items.map(ClotheslineLayout.cardHeight)
         let stack = ClotheslineLayout.stack(heights)
-        let cableEnd = stack.end + 30
+        // El cable termina detrás de la última tarjeta: no sobresale por debajo.
+        let cableEnd = max(0, stack.end - 6)
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 Cable(x: x, length: cableEnd)
@@ -228,13 +202,6 @@ private struct ClotheslineColumn: View {
                                             removal: .opacity))
                     // La que cae pasa por delante de las de abajo.
                     .zIndex(store.fallingIDs.contains(item.id) ? 1 : 0)
-            }
-
-            if !pile.isEmpty {
-                ClotheslinePile(items: pile, store: store)
-                    .frame(width: ClotheslineLayout.cardWidth, alignment: .top)
-                    .offset(x: x - ClotheslineLayout.cardWidth / 2, y: stack.tops[items.count])
-                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -276,70 +243,6 @@ private struct CableStrands: Shape {
             path.addLine(to: CGPoint(x: x + 1.25, y: y))
         }
         return path
-    }
-}
-
-// MARK: - Pila
-
-/// Las tarjetas que ya no caben en el hilo, apiladas, con cuántas son. Al pasar el puntero (o con
-/// un clic) se despliegan en más hilos.
-private struct ClotheslinePile: View {
-    /// De la más nueva a la más vieja.
-    let items: [ClotheslineItem]
-    let store: ClotheslineStore
-    @State private var isHovering = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let theme = GalleryTheme(colorScheme)
-        let shape = RoundedRectangle(cornerRadius: ClotheslineLayout.radius, style: .continuous)
-        let dim = store.isPileExpanded ? 0.15 : 0.0
-        VStack(spacing: ClotheslineLayout.pinDrop - ClotheslineLayout.clipHeight) {
-            MetalClip()
-                .zIndex(1)
-            ZStack(alignment: .top) {
-                // Las de atrás asoman un poco, torcidas, como un montón de fotos.
-                ForEach(Array((1..<max(1, min(3, items.count))).reversed()), id: \.self) { layer in
-                    PrintFrame()
-                        .frame(width: ClotheslineLayout.cardWidth, height: ClotheslineLayout.pileHeight)
-                        .rotationEffect(.degrees(layer % 2 == 0 ? 4 : -4.5), anchor: .top)
-                        .offset(y: CGFloat(layer) * 4)
-                }
-                if let first = items.first {
-                    FramedPrint(item: first, contentHeight: ClotheslineLayout.photoMaxHeight)
-                        .overlay(shape.fill(theme.isDark ? Color.black.opacity(0.5 + dim)
-                                                         : Color.white.opacity(0.65 + dim)))
-                        .overlay {
-                            VStack(spacing: 2) {
-                                Text("+\(items.count)")
-                                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                                Image(systemName: store.isPileExpanded ? "chevron.right" : "chevron.left")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .opacity(0.7)
-                            }
-                            .foregroundStyle(theme.title)
-                            // Su propia placa: lo de atrás (texto o foto) no compite con el número.
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(theme.frameFill[0]))
-                            .overlay(Capsule().strokeBorder(theme.frameEdge, lineWidth: 0.5))
-                            .shadow(color: theme.shadow.opacity(theme.shadowOpacity.mid), radius: 6, y: 3)
-                        }
-                }
-            }
-            .scaleEffect(isHovering ? 1.04 : 1, anchor: .top)
-        }
-        .rotationEffect(.degrees(-0.8), anchor: .top)
-        .contentShape(Rectangle())
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-            store.hitRects[ClotheslineStore.pileID] = frame.insetBy(dx: -14, dy: -14)
-        }
-        .onHover { hovering in
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isHovering = hovering }
-            if hovering { store.isPileExpanded = true }
-        }
-        .onTapGesture { store.isPileExpanded.toggle() }
-        .onDisappear { store.hitRects[ClotheslineStore.pileID] = nil }
     }
 }
 
@@ -393,7 +296,14 @@ private struct ClotheslineCard: View {
             if hovering { swing(strength: 0.35) }
         }
         .onTapGesture { store.copy(item) }
-        .onDrag { dragProvider }
+        .onDrag {
+            store.draggingID = item.id
+            return dragProvider
+        } preview: {
+            // Plana y derecha: sin sombras ni vaivén, se dibuja una sola vez y se mueve suave.
+            FramedPrint(item: item, contentHeight: ClotheslineLayout.contentHeight(item), shadows: false)
+                .environment(\.colorScheme, colorScheme)
+        }
         .contextMenu {
             Button("Copy") { store.copy(item) }
             Button(item.kind == .link ? "Open Link" : "Open") { store.open(item) }
@@ -412,6 +322,9 @@ private struct ClotheslineCard: View {
             // La columna entra hacia la izquierda: la parte de abajo se queda atrás, a la derecha.
             if revealed { swing(strength: -0.9, delay: 0.08 + Double(index) * 0.06) }
             setSwaying(revealed)
+        }
+        .onChange(of: store.draggingID) { _, dragging in
+            setSwaying(store.isRevealed && dragging == nil)
         }
         .onDisappear { store.hitRects[item.id] = nil }
         // Al quitarla se suelta y cae, cada vez más rápido y girando un poco.
@@ -502,6 +415,7 @@ private struct ClotheslineCard: View {
 private struct FramedPrint: View {
     let item: ClotheslineItem
     let contentHeight: CGFloat
+    var shadows = true
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
@@ -514,7 +428,7 @@ private struct FramedPrint: View {
                 .frame(width: ClotheslineLayout.contentWidth, height: ClotheslineLayout.captionHeight)
         }
         .padding(ClotheslineLayout.inset)
-        .background(PrintFrame())
+        .background(PrintFrame(shadows: shadows))
     }
 }
 
@@ -597,12 +511,13 @@ private struct CardCaption: View {
 
 /// El marco de la pieza, con sus sombras en capas.
 private struct PrintFrame: View {
+    var shadows = true
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let theme = GalleryTheme(colorScheme)
         let shape = RoundedRectangle(cornerRadius: ClotheslineLayout.radius, style: .continuous)
-        let opacity = theme.shadowOpacity
+        let opacity = shadows ? theme.shadowOpacity : (near: 0, mid: 0, far: 0)
         shape
             .fill(LinearGradient(colors: theme.frameFill, startPoint: .top, endPoint: .bottom))
             .overlay(
@@ -613,9 +528,9 @@ private struct PrintFrame: View {
             )
             .overlay(shape.inset(by: -0.25).stroke(theme.frameEdge, lineWidth: 0.5))
             .compositingGroup()
-            .shadow(color: theme.shadow.opacity(opacity.near), radius: 2, y: 2)
-            .shadow(color: theme.shadow.opacity(opacity.mid), radius: 7, y: 6)
-            .shadow(color: theme.shadow.opacity(opacity.far), radius: 16, y: 14)
+            .shadow(color: theme.shadow.opacity(opacity.near), radius: shadows ? 2 : 0, y: 2)
+            .shadow(color: theme.shadow.opacity(opacity.mid), radius: shadows ? 7 : 0, y: 6)
+            .shadow(color: theme.shadow.opacity(opacity.far), radius: shadows ? 16 : 0, y: 14)
     }
 }
 

@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Lo que te queda de cada proveedor de IA (Claude, Codex, Cursor…). De cada uno se muestra su ventana
 /// más corta (la de 5 horas; si el plan no tiene, la que haya): a la izquierda cuál es, a la derecha
-/// cuánto queda y cuándo se reinicia, y debajo una barra a lo ancho que se vacía. Debajo, la semanal
-/// igual pero más chica, con una barra fina y tenue. Todo sale
+/// cuánto queda y cuándo se reinicia, y debajo una barra a lo ancho que se vacía. La semanal y lo demás
+/// se ven al tocar el proveedor (ProviderDetailView). Todo sale
 /// de archivos del disco (ver `UsageReaders`); lo que un proveedor no deja ahí, no se muestra.
 struct ProviderLimitsView: View {
     enum Style {
@@ -15,6 +15,8 @@ struct ProviderLimitsView: View {
 
     let usage: ProviderUsageService
     let style: Style
+    /// Se tocó un proveedor: se abre su detalle (ProviderDetailView).
+    var onSelect: (AgentKind) -> Void = { _ in }
 
     var body: some View {
         // El reinicio se cuenta hacia atrás: se repinta cada medio minuto.
@@ -30,13 +32,17 @@ struct ProviderLimitsView: View {
                         }
                         if withLimits.count == 1, let only = withLimits.first {
                             // Uno solo: a lo ancho, como «5-hour window … 62% left · resets in 2h 13m».
-                            LimitMeter(provider: only.provider, window: only.window, density: .full)
+                            ProviderButton(agent: only.provider.agent, action: onSelect) {
+                                LimitMeter(provider: only.provider, window: only.window, density: .full)
+                            }
                         } else if !withLimits.isEmpty {
                             // Varios: en columnas, cada uno con su nombre y su barra.
                             HStack(alignment: .top, spacing: 16) {
                                 ForEach(withLimits, id: \.provider.id) { item in
-                                    LimitMeter(provider: item.provider, window: item.window,
-                                               density: withLimits.count == 2 ? .column : .narrow)
+                                    ProviderButton(agent: item.provider.agent, action: onSelect) {
+                                        LimitMeter(provider: item.provider, window: item.window,
+                                                   density: withLimits.count == 2 ? .column : .narrow)
+                                    }
                                 }
                             }
                         } else if let missing = usage.providers.first(where: { $0.limits == .needsConnection || $0.limitsNote != nil }) {
@@ -49,10 +55,12 @@ struct ProviderLimitsView: View {
                             note("No AI providers found on this Mac.")
                         } else {
                             ForEach(usage.providers) { provider in
-                                if let window = Self.primary(of: provider) {
-                                    LimitMeter(provider: provider, window: window, density: .named)
-                                } else {
-                                    MissingLimits(provider: provider)
+                                ProviderButton(agent: provider.agent, action: onSelect) {
+                                    if let window = Self.primary(of: provider) {
+                                        LimitMeter(provider: provider, window: window, density: .named)
+                                    } else {
+                                        MissingLimits(provider: provider)
+                                    }
                                 }
                             }
                         }
@@ -81,6 +89,31 @@ struct ProviderLimitsView: View {
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.white.opacity(0.4))
             .lineLimit(1)
+    }
+}
+
+/// Hace tocable lo de un proveedor: al pasar el cursor se enmarca con un fondo tenue, y al tocarlo se abre
+/// su detalle. El fondo sobresale por fuera del contenido para no moverlo de su sitio.
+private struct ProviderButton<Content: View>: View {
+    let agent: AgentKind
+    let action: (AgentKind) -> Void
+    @ViewBuilder let content: Content
+    @State private var hovering = false
+
+    var body: some View {
+        Button { action(agent) } label: {
+            content
+                .padding(.horizontal, 5)
+                .padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(.white.opacity(hovering ? 0.07 : 0)))
+                .padding(.horizontal, -5)
+                .padding(.vertical, -3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.smooth(duration: 0.15), value: hovering)
     }
 }
 
@@ -120,19 +153,10 @@ private struct LimitMeter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // La ventana de 5 horas: cuánto queda, cuándo se reinicia y una barra gruesa.
+            // La ventana más corta: cuánto queda, cuándo se reinicia y una barra gruesa.
             line(title: title, value: value(window), reset: reset(window), size: 11, tint: LimitStyle.textTint(window.left))
             bar(left: window.left, height: 4, fill: LimitStyle.barTint(window.left), track: 0.1)
                 .padding(.top, 5)
-            // La semanal, debajo: lo mismo, más chico y con una barra fina y tenue.
-            if let other {
-                line(title: otherTitle(other), value: value(other), reset: reset(other), size: 10,
-                     tint: other.left < 30 ? LimitStyle.textTint(other.left) : .white.opacity(0.7))
-                    .padding(.top, 6)
-                bar(left: other.left, height: 2.5,
-                    fill: other.left < 30 ? LimitStyle.textTint(other.left) : .white.opacity(0.5), track: 0.07)
-                    .padding(.top, 4)
-            }
         }
         .help(helpText)
     }
@@ -180,12 +204,6 @@ private struct LimitMeter: View {
         }
     }
 
-    /// «Weekly window» a lo ancho, «week» en columnas.
-    private func otherTitle(_ other: UsageWindow) -> String {
-        if wide { return LimitStyle.windowName(other.label) }
-        return other.label == "7d" ? "week" : other.label
-    }
-
     /// «62% left» a lo ancho, «62%» en columnas.
     private func value(_ window: UsageWindow) -> String {
         wide ? "\(window.left)% left" : "\(window.left)%"
@@ -200,11 +218,6 @@ private struct LimitMeter: View {
         case .narrow: text = ""
         }
         return text.isEmpty ? "" : " · \(text)"
-    }
-
-    /// La otra ventana (la semanal), si la hay.
-    private var other: UsageWindow? {
-        provider.windows.filter { $0.id != window.id }.max { $0.minutes < $1.minutes }
     }
 
     private var helpText: String {
@@ -332,12 +345,23 @@ enum LimitFormat {
         }
     }
 
-    /// 1 234 → «1.2K», 8 383 932 → «8.4M».
+    /// 1 234 → «1.2K», 8 383 932 → «8.4M», 1 452 000 000 → «1.45B».
     static func compact(_ number: Int) -> String {
         switch number {
         case ..<1_000: "\(number)"
         case ..<1_000_000: String(format: "%.1fK", Double(number) / 1_000)
-        default: String(format: "%.1fM", Double(number) / 1_000_000)
+        case ..<1_000_000_000: String(format: "%.1fM", Double(number) / 1_000_000)
+        default: String(format: "%.2fB", Double(number) / 1_000_000_000)
+        }
+    }
+
+    /// 2 700 s → «45m», 11 700 s → «3h 15m»; menos de un minuto, «<1m».
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds / 60)
+        switch minutes {
+        case ..<1: return "<1m"
+        case ..<60: return "\(minutes)m"
+        default: return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h \(minutes % 60)m"
         }
     }
 }

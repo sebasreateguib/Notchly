@@ -33,6 +33,7 @@ final class NotchWindowController {
         contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff",
         byReference: true)
     private let battery = BatteryService()
+    private let usageLimits = UsageLimitMonitor()
     /// Caps Lock activado o desactivado, y texto o imágenes copiados, para avisar en el notch.
     private let capsLock = CapsLockMonitor()
     private let copyMonitor = CopyMonitor()
@@ -56,6 +57,7 @@ final class NotchWindowController {
         mediaKeysTimer?.invalidate()
         mediaKeys.stop()
         battery.stop()
+        usageLimits.stop()
         capsLock.stop()
         copyMonitor.stop()
         keyNotices.stop()
@@ -89,6 +91,11 @@ final class NotchWindowController {
                 space.moveExclusively(effectsPanel)
             }
         }
+    }
+
+    /// La bienvenida: «hello» escribiéndose en una tarjeta que crece del notch.
+    func showWelcome() {
+        model.showWelcome()
     }
 
     func show() {
@@ -154,6 +161,10 @@ final class NotchWindowController {
             self?.model.showBatteryAlert(.lowPower, fraction)
         }
         battery.start()
+        usageLimits.onThreshold = { [weak self] notice in
+            self?.model.showUsageLimit(notice) ?? false
+        }
+        usageLimits.start()
         capsLock.onChange = { [weak self] isOn in
             self?.model.showCapsLock(isOn)
         }
@@ -305,7 +316,7 @@ final class NotchWindowController {
     /// Con el clic de Notchly prendido ya suena ese.
     private func playVolumeFeedback(inverted: Bool) {
         let enabled = UserDefaults.standard.integer(forKey: "com.apple.sound.beep.feedback") == 1
-        guard !NotchSettings.levelClick, enabled != inverted else { return }
+        guard !NotchSettings.levelClick, enabled != inverted, SoundSilence.allowsLevelClick(brightness: false) else { return }
         volumeFeedback?.stop()
         volumeFeedback?.play()
     }
@@ -355,6 +366,12 @@ final class NotchWindowController {
         case "charge": model.showCharge(value ?? 0.64)
         case "lowbattery": model.showBatteryAlert(.lowBattery, value ?? 0.2)
         case "lowpower": model.showBatteryAlert(.lowPower, value ?? 0.35)
+        case "usage80":
+            model.showUsageLimit(UsageLimitNotice(agent: .claude, usedPercent: 82, resetsAt: .now + 4_320, windowLabel: "5h"))
+        case "usage90":
+            model.showUsageLimit(UsageLimitNotice(agent: .codex, usedPercent: 91, resetsAt: .now + 2_700, windowLabel: "5h"))
+        case "usagelimit":
+            model.showUsageLimit(UsageLimitNotice(agent: .claude, usedPercent: 100, resetsAt: .now + 3_120, windowLabel: "5h"))
         case "capslockon": model.showCapsLock(true)
         case "capslockoff": model.showCapsLock(false)
         case "copytext": model.showCopied(.text)
@@ -364,6 +381,7 @@ final class NotchWindowController {
         case "copyimage":
             let thumbnail = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: nil) ?? NSImage()
             model.showCopied(.image(thumbnail))
+        case "welcome": model.showWelcome()
         case "track": model.simulateTrackChange()
         case "download": simulateDownload()
         case "agentdone": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .done))

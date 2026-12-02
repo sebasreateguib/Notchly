@@ -25,6 +25,8 @@ enum NotchAnimation {
     }
     /// Cuánto se queda la tarjeta de la descarga terminada.
     static let downloadCardHold: Duration = .seconds(3.8)
+    /// Cuánto se queda la bienvenida: lo que tarda en escribirse «hello» y un rato para verlo.
+    static let welcomeHold: Duration = .seconds(4.4)
     /// Al conectar el cargador, la luz se llena desde la izquierda hasta la carga, sin pasarse.
     static let chargeFill = Animation.spring(response: 0.85, dampingFraction: 1)
     /// Cuánto se queda el aviso de carga a la vista, para que la luz termine de llenarse.
@@ -33,6 +35,8 @@ enum NotchAnimation {
     static let noticeHold: Duration = .seconds(1.6)
     /// Cuánto se queda el aviso de carga baja o de modo de bajo consumo.
     static let batteryAlertHold: Duration = .seconds(3.5)
+    /// Cuánto se queda la tarjeta del límite de uso de un agente (80 %, 90 %, agotado): hay que leerla.
+    static let usageCardHold: Duration = .seconds(6.5)
     /// Al conectar el cargador, macOS cambia el brillo solo. Durante este tiempo (segundos) esos
     /// cambios no se muestran, para que no tapen el aviso de carga.
     static let chargeBrightnessQuiet: TimeInterval = 4.5

@@ -210,22 +210,38 @@ final class NotchViewModel {
     /// Hay algo en vivo para las alas del notch cerrado: música o un agente trabajando.
     var hasLiveActivity: Bool {
         music.showsLiveActivity || agents.isActive || level != nil || !unseenFinishes.isEmpty
-            || hasDownloadActivity
+            || hasDownloadActivity || usageCard != nil
     }
 
     // MARK: - Sin light mode: la cápsula y la tarjeta (NotchIslandView)
 
-    /// La vista lo mantiene al día con Ajustes.
+    /// Build mode (se llamó «light mode»; el nombre interno y la clave de Ajustes se quedaron). La vista lo
+    /// mantiene al día con Ajustes.
     var isLightMode = NotchSettings.lightMode
     /// La descarga en curso.
     private(set) var download: DownloadActivity?
     /// La tarjeta del archivo que acaba de bajar.
     private(set) var downloadCard: FinishedDownload?
+    /// La tarjeta del límite de uso de un agente.
+    private(set) var usageCard: UsageLimitNotice?
+    /// La última tarjeta del límite y cuándo salió: su luz (Build mode) se apaga sola con el tiempo,
+    /// y no se borra al irse la tarjeta para que no se corte de golpe mientras se recoge.
+    private(set) var usageGlow: UsageLimitNotice?
+    private(set) var usageGlowStart = Date.distantPast
+    private var usageCardTask: Task<Void, Never>?
+    /// La tarjeta de «hello» al abrir la app.
+    private(set) var showsWelcome = false
+    /// Cuándo empezó la bienvenida: su luz arranca de nuevo con cada una.
+    private(set) var welcomeStart = Date()
     private var cardTask: Task<Void, Never>?
 
     /// Lo que va en la cápsula o en la tarjeta, por orden de importancia. Con light mode, nada: ahí
     /// van las alas y la luz. El volumen, el brillo y la luz del teclado tampoco: tienen su barra.
     var island: NotchIsland? {
+        // La bienvenida sale en los dos modos.
+        if showsWelcome { return .welcome }
+        // El límite de uso también sale en los dos modos: es para leerlo, no un destello.
+        if let usageCard { return .usageLimit(usageCard) }
         guard !isLightMode else { return nil }
         if let level = visibleLevel { return level.isAdjustable ? nil : .level(level) }
         if let downloadCard { return .downloaded(downloadCard) }
@@ -239,7 +255,7 @@ final class NotchViewModel {
     private var hasDownloadActivity: Bool { !isLightMode && (download != nil || downloadCard != nil) }
 
     /// Hay algo que mantiene las alas afuera cuando se va un aviso.
-    private var keepsPeek: Bool { music.showsLiveActivity || agents.isActive || hasDownloadActivity }
+    private var keepsPeek: Bool { music.showsLiveActivity || agents.isActive || hasDownloadActivity || usageCard != nil }
 
     func downloadChanged(_ activity: DownloadActivity?) {
         let appears = download == nil && activity != nil
@@ -280,8 +296,44 @@ final class NotchViewModel {
         }
     }
 
+    /// Al abrir la app: el notch crece en una tarjeta donde se escribe «hello», y se recoge.
+    func showWelcome() {
+        guard state == .closed, !isFileDragActive, !showsWelcome else { return }
+        cardTask?.cancel()
+        welcomeStart = Date()
+        shapeAnimation = NotchAnimation.islandMorph
+        withAnimation(NotchAnimation.islandMorph) {
+            showsWelcome = true
+            cancelTrackBanner()
+        }
+        if !isPeekShown || !isPeekContentVisible {
+            peekTask?.cancel()
+            showPeek()
+        }
+        cardTask = Task { [weak self] in
+            try? await Task.sleep(for: NotchAnimation.welcomeHold)
+            guard !Task.isCancelled else { return }
+            await self?.hideWelcome()
+        }
+    }
+
+    private func hideWelcome() async {
+        let collapses = state == .closed && level == nil && download == nil && downloadCard == nil && usageCard == nil
+            && !music.showsLiveActivity && !agents.isActive && unseenFinishes.isEmpty
+        shapeAnimation = NotchAnimation.islandCollapse
+        if collapses {
+            withAnimation(NotchAnimation.levelContentOut) { isPeekContentVisible = false }
+            withAnimation(NotchAnimation.islandCollapse) { isPeekShown = false }
+            try? await Task.sleep(for: NotchAnimation.levelClearDelay)
+            guard !Task.isCancelled else { return }
+            showsWelcome = false
+        } else {
+            withAnimation(NotchAnimation.islandCollapse) { showsWelcome = false }
+        }
+    }
+
     private func hideDownloadCard() async {
-        let collapses = state == .closed && level == nil && download == nil
+        let collapses = state == .closed && level == nil && download == nil && usageCard == nil
             && !music.showsLiveActivity && !agents.isActive && unseenFinishes.isEmpty
         shapeAnimation = NotchAnimation.islandCollapse
         if collapses {
@@ -293,6 +345,51 @@ final class NotchViewModel {
             downloadCard = nil
         } else {
             withAnimation(NotchAnimation.islandCollapse) { downloadCard = nil }
+        }
+    }
+
+    /// El límite de la sesión de un agente pasó el 80 %, el 90 % o se acabó: el notch crece en una
+    /// tarjeta que dice cuánto queda y cuándo se reinicia. Devuelve si se mostró: con el notch abierto
+    /// (o arrastrando un archivo) no, y UsageLimitMonitor lo vuelve a intentar en la próxima lectura.
+    @discardableResult
+    func showUsageLimit(_ notice: UsageLimitNotice) -> Bool {
+        guard NotchSettings.usageLimitAlertsEnabled else { return true }
+        guard state == .closed, !isFileDragActive else { return false }
+        if NotchSettings.haptics {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+        usageCardTask?.cancel()
+        shapeAnimation = NotchAnimation.islandMorph
+        usageGlow = notice
+        usageGlowStart = Date()
+        withAnimation(NotchAnimation.islandMorph) {
+            usageCard = notice
+            cancelTrackBanner()
+        }
+        if !isPeekShown || !isPeekContentVisible {
+            peekTask?.cancel()
+            showPeek()
+        }
+        usageCardTask = Task { [weak self] in
+            try? await Task.sleep(for: NotchAnimation.usageCardHold)
+            guard !Task.isCancelled else { return }
+            await self?.hideUsageCard()
+        }
+        return true
+    }
+
+    private func hideUsageCard() async {
+        let collapses = state == .closed && level == nil && download == nil && downloadCard == nil
+            && !showsWelcome && !music.showsLiveActivity && !agents.isActive && unseenFinishes.isEmpty
+        shapeAnimation = NotchAnimation.islandCollapse
+        if collapses {
+            withAnimation(NotchAnimation.levelContentOut) { isPeekContentVisible = false }
+            withAnimation(NotchAnimation.islandCollapse) { isPeekShown = false }
+            try? await Task.sleep(for: NotchAnimation.levelClearDelay)
+            guard !Task.isCancelled else { return }
+            usageCard = nil
+        } else {
+            withAnimation(NotchAnimation.islandCollapse) { usageCard = nil }
         }
     }
 
@@ -327,6 +424,8 @@ final class NotchViewModel {
     private(set) var isTrackBannerTextVisible = false
     private(set) var trackBannerText = ""
     private var trackBannerTask: Task<Void, Never>?
+    /// Cuándo cambió la canción por última vez: arranca la luz del contorno (Build mode).
+    private(set) var trackLightStart = Date.distantPast
 
     /// Lo llama la vista cuando cambia la canción (al retroceder, avanzar o empezar una nueva).
     func trackChanged(_ nowPlaying: NowPlaying?) {
@@ -335,6 +434,7 @@ final class NotchViewModel {
         else { return }
 
         let text = nowPlaying.artist.map { "\(nowPlaying.title) — \($0)" } ?? nowPlaying.title
+        trackLightStart = Date()
         let wasShown = isTrackBannerShown
         trackBannerTask?.cancel()
         trackBannerText = text
@@ -482,7 +582,9 @@ final class NotchViewModel {
         // La línea de luz solo se mueve con el volumen y el brillo: un clic por cada paso.
         if newLevel.kind == .volume || newLevel.kind == .brightness {
             let moved = level?.kind != newLevel.kind || abs((level?.fraction ?? -1) - newLevel.fraction) > 0.001
-            if moved, NotchSettings.levelClick { LevelClickPlayer.play(fraction: newLevel.fraction) }
+            if moved, NotchSettings.levelClick, SoundSilence.allowsLevelClick(brightness: newLevel.kind == .brightness) {
+                LevelClickPlayer.play(fraction: newLevel.fraction)
+            }
         }
         if newLevel.isBatteryAlert, NotchSettings.haptics {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -549,7 +651,8 @@ final class NotchViewModel {
     var bodySize: CGSize {
         switch state {
         case .open:
-            return NotchGeometry.openSize(notchHeight: notchSize.height, tab: tab)
+            return NotchGeometry.openSize(notchHeight: notchSize.height, tab: tab,
+                                          agentsExpanded: agentsExpanded && tab == .agents)
         case .closed:
             if isSystemHUDShown {
                 return CGSize(width: notchSize.width + NotchGeometry.systemHUDExtraWidth,
@@ -557,7 +660,9 @@ final class NotchViewModel {
             }
             let growth = isHovering ? NotchGeometry.hoverGrowth : .zero
             if let island = shownIsland {
-                let size = island.isCard
+                let size = island == .welcome ? NotchGeometry.welcomeCardSize(notch: notchSize)
+                    : island.key == "usageLimit" ? NotchGeometry.usageCardSize(notch: notchSize)
+                    : island.isCard
                     ? NotchGeometry.islandCardSize(notch: notchSize)
                     : CGSize(width: NotchGeometry.islandCompactWidth(notch: notchSize), height: notchSize.height)
                 return CGSize(width: size.width + growth.width, height: size.height + growth.height)
@@ -595,6 +700,15 @@ final class NotchViewModel {
         tabs.filter { $0.side == side }
     }
 
+    /// El área de agentes muestra el detalle de un proveedor: el notch abierto crece para que quepa.
+    /// La vista de agentes lo prende y lo apaga; al cambiar de área o cerrar, se apaga solo.
+    private(set) var agentsExpanded = false
+
+    func setAgentsExpanded(_ expanded: Bool) {
+        guard agentsExpanded != expanded else { return }
+        withAnimation(NotchAnimation.tabSwitch) { agentsExpanded = expanded }
+    }
+
     func select(_ newTab: NotchTab) {
         guard tabs.contains(newTab) else { return }
         chosenTab = newTab
@@ -605,7 +719,10 @@ final class NotchViewModel {
     private func show(_ newTab: NotchTab) {
         guard newTab != tab, tabs.contains(newTab) else { return }
         tabDirection = newTab.rawValue > tab.rawValue ? 1 : -1
-        withAnimation(NotchAnimation.tabSwitch) { tab = newTab }
+        withAnimation(NotchAnimation.tabSwitch) {
+            tab = newTab
+            if newTab != .agents { agentsExpanded = false }
+        }
     }
 
     /// Pasa a la pestaña de al lado (1: siguiente, -1: anterior).
@@ -768,9 +885,17 @@ final class NotchViewModel {
     /// El borde de luz: mientras un agente trabaja (en su color) o te necesita (amarillo, latiendo).
     /// Solo con el notch cerrado.
     var edgeGlow: NotchEdgeGlow? {
-        guard NotchSettings.edgeGlowEnabled, state == .closed, level == nil, agents.isActive,
+        // `isLevelShown` y no `level == nil`: `level` sigue puesto mientras la forma se recoge, y la luz
+        // del agente tiene que volver en cuanto la del nivel empieza a irse, no un segundo después.
+        guard NotchSettings.edgeGlowEnabled, state == .closed, !isLevelShown, agents.isActive,
               let session = agents.current else { return nil }
-        if session.state == .waiting { return NotchEdgeGlow(color: .yellow, pulses: true) }
+        // Con agentes de varios proveedores sale la mascota, y la luz parte de su azul, con el mismo estilo que las demás. Si alguno te
+        // espera sigue siendo amarilla y late: eso es lo que no se puede pasar por alto.
+        let mixed = agents.isMixedTeam
+        if mixed ? agents.teamState == .waiting : session.state == .waiting {
+            return NotchEdgeGlow(color: .yellow, pulses: true)
+        }
+        if mixed { return NotchEdgeGlow(color: NotchMascot.blue, pulses: false, isMascot: true) }
         return NotchEdgeGlow(color: session.agent.color, pulses: false)
     }
 
@@ -779,7 +904,7 @@ final class NotchViewModel {
     @discardableResult
     private func rippleIfNeeded(for alert: AgentAlert) -> Bool {
         guard NotchSettings.rippleEnabled, alert.kind != .waiting else { return false }
-        let color = alert.kind == .error ? Color.red : (agents.sessions[alert.sessionID]?.agent.color ?? .white)
+        let color = alert.kind == .error ? Color.red : (agents.sessions[alert.sessionID]?.agent.burstColor ?? .white)
         let ripple = NotchRipple(color: color, origin: bodySize)
         ripples.append(ripple)
         Task { [weak self] in
@@ -886,6 +1011,12 @@ final class NotchViewModel {
         finishNotices.removeAll()
         // La tarjeta de la descarga ya cumplió: al cerrar no vuelve.
         cardTask?.cancel()
+        // Pasaste el cursor por la tarjeta del límite: se abre en el área de agentes, con el uso.
+        if usageCard != nil {
+            usageCardTask?.cancel()
+            tabDirection = tab.rawValue < NotchTab.agents.rawValue ? 1 : -1
+            tab = .agents
+        }
         transition += 1
         let current = transition
         // El contenido de las alas se va primero; la forma crece vacía.
@@ -896,6 +1027,8 @@ final class NotchViewModel {
             state = .open
             isPeekShown = false
             downloadCard = nil
+            showsWelcome = false
+            usageCard = nil
         }
         // El contenido entra en una tarea aparte: si la que abrió se cancela a mitad de camino (por
         // ejemplo, pasas el cursor mientras un aviso lo abre), la forma ya creció y el contenido
@@ -923,6 +1056,7 @@ final class NotchViewModel {
         withAnimation(NotchAnimation.close) {
             state = .closed
             isHovering = false
+            agentsExpanded = false
         }
         isOpenedByAlert = false
         agents.clearFocus()

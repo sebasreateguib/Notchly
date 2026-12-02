@@ -34,15 +34,15 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - Drag files, links or text to the notch to keep them for later.
 - Drag them back out, open them, show them in Finder, copy them, or send them with AirDrop.
 
-### Notices (Light mode on)
+### Notices (Build mode on)
 - Caps Lock, copy, paste (⌘V), a tap on Shift and mute send a dot of light up to the notch, which widens to say what happened (with the start of what you copied or pasted). Light then runs along its outline: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock and a faint line for mute.
 - Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
 
-### Notices (Light mode on)
+### Notices (Build mode on)
 - Caps Lock, copy, paste (⌘V), a tap on Shift and mute show an icon and one word beside the notch while light runs along its outline: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock and a faint line for mute.
 - Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
 
-### Notices and downloads (Light mode off)
+### Notices and downloads (Build mode off)
 - Charging, battery warnings, Caps Lock and copy widen the notch slightly into a compact capsule: an icon on one side and a ring, On/Off or a check on the other. Volume, brightness and the keyboard light grow it down with a bar like macOS's.
 - While something downloads to your **Downloads** folder, the capsule shows an arrow and a progress ring. When it's done, it grows into a card with the file's thumbnail, name and size.
 - The progress comes from the same system progress Finder shows, which browsers publish for their downloads. macOS asks for access to the Downloads folder to recognize the finished file. Turn it off in Settings → General.
@@ -57,7 +57,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
 
 - **Supported agents:** Claude Code and Cursor. The icons for Codex, OpenCode and Antigravity are already included for later.
-- **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, a spinning ring takes the indicator's place, with one segment per agent in its color and the count inside.
+- **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, Notchly's blue mascot takes the icon's place and a spinning ring takes the indicator's place, with one segment per agent in its color and the count inside. The mascot blinks while it rests, squints and looks around while they work, jumps when one needs you, and shows happy or crossed eyes when they finish or fail.
 - **An animated Claude Code character.** It's drawn by hand from its parts (body, eyes, arms, legs) and animated at the display's refresh rate:
 
   | State | Animation |
@@ -268,6 +268,10 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (MIT): the lock-screen window technique.
 - [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
 - [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
+
+### Fonts
+
+- [Playwrite US Trad](https://github.com/TypeTogether/Playwrite) (SIL Open Font License 1.1, © 2023 The Playwrite Project Authors): the handwriting of the welcome animation. License in [ThirdPartyLicenses/PlaywriteUSTrad-OFL.txt](ThirdPartyLicenses/PlaywriteUSTrad-OFL.txt).
 
 ### Inspiration
 

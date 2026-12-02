@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Área del shelf en el notch abierto: AirDrop a la izquierda y lo guardado a la derecha.
-/// Mismo esquema que boring.notch (GPL-3.0): borde punteado que se ilumina al arrastrar encima.
+/// Rellenos planos de blanco translúcido, como el resto de las áreas; al arrastrar encima, la zona
+/// toma el color de acento.
 struct ShelfView: View {
     let shelf: ShelfStore
     /// Hay algo arrastrándose sobre el notch.
@@ -12,6 +13,9 @@ struct ShelfView: View {
 
     /// Con más de esto, la fila no cabe y tiene scroll lateral.
     private static let visibleWithoutScroll = 3
+    private static let panelRadius: CGFloat = 18
+    /// Margen de la fila: también es lo que se desvanece en los bordes cuando hay scroll.
+    private static let rowInset: CGFloat = 8
 
     var body: some View {
         HStack(spacing: 10) {
@@ -24,49 +28,72 @@ struct ShelfView: View {
 
     private var itemsArea: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(isDropTargeted ? Color.accentColor.opacity(0.9) : .white.opacity(0.12),
-                              style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [8, 6]))
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isDropTargeted ? Color.accentColor.opacity(0.08) : .clear))
+            RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous)
+                .fill(isDropTargeted ? Color.accentColor.opacity(0.14) : .white.opacity(0.05))
+            RoundedRectangle(cornerRadius: Self.panelRadius, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1.5)
+                .opacity(isDropTargeted ? 1 : 0)
 
             if shelf.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "tray.and.arrow.down.fill")
-                        .font(.system(size: 22))
-                        .symbolRenderingMode(.hierarchical)
-                    Text("Drop files here")
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .foregroundStyle(.white.opacity(0.5))
+                emptyState
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(shelf.items) { item in
-                            ShelfItemTile(item: item, shelf: shelf)
-                                .transition(.scale(scale: 0.6).combined(with: .opacity))
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(maxHeight: .infinity)
-                }
-                .background {
-                    GeometryReader { proxy in
-                        let frame = shelf.items.count > Self.visibleWithoutScroll ? proxy.frame(in: .global) : .null
-                        Color.clear
-                            .onAppear { onScrollFrame(frame) }
-                            .onChange(of: frame) { _, newFrame in onScrollFrame(newFrame) }
-                    }
-                }
-                .contextMenu {
-                    Button("AirDrop All") { shelf.airDrop(shelf.items) }
-                    Button("Clear Shelf", role: .destructive) { shelf.removeAll() }
-                }
+                itemsRow
             }
         }
         .animation(.smooth(duration: 0.2), value: isDropTargeted)
     }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 22))
+                .symbolRenderingMode(.hierarchical)
+                .symbolEffect(.bounce, value: isDropTargeted)
+            Text(isDropTargeted ? "Release to add" : "Drop files here")
+                .font(.system(size: 13, weight: .medium))
+                .contentTransition(.opacity)
+        }
+        .foregroundStyle(isDropTargeted ? Color.accentColor : .white.opacity(0.5))
+    }
+
+    private var itemsRow: some View {
+        let scrolls = shelf.items.count > Self.visibleWithoutScroll
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(shelf.items) { item in
+                    ShelfItemTile(item: item, shelf: shelf)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+            .padding(.horizontal, Self.rowInset)
+            .frame(maxHeight: .infinity)
+        }
+        // Si la fila se desplaza, los archivos se desvanecen en las orillas en vez de cortarse en seco.
+        .mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: scrolls ? Self.rowInset : 0)
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: scrolls ? Self.rowInset : 0)
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                let frame = scrolls ? proxy.frame(in: .global) : .null
+                Color.clear
+                    .onAppear { onScrollFrame(frame) }
+                    .onChange(of: frame) { _, newFrame in onScrollFrame(newFrame) }
+            }
+        }
+        .contextMenu {
+            Button("AirDrop All") { shelf.airDrop(shelf.items) }
+            Button("Clear Shelf", role: .destructive) { shelf.removeAll() }
+        }
+    }
 }
+
+// MARK: - Archivos
 
 /// Un archivo, link o texto del shelf. Se arrastra para sacarlo, doble clic para abrirlo.
 private struct ShelfItemTile: View {
@@ -153,6 +180,8 @@ private struct ShelfItemTile: View {
     }
 }
 
+// MARK: - AirDrop
+
 /// Soltar un archivo aquí lo manda por AirDrop sin guardarlo. Clic: manda todo el shelf.
 private struct AirDropTile: View {
     let shelf: ShelfStore
@@ -165,15 +194,16 @@ private struct AirDropTile: View {
             VStack(spacing: 8) {
                 Image(systemName: "dot.radiowaves.left.and.right")
                     .font(.system(size: 22, weight: .medium))
+                    .symbolEffect(.variableColor.iterative.reversing, isActive: isTargeted)
                 Text("AirDrop")
                     .font(.system(size: 11, weight: .semibold))
             }
             .foregroundStyle(.white.opacity(isTargeted ? 1 : 0.75))
             .frame(width: 88)
             .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(isTargeted ? Color.accentColor.opacity(0.3) : .white.opacity(hovering ? 0.1 : 0.06)))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -183,5 +213,6 @@ private struct AirDropTile: View {
         }
         .scaleEffect(isTargeted ? 1.04 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isTargeted)
+        .animation(.smooth(duration: 0.15), value: hovering)
     }
 }

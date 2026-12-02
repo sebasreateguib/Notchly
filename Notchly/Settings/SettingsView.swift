@@ -49,6 +49,7 @@ private struct GeneralSettings: View {
     @AppStorage(NotchSettings.trackBannerKey) private var trackBanner = NotchSettings.trackBannerDefault
     @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
     @AppStorage(NotchSettings.levelClickKey) private var levelClick = NotchSettings.levelClickDefault
+    @AppStorage(NotchSettings.welcomeKey) private var welcome = NotchSettings.welcomeDefault
     @State private var hasAccessibility = MediaKeyInterceptor.hasAccess
     private let recheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -61,7 +62,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $levelHUD) {
                     Text("Volume and brightness")
-                    Text("When you change them, the notch shows the icon and the level. With Light mode off, it grows down with a bar like macOS's, also for the keyboard light.")
+                    Text("When you change them, the notch shows the icon and the level. With Build mode off, it grows down with a bar like macOS's, also for the keyboard light.")
                 }
                 if levelHUD {
                     LabeledContent {
@@ -98,7 +99,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $chargeHUD) {
                     Text("Charging")
-                    Text("When you plug in, the notch shows the battery. With Light mode on, a green line fills up to the charge.")
+                    Text("When you plug in, the notch shows the battery. With Build mode on, a green line fills up to the charge.")
                 }
                 Toggle(isOn: $batteryAlerts) {
                     Text("Battery warnings")
@@ -106,9 +107,13 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $downloads) {
                     Text("Downloads")
-                    Text("With Light mode off, the notch shows the progress of what you download to your Downloads folder, and the file when it's done. macOS asks for access to that folder.")
+                    Text("With Build mode off, the notch shows the progress of what you download to your Downloads folder, and the file when it's done. macOS asks for access to that folder.")
                 }
                 .disabled(lightMode)
+                Toggle(isOn: $welcome) {
+                    Text("Welcome animation")
+                    Text("A handwritten \"hello\" grows out of the notch each time Notchly opens.")
+                }
                 Toggle(isOn: $haptics) {
                     Text("Haptic feedback")
                     Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
@@ -116,8 +121,8 @@ private struct GeneralSettings: View {
             }
             Section {
                 Toggle(isOn: $lightMode) {
-                    Text("Light mode")
-                    Text("Lights around the notch: a line of colored light for volume, brightness, charging, Caps Lock and copy, and the agents' light effects (choose which ones in Agents).")
+                    Text("Build mode")
+                    Text("For when you work with agents. Lights around the notch: a line of colored light for volume, brightness, charging, Caps Lock and copy, and the agents' light effects (choose which ones in Agents).")
                 }
                 Toggle(isOn: $levelClick) {
                     Text("Click")
@@ -567,6 +572,7 @@ private struct AgentSettings: View {
     @AppStorage(NotchSettings.permissionsFromNotchKey) private var permissionsFromNotch = NotchSettings.permissionsFromNotchDefault
     @AppStorage(NotchSettings.claudeAccountLimitsKey) private var claudeAccountLimits = NotchSettings.claudeAccountLimitsDefault
     @AppStorage(NotchSettings.codexAccountLimitsKey) private var codexAccountLimits = NotchSettings.codexAccountLimitsDefault
+    @AppStorage(NotchSettings.usageLimitAlertsKey) private var usageLimitAlerts = NotchSettings.usageLimitAlertsDefault
     @AppStorage(NotchSettings.rippleKey) private var ripple = NotchSettings.lightEffectsDefault
     @AppStorage(NotchSettings.agentIndicatorKey) private var indicator = NotchSettings.agentIndicatorDefault
     @AppStorage(NotchSettings.edgeGlowKey) private var edgeGlow = NotchSettings.lightEffectsDefault
@@ -631,7 +637,7 @@ private struct AgentSettings: View {
                 Text("Light effects")
             } footer: {
                 if !lightMode {
-                    Text("Turn on Light mode in General to use them.")
+                    Text("Turn on Build mode in General to use them.")
                 }
             }
             .disabled(!lightMode)
@@ -642,6 +648,10 @@ private struct AgentSettings: View {
                 }
             }
             Section {
+                Toggle(isOn: $usageLimitAlerts) {
+                    Text("Warn when a session limit runs low")
+                    Text("The notch shows Claude Code or Codex at 80% and 90% of the 5-hour limit, and again when it runs out. Once per limit window.")
+                }
                 Toggle(isOn: $claudeAccountLimits) {
                     Text("Read Claude limits from your account")
                     Text("Shows your 5-hour and weekly limits even when you can't send messages. Uses the sign-in Claude Code already saved in your Keychain.")
@@ -734,7 +744,9 @@ private struct AboutSettings: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
+            // El ícono de este mismo .app, no el que macOS tiene en caché: con varias copias de Notchly
+            // (builds viejos) el sistema puede devolver el logo antiguo.
+            Image(nsImage: Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
             Text("Notchly")

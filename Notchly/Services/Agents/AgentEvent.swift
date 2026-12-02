@@ -262,6 +262,15 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// El color de la explosión al terminar. El de Claude es más vivo que su color de acento: ese
+    /// terracota se apaga al sumarse la luz sobre la pantalla. Las demás luces usan `color`.
+    var burstColor: Color {
+        switch self {
+        case .claude: Color(red: 1, green: 0.45, blue: 0.14)
+        default: color
+        }
+    }
+
     /// Logos de un solo color oscuro: sobre el notch negro serían invisibles, se pintan de blanco.
     var hasMonochromeIcon: Bool {
         switch self {

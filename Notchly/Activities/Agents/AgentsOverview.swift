@@ -11,12 +11,14 @@ struct AgentsOverview: View {
     let sessions: [AgentSession]
     let usage: ProviderUsageService
     let onSelect: (AgentSession) -> Void
+    /// Se tocó un proveedor de los límites de abajo.
+    var onSelectProvider: (AgentKind) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
             if sessions.isEmpty {
-                ProviderLimitsView(usage: usage, style: .roomy)
+                ProviderLimitsView(usage: usage, style: .roomy, onSelect: onSelectProvider)
                     .padding(.top, 4)
                 Spacer(minLength: 0)
             } else {
@@ -36,7 +38,7 @@ struct AgentsOverview: View {
                     }
                 }
                 Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
-                ProviderLimitsView(usage: usage, style: .compact)
+                ProviderLimitsView(usage: usage, style: .compact, onSelect: onSelectProvider)
                     .padding(.top, 2)
             }
         }
@@ -99,10 +101,8 @@ private struct SessionRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 11) {
-                // Gris, como el resto de la fila; solo toma color cuando te espera o falló.
+                // Con el color de su agente (el original de cada icono), siempre.
                 AgentGlyph(agent: session.agent, state: session.state, size: 14)
-                    .saturation(needsAttention ? 1 : 0)
-                    .opacity(needsAttention ? 1 : 0.85)
                     .frame(width: 18, height: 18)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
@@ -140,10 +140,6 @@ private struct SessionRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-    }
-
-    private var needsAttention: Bool {
-        session.state == .waiting || session.state == .error
     }
 
     private var subtitleColor: Color {

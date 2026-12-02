@@ -141,6 +141,14 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: lightModeKey) as? Bool ?? lightModeDefault
     }
 
+    /// La animación de «hello» al abrir la app. Prendida de fábrica.
+    static let welcomeKey = "welcomeAnimation"
+    static let welcomeDefault = true
+
+    static var welcomeEnabled: Bool {
+        UserDefaults.standard.object(forKey: welcomeKey) as? Bool ?? welcomeDefault
+    }
+
     /// Clic al moverse la línea de volumen o de brillo. Prendido de fábrica.
     static let levelClickKey = "levelClick"
     static let levelClickDefault = true
@@ -232,6 +240,15 @@ enum NotchSettings {
 
     static var batteryAlertsEnabled: Bool {
         UserDefaults.standard.object(forKey: batteryAlertsKey) as? Bool ?? batteryAlertsDefault
+    }
+
+    /// Avisar en el notch cuando el límite de la sesión (5 h) de Claude o Codex llega al 80 %, al 90 % y
+    /// cuando se acaba (UsageLimitMonitor).
+    static let usageLimitAlertsKey = "usageLimitAlerts"
+    static let usageLimitAlertsDefault = true
+
+    static var usageLimitAlertsEnabled: Bool {
+        UserDefaults.standard.object(forKey: usageLimitAlertsKey) as? Bool ?? usageLimitAlertsDefault
     }
 
     /// Sonidos de teclado mecánico al teclear (KeySoundService).

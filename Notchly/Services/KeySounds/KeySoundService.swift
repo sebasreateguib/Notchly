@@ -92,7 +92,8 @@ final class KeySoundService {
         }
         let engine = engine
         let candidate = KeyEventTap { keyCode, down in
-            guard let name = KeyCodeMap.name(for: keyCode) else { return }
+            // Con la Mac bloqueada (escribiendo la contraseña) o la pantalla dormida, no suena nada.
+            guard !SoundSilence.isSilenced, let name = KeyCodeMap.name(for: keyCode) else { return }
             engine.key(name, down: down)
         }
         if candidate.start() {

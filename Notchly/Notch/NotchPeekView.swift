@@ -5,14 +5,15 @@ import SwiftUI
 /// | Situación | Izquierda | Derecha |
 /// |---|---|---|
 /// | Solo música | carátula | visualizador |
-/// | Agente trabajando (con o sin música) | icono del agente | indicador animado (con varios proveedores, un anillo con un tramo por agente) |
+/// | Agente trabajando (con o sin música) | icono del agente (con varios proveedores, la mascota azul de Notchly) | indicador animado (con varios proveedores, un anillo con un tramo por agente) |
 /// | Agentes que terminaron, sin abrir todavía | icono del último | cuántos son (verde; rojo si alguno falló) |
 ///
 /// Con un agente trabajando y avisos sin ver, la derecha sigue igual y el aviso es un
 /// puntito verde en el icono de la izquierda.
 ///
 /// Con un agente trabajando, el agente toma las dos alas aunque suene
-/// música; cuando termina, vuelven la carátula y el visualizador. Con varios agentes de un mismo
+/// música (salvo un momento al cambiar de canción: la carátula y el visualizador toman las dos alas);
+/// cuando termina, vuelven la carátula y el visualizador. Con varios agentes de un mismo
 /// proveedor, cuántos son va en una bolita aparte, fuera del notch (NotchContainerView).
 struct NotchPeekView: View {
     let music: MusicService
@@ -25,6 +26,8 @@ struct NotchPeekView: View {
     var wingWidth: CGFloat = NotchGeometry.peekWingWidth
     /// Un aviso con light mode: ocupa las alas con su texto (NoticeWings).
     var showsNotice = false
+    /// Cambió la canción: con un agente en las alas, la carátula ocupa un momento el ala izquierda.
+    var showsTrackArtwork = false
 
     var body: some View {
         ZStack {
@@ -52,11 +55,21 @@ struct NotchPeekView: View {
             Group {
                 if let level {
                     LevelSymbol(level: level)
-                } else if let agent {
-                    // Quieto: lo que se mueve son los puntos de la derecha.
-                    AgentGlyph(agent: agent.agent, state: agent.state, size: 18)
+                } else if showsTrackArtwork, music.showsLiveActivity, agent != nil || latest != nil {
+                    ArtworkView(image: music.artwork, cornerRadius: 5)
                         .frame(width: 20, height: 20)
-                        .overlay(alignment: .bottomTrailing) {
+                } else if let agent {
+                    // Quieto: lo que se mueve son los puntos de la derecha. Con agentes de varios
+                    // proveedores, la mascota de Notchly en vez del icono de uno solo.
+                    Group {
+                        if agents.isMixedTeam {
+                            NotchMascot(state: agents.teamState, size: 20)
+                        } else {
+                            AgentGlyph(agent: agent.agent, state: agent.state, size: 18)
+                        }
+                    }
+                    .frame(width: 20, height: 20)
+                    .overlay(alignment: .bottomTrailing) {
                             if !finished.isEmpty {
                                 UnseenDot(failed: finished.contains(where: \.failed))
                                     .offset(x: 3, y: 2)
@@ -103,6 +116,11 @@ struct NotchPeekView: View {
                         .lineLimit(1)
                         .fixedSize()
                         .frame(width: 44)
+                } else if showsTrackArtwork, music.showsLiveActivity, agent != nil || latest != nil {
+                    // Cambió la canción: igual que la carátula toma el ala izquierda, el visualizador toma
+                    // la derecha y el loader del agente se va un momento.
+                    MusicVisualizer(isPlaying: music.nowPlaying?.isPlaying == true, color: music.accentColor)
+                        .frame(width: MusicVisualizer.width, height: 14)
                 } else if agent != nil, agents.isMixedTeam {
                     // Con varios proveedores, el anillo toma el lugar del indicador.
                     AgentRing(sessions: active)
@@ -121,6 +139,8 @@ struct NotchPeekView: View {
         // Centra lo de cada ala.
         .padding(.horizontal, wide ? 4 : (wingWidth - 20) / 2)
         .animation(.smooth(duration: 0.3), value: agents.isActive)
+        .animation(.smooth(duration: 0.3), value: agents.isMixedTeam)
+        .animation(.smooth(duration: 0.3), value: showsTrackArtwork)
         .animation(.smooth(duration: 0.3), value: finished)
         .animation(.smooth(duration: 0.3), value: active.map(\.id))
         .animation(.smooth(duration: 0.2), value: level)

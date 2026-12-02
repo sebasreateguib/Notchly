@@ -6,11 +6,14 @@ struct NotchlyApp: App {
 
     var body: some Scene {
         // App sin Dock (LSUIElement): el único menú es este icono en la barra.
-        MenuBarExtra("Notchly", systemImage: "capsule.fill") {
+        MenuBarExtra {
             OpenSettingsButton()
             Divider()
             Button("Quit Notchly") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
+        } label: {
+            // La mascota de Notchly (NotchMascot), en monocromo como los demás iconos de la barra.
+            Image(nsImage: NotchMascot.menuBarIcon)
         }
 
         Settings {

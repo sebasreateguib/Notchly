@@ -10,8 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lockScreenController: LockScreenWindowController?
     private var clotheslineController: ClotheslineWindowController?
     private let keySounds = KeySoundService()
+    /// Vigila el bloqueo y el reposo de la pantalla desde el arranque, para callar los sonidos (SoundSilence).
+    private let soundGate = ScreenLockMonitor()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        soundGate.start()
         music.start()
         calendar.start()
 
@@ -27,6 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notch = NotchWindowController(music: music, calendar: calendar, agents: agents)
         notch.show()
         notchController = notch
+        if NotchSettings.welcomeEnabled {
+            // Un respiro para que la ventana ya esté a la vista y asentada.
+            Task { @MainActor [weak notch] in
+                try? await Task.sleep(for: .milliseconds(900))
+                notch?.showWelcome()
+            }
+        }
 
         let lockScreen = LockScreenWindowController(music: music) { [weak notch] overlayVisible in
             notch?.setHidden(overlayVisible)

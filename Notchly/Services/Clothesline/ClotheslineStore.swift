@@ -21,21 +21,26 @@ final class ClotheslineStore {
     /// Lo que ocupa cada tarjeta en la ventana (origen arriba a la izquierda): fuera de ahí, los
     /// clics pasan a las apps de abajo.
     @ObservationIgnored var hitRects: [UUID: CGRect] = [:]
+    /// La tarjeta que se está arrastrando fuera. Mientras tanto las tarjetas se quedan quietas: el
+    /// vaivén obliga a redibujarlas en cada cuadro y la imagen del arrastre se mueve a tirones.
+    var draggingID: UUID?
 
-    /// Las que caben en un hilo; las demás van a la pila.
-    var columnCapacity = 6
-    /// Si la pila está desplegada en más hilos.
-    var isPileExpanded = false
-    /// La clave de la pila en `hitRects`.
-    static let pileID = UUID()
+    /// Las que caben en el hilo según el alto de la pantalla.
+    var columnCapacity = 6 {
+        didSet { if columnCapacity != oldValue { syncThumbnails() } }
+    }
 
-    /// Nunca cuelgan más de estas, aunque quepan.
+    /// A la vista nunca hay más de estas (las más nuevas), aunque quepan más.
+    static let visibleLimit = 5
+    /// Las que se guardan en total. Las que no están a la vista esperan, sin cargarse, y salen una a una
+    /// cuando se libera un lugar en el hilo; al colgar una más, la más vieja de todas se descuelga.
     static let maxItems = 20
 
-    /// Las que caben en todos los hilos (hasta `maxItems`); al colgar una más, la más vieja se descuelga.
-    var capacity = maxItems {
-        didSet { trimToCapacity() }
-    }
+    /// Cuántas están a la vista ahora.
+    private var visibleCount: Int { max(1, min(Self.visibleLimit, columnCapacity)) }
+
+    /// Las que cuelgan del hilo, de la más nueva a la más vieja.
+    var visibleItems: [ClotheslineItem] { Array(items.reversed().prefix(visibleCount)) }
     private static let savedKey = "clotheslineItems"
 
     init() {
@@ -46,7 +51,7 @@ final class ClotheslineStore {
 
     func hangScreenshot(_ url: URL) {
         guard !items.contains(where: { $0.url == url }) else { return }
-        append(ClotheslineItem(url: url, kind: .screenshot, thumbnail: Self.thumbnail(url)))
+        append(ClotheslineItem(url: url, kind: .screenshot))
     }
 
     /// Un texto copiado: si es una dirección web cuelga como link; si no, como nota.
@@ -71,10 +76,25 @@ final class ClotheslineStore {
     }
 
     private func trimToCapacity() {
-        while items.count > max(1, capacity) {
+        while items.count > Self.maxItems {
             discard(items.removeFirst())
         }
+        syncThumbnails()
         persist()
+    }
+
+    /// Solo las que están a la vista tienen su miniatura cargada: las que esperan no ocupan memoria
+    /// hasta que les toca colgar.
+    private func syncThumbnails() {
+        let visible = Set(visibleItems.map(\.id))
+        for index in items.indices where items[index].kind == .screenshot {
+            let isVisible = visible.contains(items[index].id)
+            if isVisible, items[index].thumbnail == nil {
+                items[index].thumbnail = Self.thumbnail(items[index].url)
+            } else if !isVisible, items[index].thumbnail != nil {
+                items[index].thumbnail = nil
+            }
+        }
     }
 
     // MARK: - Acciones
@@ -132,6 +152,7 @@ final class ClotheslineStore {
         items.removeAll { $0.id == item.id }
         hitRects[item.id] = nil
         discard(item)
+        syncThumbnails()
         persist()
     }
 
@@ -146,6 +167,7 @@ final class ClotheslineStore {
     /// Descuelga las capturas de una carpeta (p. ej. después de mandarlas a la Papelera).
     func removeScreenshots(in folder: URL) {
         items.removeAll { $0.kind == .screenshot && ClotheslineFolders.contains(folder, $0.url) }
+        syncThumbnails()
         persist()
     }
 
@@ -155,6 +177,7 @@ final class ClotheslineStore {
         items.removeAll { $0.kind != .screenshot }
         texts.forEach { hitRects[$0.id] = nil }
         texts.forEach(discard)
+        syncThumbnails()
         persist()
     }
 
@@ -206,11 +229,12 @@ final class ClotheslineStore {
             let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
             switch kind {
             case .screenshot:
-                return ClotheslineItem(url: url, kind: kind, thumbnail: Self.thumbnail(url), date: date)
+                return ClotheslineItem(url: url, kind: kind, date: date)
             case .note, .link:
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
                 return ClotheslineItem(url: url, kind: kind, text: text, date: date)
             }
         }
+        syncThumbnails()
     }
 }

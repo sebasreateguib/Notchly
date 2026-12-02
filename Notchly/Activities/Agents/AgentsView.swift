@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Área de agentes en el notch abierto. Dos niveles:
+/// Área de agentes en el notch abierto. Tres niveles:
 /// - La vista general (`AgentsOverview`): siempre está; las sesiones y lo que te queda de cada proveedor.
+/// - El detalle de un proveedor (`ProviderDetailView`), al tocarlo en los límites de abajo: todo su uso
+///   de los últimos 30 días. El notch abierto crece para que quepa.
 /// - El detalle de una sesión, al tocarla (o cuando algo te necesita):
 ///   - Arriba: el agente, el proyecto y la rama, y a la derecha el estado y el tiempo de la tarea.
 ///   - Izquierda: los últimos pasos (✓ hechos, ▶ en curso). Al terminar o fallar, el último mensaje
@@ -13,6 +15,10 @@ struct AgentsView: View {
     let usage: ProviderUsageService
     /// Si el contenido del notch abierto se ve. Al cerrarse, se vuelve a la vista general.
     var isVisible = true
+    /// Se abrió o se cerró el detalle de un proveedor: el notch tiene que crecer o volver a su tamaño.
+    var onExpand: (Bool) -> Void = { _ in }
+    /// El proveedor cuyo detalle se ve (y no la vista general ni una sesión).
+    @State private var selectedProvider: AgentKind?
     /// Se está viendo el detalle de una sesión (y no la vista general).
     @State private var showsDetail = false
     /// La sesión que tocaste. Sin ella, la que más necesita algo de ti (permiso, aviso) o la última.
@@ -34,7 +40,10 @@ struct AgentsView: View {
 
     var body: some View {
         Group {
-            if showsDetail, let session = detailSession {
+            if let kind = selectedProvider, let provider = usage.providers.first(where: { $0.agent == kind }) {
+                ProviderDetailView(provider: provider, usage: usage, onBack: closeProvider)
+                    .transition(.blurReplace)
+            } else if showsDetail, let session = detailSession {
                 VStack(alignment: .leading, spacing: 10) {
                     header(session)
                     if let permission = shownPermission(for: session.id) {
@@ -56,22 +65,31 @@ struct AgentsView: View {
                 .animation(.smooth(duration: 0.25), value: shownPermission(for: session.id)?.id)
                 .transition(.blurReplace)
             } else {
-                AgentsOverview(sessions: store.orderedSessions, usage: usage) { session in
+                AgentsOverview(sessions: store.orderedSessions, usage: usage, onSelect: { session in
                     selectedSessionID = session.id
                     showsDetail = true
-                }
+                }, onSelectProvider: openProvider)
                 .transition(.blurReplace)
             }
         }
         .animation(.smooth(duration: 0.25), value: showsDetail)
-        .frame(maxWidth: .infinity, maxHeight: MusicPlayerView.artworkSize, alignment: .top)
-        .onAppear { openDetailIfNeeded() }
+        .animation(.smooth(duration: 0.25), value: selectedProvider)
+        .frame(maxWidth: .infinity,
+               maxHeight: selectedProvider == nil ? MusicPlayerView.artworkSize : NotchGeometry.agentsExpandedSize.height,
+               alignment: .top)
+        .onAppear {
+            // Al volver a esta área, siempre con su tamaño normal.
+            onExpand(false)
+            openDetailIfNeeded()
+        }
         .onChange(of: isVisible) { _, visible in
             if visible {
                 openDetailIfNeeded()
             } else {
+                // El notch se está cerrando (él mismo vuelve a su tamaño): solo se suelta lo que se veía.
                 showsDetail = false
                 selectedSessionID = nil
+                selectedProvider = nil
             }
         }
         // Algo te necesita (un permiso, un aviso): se va directo a esa sesión.
@@ -99,11 +117,25 @@ struct AgentsView: View {
     private func openNeedyDetail() {
         selectedSessionID = nil
         showsDetail = true
+        closeProvider()
     }
 
     private func closeDetail() {
         showsDetail = false
         selectedSessionID = nil
+    }
+
+    private func openProvider(_ agent: AgentKind) {
+        showsDetail = false
+        selectedSessionID = nil
+        selectedProvider = agent
+        onExpand(true)
+    }
+
+    private func closeProvider() {
+        guard selectedProvider != nil else { return }
+        selectedProvider = nil
+        onExpand(false)
     }
 
     // MARK: - Permisos

@@ -39,9 +39,10 @@ enum UsageReaders {
             usage.limits = .unavailable
             usage.limitsNote = note
         }
-        let activity = await index.activity(now: now)
-        usage.today = activity.today
-        usage.week = activity.week
+        let snapshot = await index.snapshot(now: now)
+        usage.today = snapshot.today
+        usage.week = snapshot.week
+        usage.insights = snapshot.insights
         return usage
     }
 
@@ -112,6 +113,31 @@ enum UsageReaders {
         }
         if usage.week.sessions == 0 { usage.today.tokens = nil; usage.week.tokens = nil }
         return usage
+    }
+
+    /// Solo los límites más recientes de Codex, sin contar tokens ni sesiones: de la sesión más nueva
+    /// hacia atrás, la primera que los tenga (para `UsageLimitMonitor`, que lee cada minuto).
+    static func codexLatestLimits(now: Date = .now, root: URL? = nil) -> [UsageWindow] {
+        let sessions = root ?? home.appendingPathComponent(".codex/sessions")
+        let calendar = Calendar.current
+        let (todayStart, _) = UsagePeriod.bounds(now: now)
+        // Una ventana de 5 horas no viene de antes de ayer.
+        for offset in 0..<2 {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: todayStart) else { continue }
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            let folder = sessions
+                .appendingPathComponent(String(format: "%04d", parts.year ?? 0))
+                .appendingPathComponent(String(format: "%02d", parts.month ?? 0))
+                .appendingPathComponent(String(format: "%02d", parts.day ?? 0))
+            let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "jsonl" }
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+            for file in files.prefix(5) {
+                let windows = codexTail(of: file).windows
+                if !windows.isEmpty { return windows }
+            }
+        }
+        return []
     }
 
     /// Lo último que dice una sesión de Codex: tokens usados y límites.
@@ -237,18 +263,31 @@ enum JSONLines {
 /// Cuenta lo que se usó de Claude Code sumando los mensajes de `~/.claude/projects/**/*.jsonl`.
 /// Son cientos de MB, así que se leen una sola vez y después solo lo que se agregó (recuerda hasta
 /// dónde llegó en cada archivo). Cada mensaje cuenta una vez aunque aparezca en varias sesiones
-/// (al retomar una conversación se copia su historia).
+/// (al retomar una conversación se copia su historia). Guarda los últimos 30 días: Claude Code borra
+/// sus transcripciones pasado ese tiempo.
 actor ClaudeTranscriptIndex {
+    struct Snapshot: Sendable {
+        let today: UsageActivity
+        let week: UsageActivity
+        let insights: UsageInsights
+    }
+
     private var offsets: [String: UInt64] = [:]
     private var seen: Set<String> = []
     private var tokensByDay: [Date: Int] = [:]
     private var sessionsByDay: [Date: Set<String>] = [:]
+    private var projectsByDay: [Date: [String: Int]] = [:]
+    /// Por conversación (archivo): cuánto se trabajó en ella y cuándo fue su último mensaje.
+    private var activeSeconds: [String: TimeInterval] = [:]
+    private var lastMessage: [String: Date] = [:]
     private let timestamps: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
     }()
     private static let marker = Data("\"output_tokens\"".utf8)
+    /// Una pausa más larga que esto no cuenta como tiempo de la conversación.
+    private static let longestGap: TimeInterval = 30 * 60
 
     private let root: URL
 
@@ -256,9 +295,10 @@ actor ClaudeTranscriptIndex {
         self.root = root
     }
 
-    func activity(now: Date = .now) -> (today: UsageActivity, week: UsageActivity) {
+    func snapshot(now: Date = .now) -> Snapshot {
         let (todayStart, weekStart) = UsagePeriod.bounds(now: now)
-        scan(since: weekStart)
+        let monthStart = UsagePeriod.monthStart(now: now)
+        scan(since: monthStart)
 
         func total(from start: Date) -> UsageActivity {
             var sessions = Set<String>()
@@ -269,37 +309,40 @@ actor ClaudeTranscriptIndex {
             }
             return UsageActivity(sessions: sessions.count, tokens: tokens, edits: nil)
         }
-        // Días que ya salieron de la semana: se sueltan.
-        tokensByDay = tokensByDay.filter { $0.key >= weekStart }
-        sessionsByDay = sessionsByDay.filter { $0.key >= weekStart }
-        return (total(from: todayStart), total(from: weekStart))
+        // Días que ya salieron de los 30: se sueltan.
+        tokensByDay = tokensByDay.filter { $0.key >= monthStart }
+        sessionsByDay = sessionsByDay.filter { $0.key >= monthStart }
+        projectsByDay = projectsByDay.filter { $0.key >= monthStart }
+        let insights = UsageInsights.make(tokensByDay: tokensByDay, projectsByDay: projectsByDay,
+                                          longestChat: activeSeconds.values.max(), now: now)
+        return Snapshot(today: total(from: todayStart), week: total(from: weekStart), insights: insights)
     }
 
-    private func scan(since weekStart: Date) {
+    private func scan(since monthStart: Date) {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
                                                               options: [.skipsHiddenFiles]) else { return }
         for case let file as URL in enumerator where file.pathExtension == "jsonl" {
             guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
-                  let modified = values.contentModificationDate, modified >= weekStart,
+                  let modified = values.contentModificationDate, modified >= monthStart,
                   let size = values.fileSize else { continue }
             var offset = offsets[file.path] ?? 0
             if UInt64(size) < offset { offset = 0 }  // el archivo se rehízo
             guard UInt64(size) > offset else { continue }
             offsets[file.path] = JSONLines.forEachLine(in: file, from: offset) { line in
-                ingest(line, file: file.path, weekStart: weekStart)
+                ingest(line, file: file.path, monthStart: monthStart)
             }
         }
     }
 
-    private func ingest(_ line: Data, file: String, weekStart: Date) {
+    private func ingest(_ line: Data, file: String, monthStart: Date) {
         guard line.range(of: Self.marker) != nil,
               let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               object["type"] as? String == "assistant",
               let message = object["message"] as? [String: Any],
               let usage = message["usage"] as? [String: Any],
               let stamp = object["timestamp"] as? String, let date = timestamps.date(from: stamp),
-              date >= weekStart else { return }
+              date >= monthStart else { return }
 
         if let id = message["id"] as? String {
             let request = object["requestId"] as? String ?? ""
@@ -314,5 +357,103 @@ actor ClaudeTranscriptIndex {
         let day = Calendar.current.startOfDay(for: date)
         tokensByDay[day, default: 0] += tokens
         sessionsByDay[day, default: []].insert(file)
+
+        let project = (object["cwd"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+        projectsByDay[day, default: [:]][project.isEmpty ? "Other" : project, default: 0] += tokens
+
+        if let previous = lastMessage[file], date > previous {
+            let gap = date.timeIntervalSince(previous)
+            if gap <= Self.longestGap { activeSeconds[file, default: 0] += gap }
+        }
+        lastMessage[file] = max(lastMessage[file] ?? date, date)
+    }
+}
+
+// MARK: - Sesiones de Codex
+
+/// Lo mismo para Codex: los últimos 30 días de `~/.codex/sessions`. Cada sesión se lee una vez y se
+/// recuerda mientras el archivo no cambie.
+actor CodexSessionIndex {
+    private struct Entry {
+        let modified: Date
+        let tokens: Int
+        let project: String
+        let start: Date
+        let end: Date
+    }
+
+    private var entries: [String: Entry] = [:]
+    private let root: URL
+
+    init(root: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/sessions")) {
+        self.root = root
+    }
+
+    /// `nil` si no hay ninguna sesión con tokens en los últimos 30 días.
+    func insights(now: Date = .now) -> UsageInsights? {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        var tokensByDay: [Date: Int] = [:]
+        var projectsByDay: [Date: [String: Int]] = [:]
+        var longest: TimeInterval = 0
+        var found = false
+        var alive = Set<String>()
+
+        for offset in 0..<UsageInsights.length {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            let folder = root
+                .appendingPathComponent(String(format: "%04d", parts.year ?? 0))
+                .appendingPathComponent(String(format: "%02d", parts.month ?? 0))
+                .appendingPathComponent(String(format: "%02d", parts.day ?? 0))
+            let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "jsonl" }
+            for file in files {
+                let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate ?? .distantPast
+                let entry: Entry
+                if let cached = entries[file.path], cached.modified == modified {
+                    entry = cached
+                } else {
+                    entry = Self.read(file, modified: modified)
+                    entries[file.path] = entry
+                }
+                alive.insert(file.path)
+                found = true
+                tokensByDay[day, default: 0] += entry.tokens
+                projectsByDay[day, default: [:]][entry.project, default: 0] += entry.tokens
+                longest = max(longest, entry.end.timeIntervalSince(entry.start))
+            }
+        }
+        entries = entries.filter { alive.contains($0.key) }
+        // Sesiones sin conteo de tokens (de otras herramientas): no hay nada que graficar.
+        guard found, tokensByDay.values.contains(where: { $0 > 0 }) else { return nil }
+        return UsageInsights.make(tokensByDay: tokensByDay, projectsByDay: projectsByDay, longestChat: longest, now: now)
+    }
+
+    /// Los tokens salen del final del archivo; el proyecto y cuándo empezó, de su primera línea
+    /// (`session_meta`: `{"timestamp": …, "payload": {"cwd": …}}`).
+    private static func read(_ file: URL, modified: Date) -> Entry {
+        let tokens = UsageReaders.codexTail(of: file).tokens ?? 0
+        var project = "Other"
+        var start = modified
+        if let handle = try? FileHandle(forReadingFrom: file) {
+            defer { try? handle.close() }
+            if let head = try? handle.read(upToCount: 256 * 1024),
+               let first = head.split(separator: 0x0A, maxSplits: 1, omittingEmptySubsequences: true).first,
+               let object = try? JSONSerialization.jsonObject(with: Data(first)) as? [String: Any] {
+                let payload = object["payload"] as? [String: Any]
+                if let cwd = payload?["cwd"] as? String, !URL(fileURLWithPath: cwd).lastPathComponent.isEmpty {
+                    project = URL(fileURLWithPath: cwd).lastPathComponent
+                }
+                let formatter = ISO8601DateFormatter()
+                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                if let stamp = (payload?["timestamp"] as? String) ?? (object["timestamp"] as? String),
+                   let date = formatter.date(from: stamp) {
+                    start = date
+                }
+            }
+        }
+        return Entry(modified: modified, tokens: tokens, project: project, start: min(start, modified), end: modified)
     }
 }

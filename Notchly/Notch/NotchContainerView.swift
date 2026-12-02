@@ -17,7 +17,8 @@ struct NotchContainerView: View {
     var body: some View {
         let size = model.bodySize
         let radii = model.radii
-        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height, tab: model.tab)
+        let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height, tab: model.tab,
+                                              agentsExpanded: model.agentsExpanded && model.tab == .agents)
 
         VStack(spacing: 0) {
             // Franja negra fuera de la pantalla que se superpone con el borde de arriba de la forma,
@@ -72,7 +73,7 @@ struct NotchContainerView: View {
                 // Alas con el notch cerrado.
                 NotchPeekView(music: model.music, agents: model.agents, level: model.wingLevel,
                               finished: model.unseenFinishes, wingWidth: model.wingWidth,
-                              showsNotice: model.isNoticeShown)
+                              showsNotice: model.isNoticeShown, showsTrackArtwork: model.isTrackBannerShown)
                     .frame(width: size.width, height: model.notchSize.height)
                     .opacity(model.isPeekContentVisible && model.island == nil && !model.isSystemHUDShown ? 1 : 0)
                     // Se apagan de golpe antes de que baje la barra, y vuelven cuando ya se recogió.
@@ -168,11 +169,14 @@ struct NotchContainerView: View {
         return count > 1 ? count : nil
     }
 
-    /// Una bolita negra, suelta del notch, con cuántos agentes hay. Amarillo el número si alguno te
-    /// necesita. Sale de adentro del notch y vuelve a él.
+    /// Una bolita negra, suelta del notch, con cuántos agentes hay. Con el light mode prendido, la misma
+    /// luz que rodea al notch, en el color del agente, la rodea; sin él, un anillo plano del mismo
+    /// color. El número es blanco y se pone amarillo si alguno te necesita. Sale de adentro del notch y vuelve a él.
     private var agentBubble: some View {
         let count = bubbleCount
         let waits = model.agents.activeSessions.contains { $0.state == .waiting }
+        // La bolita solo sale con un proveedor, así que todos comparten color.
+        let agentColor = (model.agents.activeSessions.first?.agent ?? .claude).color
         return ZStack {
             if let count {
                 Text("\(min(count, 99))")
@@ -181,6 +185,14 @@ struct NotchContainerView: View {
                     .contentTransition(.numericText(value: Double(count)))
                     .frame(width: bubbleSize, height: bubbleSize)
                     .background(Circle().fill(.black))
+                    .overlay {
+                        // Con light mode, la luz del notch; sin él, un anillo plano, como la Dynamic Island.
+                        if lightMode {
+                            BubbleRing(size: bubbleSize, color: agentColor)
+                        } else {
+                            BubbleFlatRing(size: bubbleSize, color: agentColor)
+                        }
+                    }
                     .transition(.offset(x: -(bubbleSize + Self.bubbleGap))
                         .combined(with: .scale(scale: 0.5))
                         .combined(with: .opacity))
@@ -290,9 +302,12 @@ struct NotchContainerView: View {
                 .frame(width: NotchGeometry.playerWidth, alignment: .top)
                 .transition(Self.tabTransition(slide))
             case .agents:
-                AgentsView(store: model.agents, usage: model.usage, isVisible: model.isContentVisible)
-                    .frame(width: NotchGeometry.playerWidth, alignment: .top)
-                    .transition(Self.tabTransition(slide))
+                AgentsView(store: model.agents, usage: model.usage, isVisible: model.isContentVisible) {
+                    model.setAgentsExpanded($0)
+                }
+                .frame(width: model.agentsExpanded ? NotchGeometry.agentsExpandedSize.width : NotchGeometry.playerWidth,
+                       alignment: .top)
+                .transition(Self.tabTransition(slide))
             }
         }
     }
@@ -346,5 +361,72 @@ private struct NotchTabBar: View {
             }
         }
         .animation(NotchAnimation.tabSwitch, value: selected)
+    }
+}
+
+/// El anillo de la bolita de los agentes con el light mode prendido: la misma luz que rodea al notch
+/// (EdgeGlowView), a escala. Las mismas capas de neón (`NeonLine`: luz que se derrama, resplandor
+/// pálido, tubo y centro claro) y los mismos tonos del color del agente fluyendo despacio por el
+/// contorno (`LightFlow`). Va pegado por fuera del disco negro, como la línea al notch, para que el
+/// número quede sobre negro limpio.
+private struct BubbleRing: View {
+    let size: CGFloat
+    let color: Color
+
+    /// Cuánto se achica la línea del notch (su tubo mide 3,2 pt) para una bolita de ~23 pt.
+    private static let scale: CGFloat = 0.5
+    /// Lo que sobra alrededor para que la luz que se derrama no se corte.
+    private static let margin: CGFloat = 30
+    /// Igual que la luz del agente trabajando en el notch: un poco más baja que a todo su brillo.
+    private static let brightness: Double = 0.78
+
+    var body: some View {
+        let palette = LightFlow.tones(of: color)
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            let turn = (time / LightFlow.period).truncatingRemainder(dividingBy: 1)
+            Canvas { graphics, canvas in
+                let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+                // 1,5 pt de aire entre el notch y su línea, también a escala.
+                let radius = size / 2 + 1.5 * Self.scale
+                let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                                  width: 2 * radius, height: 2 * radius))
+                // El primer y el último tono son iguales: la paleta cierra el círculo sin costura.
+                let flow = GraphicsContext.Shading.conicGradient(Gradient(colors: palette), center: center,
+                                                                 angle: .degrees(turn * 360))
+                var light = graphics
+                // La luz sale solo hacia afuera: dentro del disco no entra, o lo tiñe de color.
+                var outside = Path(CGRect(origin: .zero, size: canvas))
+                outside.addEllipse(in: CGRect(x: center.x - size / 2, y: center.y - size / 2,
+                                              width: size, height: size))
+                light.clip(to: outside, style: FillStyle(eoFill: true))
+                light.blendMode = .plusLighter
+                for layer in NeonLine.layers {
+                    var g = light
+                    g.addFilter(.blur(radius: layer.blur * Self.scale))
+                    let shading = layer.white ? GraphicsContext.Shading.color(.white.opacity(layer.opacity))
+                                              : flow
+                    g.opacity = layer.white ? 1 : layer.opacity
+                    g.stroke(ring, with: shading, style: StrokeStyle(lineWidth: layer.width * Self.scale))
+                }
+            }
+            .frame(width: size + 2 * Self.margin, height: size + 2 * Self.margin)
+            .opacity(Self.brightness)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// El anillo de la bolita sin light mode: una línea sólida del color del agente, separada del borde
+/// por un margen negro, sin brillo ni movimiento (como los círculos de la Dynamic Island).
+private struct BubbleFlatRing: View {
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        Circle()
+            .strokeBorder(color, lineWidth: max(1.5, size * 0.075))
+            .padding(size * 0.09)
+            .frame(width: size, height: size)
     }
 }

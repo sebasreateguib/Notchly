@@ -50,6 +50,22 @@ enum NotchGeometry {
         notch.width + 2 * islandWingWidth
     }
 
+    /// La tarjeta de bienvenida (NotchWelcomeView): más ancha y alta que la de la descarga.
+    static let welcomeCardWidth: CGFloat = 300
+    static let welcomeCardHeight: CGFloat = 104
+
+    static func welcomeCardSize(notch: CGSize) -> CGSize {
+        CGSize(width: welcomeCardWidth, height: notch.height + welcomeCardHeight)
+    }
+
+    /// La tarjeta del límite de uso: más ancha que la de la descarga, para que quepa la frase entera.
+    static let usageCardWidth: CGFloat = 340
+
+    static func usageCardSize(notch: CGSize) -> CGSize {
+        CGSize(width: max(usageCardWidth, islandCompactWidth(notch: notch) + islandCardExtraWidth),
+               height: notch.height + islandCardHeight)
+    }
+
     static func islandCardSize(notch: CGSize) -> CGSize {
         CGSize(width: islandCompactWidth(notch: notch) + islandCardExtraWidth,
                height: notch.height + islandCardHeight)
@@ -77,6 +93,10 @@ enum NotchGeometry {
         tab == .music ? musicTabInset : openPadding.leading
     }
 
+    /// Agentes con el detalle de un proveedor abierto (ProviderDetailView): mucho más ancho y alto, para
+    /// que quepan los límites, las estadísticas, la gráfica de 30 días y los proyectos.
+    static let agentsExpandedSize = CGSize(width: 520, height: 236)
+
     /// Ancho de las demás áreas.
     @MainActor
     static var playerWidth: CGFloat {
@@ -85,11 +105,12 @@ enum NotchGeometry {
     /// Notch abierto: el contenido empieza debajo del notch físico. Shelf y agentes miden lo mismo;
     /// música es más chica y el calendario un poco más alto.
     @MainActor
-    static func openSize(notchHeight: CGFloat, tab: NotchTab) -> CGSize {
+    static func openSize(notchHeight: CGFloat, tab: NotchTab, agentsExpanded: Bool = false) -> CGSize {
         let padding = openPadding(for: tab)
         let content = switch tab {
         case .music: MusicPlayerView.size
         case .calendar: CalendarView.size
+        case .agents where agentsExpanded: agentsExpandedSize
         case .shelf, .agents: CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
         }
         return CGSize(width: padding.leading + content.width + padding.trailing,

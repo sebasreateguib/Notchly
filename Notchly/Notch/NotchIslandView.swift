@@ -7,6 +7,10 @@ enum NotchIsland: Equatable {
     case level(NotchLevel)
     case downloading(DownloadActivity)
     case downloaded(FinishedDownload)
+    /// La bienvenida al abrir la app; sale en los dos modos.
+    case welcome
+    /// El límite de la sesión de un agente pasó el 80 %, el 90 % o se acabó; sale en los dos modos.
+    case usageLimit(UsageLimitNotice)
 
     /// Cambia cuando cambia el tipo de contenido: ahí el viejo se desvanece y entra el nuevo. Dentro
     /// del mismo tipo, solo cambian los números y la barra.
@@ -15,12 +19,16 @@ enum NotchIsland: Equatable {
         case .level: "level"
         case .downloading: "downloading"
         case .downloaded: "downloaded"
+        case .welcome: "welcome"
+        case .usageLimit: "usageLimit"
         }
     }
 
     var isCard: Bool {
-        if case .downloaded = self { return true }
-        return false
+        switch self {
+        case .downloaded, .welcome, .usageLimit: true
+        default: false
+        }
     }
 }
 
@@ -38,6 +46,16 @@ struct NotchIslandView: View {
             compact(IslandCompactView(level: level, chargeProgress: chargeProgress))
         case .downloading(let download):
             compact(IslandCompactView(download: download))
+        case .welcome:
+            // Centrada en toda la tarjeta (con el notch físico incluido), no solo en lo que cuelga debajo.
+            WelcomeCardView()
+                .frame(width: NotchGeometry.welcomeCardWidth,
+                       height: NotchGeometry.welcomeCardSize(notch: notchSize).height)
+        case .usageLimit(let notice):
+            UsageLimitCardView(notice: notice)
+                .frame(width: NotchGeometry.usageCardSize(notch: notchSize).width,
+                       height: NotchGeometry.islandCardHeight)
+                .padding(.top, notchSize.height - 4)
         case .downloaded(let file):
             DownloadCardView(file: file)
                 .frame(width: NotchGeometry.islandCardSize(notch: notchSize).width,
@@ -230,5 +248,106 @@ private struct DownloadCardView: View {
     private var detail: String {
         guard file.size > 0 else { return file.folder }
         return "\(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file)) · \(file.folder)"
+    }
+}
+
+// MARK: - Límite de uso
+
+/// El límite de la sesión (5 h) de un agente se está acabando o se acabó (UsageLimitMonitor).
+struct UsageLimitNotice: Equatable {
+    let agent: AgentKind
+    /// 0–100: lo usado de la ventana.
+    let usedPercent: Double
+    let resetsAt: Date?
+    /// Cuánto dura la ventana ("5h").
+    let windowLabel: String
+
+    var isExhausted: Bool { usedPercent >= 100 }
+    /// Lo que queda, redondeado hacia abajo: con 99,6 % usado no se promete un 1 % que no hay.
+    var leftPercent: Int { max(0, 100 - Int(usedPercent.rounded(.up))) }
+
+    /// Amarillo hasta el 90 %, naranja desde ahí y rojo cuando se acabó.
+    var tint: Color {
+        isExhausted ? Color(red: 1, green: 0.3, blue: 0.26)
+            : usedPercent >= 90 ? Color(red: 1, green: 0.58, blue: 0.2) : Color(red: 1, green: 0.8, blue: 0.25)
+    }
+
+    var title: String {
+        isExhausted ? "\(agent.displayName) limit reached" : "\(leftPercent)% left on \(agent.displayName)"
+    }
+
+    /// Cuándo vuelve: «Resets in 1h 12m · 5-hour limit» o, agotado, «Back at 3:40 PM · in 52m».
+    func detail(now: Date = .now) -> String {
+        let window = windowLabel == "5h" ? "5-hour limit" : "\(windowLabel) limit"
+        guard let resetsAt, resetsAt > now else {
+            return isExhausted ? "Your \(window) is used up" : "\(Int(usedPercent.rounded()))% of your \(window) used"
+        }
+        let wait = Self.duration(resetsAt.timeIntervalSince(now))
+        if isExhausted {
+            return "Back at \(resetsAt.formatted(date: .omitted, time: .shortened)) · in \(wait)"
+        }
+        return "Resets in \(wait) · \(window)"
+    }
+
+    /// 4 320 s → «1h 12m»; 3 120 s → «52m»; menos de un minuto → «<1m».
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int((seconds / 60).rounded(.up))
+        guard minutes >= 1 else { return "<1m" }
+        let hours = minutes / 60, rest = minutes % 60
+        if hours == 0 { return "\(rest)m" }
+        return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
+    }
+}
+
+/// La tarjeta: el agente, cuánto queda y cuándo se reinicia, con un anillo de lo usado que se llena.
+private struct UsageLimitCardView: View {
+    let notice: UsageLimitNotice
+    @State private var filled = false
+
+    private static let ringWidth: CGFloat = 3
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AgentGlyph(agent: notice.agent, state: notice.isExhausted ? .error : .waiting, size: 30)
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(notice.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .lineLimit(1)
+                Text(notice.detail())
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            ring
+        }
+        .padding(.horizontal, 18)
+        .onAppear {
+            withAnimation(.spring(response: 0.9, dampingFraction: 1).delay(0.25)) { filled = true }
+        }
+    }
+
+    /// Lo usado de la ventana; adentro, lo que queda (o un signo de exclamación si ya no queda nada).
+    private var ring: some View {
+        ZStack {
+            Circle()
+                .stroke(.white.opacity(0.15), lineWidth: Self.ringWidth)
+            Circle()
+                .trim(from: 0, to: filled ? min(1, notice.usedPercent / 100) : 0)
+                .stroke(notice.tint, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if notice.isExhausted {
+                Image(systemName: "exclamationmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(notice.tint)
+            } else {
+                Text("\(notice.leftPercent)%")
+                    .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(notice.tint)
+            }
+        }
+        .frame(width: 34, height: 34)
     }
 }

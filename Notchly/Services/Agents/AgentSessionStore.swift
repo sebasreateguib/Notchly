@@ -226,6 +226,14 @@ final class AgentSessionStore {
     /// en vez de la bolita con el número.
     var isMixedTeam: Bool { Set(activeSessions.map(\.agent)).count > 1 }
 
+    /// Cómo está el equipo cuando hay varios proveedores (lo que expresa la mascota): si alguno te
+    /// espera, eso; si no, trabajando.
+    var teamState: AgentState {
+        if activeSessions.contains(where: { $0.state == .waiting }) { return .waiting }
+        if let state = current?.state, state.isWorking { return state }
+        return activeSessions.first?.state ?? .thinking
+    }
+
     /// El notch se abrió por un aviso de esta sesión: se muestra ella hasta que se cierre.
     func focus(_ id: String) {
         guard sessions[id] != nil else { return }

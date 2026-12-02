@@ -1,21 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
   <clipPath id="c"><path d="M100 285 C100 155 155 100 285 100 L739 100 C869 100 924 155 924 285 L924 739 C924 869 869 924 739 924 L285 924 C155 924 100 869 100 739 Z"/></clipPath>
-  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2d40"/><stop offset="1" stop-color="#08090d"/></linearGradient>
-  <linearGradient id="gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff9a52"/><stop offset=".5" stop-color="#ff4f8b"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
-  <filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="46"/></filter>
+  <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3c45"/><stop offset="1" stop-color="#0e0f14"/></linearGradient>
+  <linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="0" y1="235" x2="0" y2="924"><stop offset="0" stop-color="#a9ccff"/><stop offset=".45" stop-color="#4f88ff"/><stop offset="1" stop-color="#2a52d4"/></linearGradient>
+  <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="235" x2="0" y2="924"><stop offset=".55" stop-color="#0a1a66" stop-opacity="0"/><stop offset="1" stop-color="#0a1a66" stop-opacity=".45"/></linearGradient>
+  <radialGradient id="gloss" gradientUnits="userSpaceOnUse" cx="347" cy="359" r="480"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <filter id="b12" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="12"/></filter>
   <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="10"/></filter>
 </defs>
 <path d="M100 285 C100 155 155 100 285 100 L739 100 C869 100 924 155 924 285 L924 739 C924 869 869 924 739 924 L285 924 C155 924 100 869 100 739 Z" transform="translate(0 10)" fill="#000" opacity=".35" filter="url(#shadow)"/>
 <g clip-path="url(#c)">
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <ellipse cx="512" cy="430" rx="300" ry="90" fill="url(#gl)" opacity=".9" filter="url(#b)"/>
-  <path d="M218.0 100 Q252.0 100 252.0 134 L252.0 320 Q252.0 430 362.0 430 L662.0 430 Q772.0 430 772.0 320 L772.0 134 Q772.0 100 806.0 100 Z" fill="#000"/>
-  <rect x="330" y="230" width="96" height="96" rx="24" fill="#ff8a4c"/>
-  <g fill="#fff">
-    <rect x="604" y="252" width="20" height="52" rx="10"/><rect x="640" y="232" width="20" height="92" rx="10"/>
-    <rect x="676" y="262" width="20" height="42" rx="10"/>
-  </g>
+  <rect width="1024" height="1024" fill="url(#dark)"/>
+  <path d="M100.0 488.2 C282.2 337.7 599.2 234.7 924.0 321.8 L924 924 L100 924 Z" fill="url(#blue)"/><path d="M100.0 488.2 C282.2 337.7 599.2 234.7 924.0 321.8 L924 924 L100 924 Z" fill="url(#shade)"/><path d="M100.0 488.2 C282.2 337.7 599.2 234.7 924.0 321.8 L924 924 L100 924 Z" fill="url(#gloss)"/>
+  <path d="M100.0 488.2 C282.2 337.7 599.2 234.7 924.0 321.8" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="16" filter="url(#b12)"/>
+  <path d="M100.0 488.2 C282.2 337.7 599.2 234.7 924.0 321.8" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="9"/>
+  <g transform="rotate(-14 393.2 622.9)"><rect x="333.7" y="500.1" width="118.8" height="245.6" rx="59.4" fill="#0a1226"/><rect x="374.1" y="652.4" width="38.0" height="63.9" rx="19.0" fill="#fff" opacity=".12"/></g><g transform="rotate(-14 638.8 599.2)"><rect x="579.3" y="476.3" width="118.8" height="245.6" rx="59.4" fill="#0a1226"/><rect x="619.8" y="628.6" width="38.0" height="63.9" rx="19.0" fill="#fff" opacity=".12"/></g>
 </g>
-<path d="M100 285 C100 155 155 100 285 100 L739 100 C869 100 924 155 924 285 L924 739 C924 869 869 924 739 924 L285 924 C155 924 100 869 100 739 Z" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="4"/>
+<path d="M100 285 C100 155 155 100 285 100 L739 100 C869 100 924 155 924 285 L924 739 C924 869 869 924 739 924 L285 924 C155 924 100 869 100 739 Z" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="6"/>
 </svg>
