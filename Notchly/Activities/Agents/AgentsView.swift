@@ -15,8 +15,13 @@ struct AgentsView: View {
     let usage: ProviderUsageService
     /// Si el contenido del notch abierto se ve. Al cerrarse, se vuelve a la vista general.
     var isVisible = true
-    /// Se abrió o se cerró el detalle de un proveedor: el notch tiene que crecer o volver a su tamaño.
-    var onExpand: (Bool) -> Void = { _ in }
+    /// El notch tiene el teclado (escribiendo una respuesta a una pregunta).
+    var isTyping = false
+    /// Pide o suelta el teclado.
+    var onTyping: (Bool) -> Void = { _ in }
+    /// El contenido necesita otro tamaño (el detalle de un proveedor, una pregunta) o vuelve al de
+    /// siempre (`nil`): el notch crece o se achica.
+    var onExpand: (CGSize?) -> Void = { _ in }
     /// El proveedor cuyo detalle se ve (y no la vista general ni una sesión).
     @State private var selectedProvider: AgentKind?
     /// Se está viendo el detalle de una sesión (y no la vista general).
@@ -26,6 +31,10 @@ struct AgentsView: View {
     /// El permiso que acabas de contestar: su tarjeta se queda un momento con el botón confirmado
     /// ("✓ Allowed", "Denied"…) antes de dar paso a lo siguiente. La respuesta al agente ya salió.
     @State private var settled: SettledPermission?
+    /// Lo mismo con la pregunta que acabas de contestar.
+    @State private var settledQuestion: AgentQuestion?
+    /// Lo que mide el detalle con una pregunta (el notch crece a esto).
+    @State private var questionHeight: CGFloat = 0
 
     private struct SettledPermission {
         let permission: AgentPermission
@@ -57,12 +66,31 @@ struct AgentsView: View {
                         }
                         .id(permission.id)
                         .transition(.blurReplace)
+                    } else if let question = shownQuestion(for: session.id) {
+                        QuestionCard(
+                            question: question,
+                            accent: session.agent.color,
+                            isSettled: settledQuestion?.id == question.id,
+                            isTyping: isTyping,
+                            onTyping: onTyping
+                        ) { answers in
+                            reply(to: question, with: answers)
+                        }
+                        .id(question.id)
+                        .transition(.blurReplace)
                     } else {
                         detail(session)
                             .transition(.blurReplace)
                     }
                 }
+                // Con una pregunta, el detalle toma su alto natural y el notch crece a eso.
+                .fixedSize(horizontal: false, vertical: shownQuestion(for: session.id) != nil)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    questionHeight = height
+                    updateQuestionSize()
+                }
                 .animation(.smooth(duration: 0.25), value: shownPermission(for: session.id)?.id)
+                .animation(.smooth(duration: 0.25), value: shownQuestion(for: session.id)?.id)
                 .transition(.blurReplace)
             } else {
                 AgentsOverview(sessions: store.orderedSessions, usage: usage, onSelect: { session in
@@ -74,14 +102,14 @@ struct AgentsView: View {
         }
         .animation(.smooth(duration: 0.25), value: showsDetail)
         .animation(.smooth(duration: 0.25), value: selectedProvider)
-        .frame(maxWidth: .infinity,
-               maxHeight: selectedProvider == nil ? MusicPlayerView.artworkSize : NotchGeometry.agentsExpandedSize.height,
-               alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .top)
         .onAppear {
-            // Al volver a esta área, siempre con su tamaño normal.
-            onExpand(false)
+            // Al volver a esta área, siempre con su tamaño normal (o el de la pregunta que espera).
+            onExpand(nil)
             openDetailIfNeeded()
+            updateQuestionSize()
         }
+        .onChange(of: questionShown) { _, _ in updateQuestionSize() }
         .onChange(of: isVisible) { _, visible in
             if visible {
                 openDetailIfNeeded()
@@ -94,6 +122,9 @@ struct AgentsView: View {
         }
         // Algo te necesita (un permiso, un aviso): se va directo a esa sesión.
         .onChange(of: store.permissions.count) { _, count in
+            if count > 0 { openNeedyDetail() }
+        }
+        .onChange(of: store.questions.count) { _, count in
             if count > 0 { openNeedyDetail() }
         }
         .onChange(of: store.focusedSessionID) { _, id in
@@ -111,7 +142,9 @@ struct AgentsView: View {
     }
 
     private func openDetailIfNeeded() {
-        if store.focusedSessionID != nil || !store.permissions.isEmpty { openNeedyDetail() }
+        if store.focusedSessionID != nil || !store.permissions.isEmpty || !store.questions.isEmpty {
+            openNeedyDetail()
+        }
     }
 
     private func openNeedyDetail() {
@@ -129,13 +162,14 @@ struct AgentsView: View {
         showsDetail = false
         selectedSessionID = nil
         selectedProvider = agent
-        onExpand(true)
+        onExpand(NotchGeometry.agentsExpandedSize)
     }
 
     private func closeProvider() {
         guard selectedProvider != nil else { return }
         selectedProvider = nil
-        onExpand(false)
+        onExpand(nil)
+        updateQuestionSize()
     }
 
     // MARK: - Permisos
@@ -157,6 +191,50 @@ struct AgentsView: View {
             try? await Task.sleep(for: Self.settleDuration)
             guard settled?.permission.id == permission.id else { return }
             withAnimation(.smooth(duration: 0.25)) { settled = nil }
+        }
+    }
+
+    // MARK: - Preguntas
+
+    /// La pregunta a mostrar: la que acabas de contestar (mientras dura su confirmación) o la pendiente.
+    /// Un permiso pendiente va antes.
+    private func shownQuestion(for sessionID: String) -> AgentQuestion? {
+        guard shownPermission(for: sessionID) == nil else { return nil }
+        if let settledQuestion, settledQuestion.sessionID == sessionID { return settledQuestion }
+        return store.question(for: sessionID)
+    }
+
+    /// Se ve una pregunta en el detalle.
+    private var questionShown: Bool {
+        selectedProvider == nil && showsDetail && detailSession.flatMap { shownQuestion(for: $0.id) } != nil
+    }
+
+    private var maxHeight: CGFloat {
+        if selectedProvider != nil { return NotchGeometry.agentsExpandedSize.height }
+        return questionShown ? NotchGeometry.maxOpenHeight : MusicPlayerView.artworkSize
+    }
+
+    /// Con una pregunta, el notch crece a lo que mide; sin ella, vuelve a su tamaño.
+    private func updateQuestionSize() {
+        guard selectedProvider == nil else { return }
+        if questionShown, questionHeight > 0 {
+            onExpand(CGSize(width: NotchGeometry.agentsQuestionWidth,
+                            height: max(MusicPlayerView.artworkSize, questionHeight.rounded(.up))))
+        } else if !questionShown {
+            onExpand(nil)
+        }
+    }
+
+    private func reply(to question: AgentQuestion, with answers: [String: String]?) {
+        onTyping(false)
+        store.answer(question, with: answers)
+        // «Terminal» no contesta nada: no hay nada que confirmar.
+        guard answers != nil else { return }
+        withAnimation(.smooth(duration: 0.2)) { settledQuestion = question }
+        Task {
+            try? await Task.sleep(for: Self.settleDuration)
+            guard settledQuestion?.id == question.id else { return }
+            withAnimation(.smooth(duration: 0.25)) { settledQuestion = nil }
         }
     }
 
@@ -489,7 +567,7 @@ private struct PermissionCard: View {
     }
 }
 
-private struct PermissionButtonStyle: ButtonStyle {
+struct PermissionButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
     /// Cómo queda el botón después de contestar.
     enum Confirmation {

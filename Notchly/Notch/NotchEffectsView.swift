@@ -36,8 +36,11 @@ struct NotchEffectsView: View {
     private func effects(in screen: CGSize) -> some View {
         // La luz del agente no se corta cuando llega un nivel: se queda mientras se apaga, siguiendo
         // el ensanchado del notch, y se cruza con la luz del volumen o del brillo que entra.
+        // Con las esquinas de la forma de ahora: la tarjeta del límite o de la bienvenida son más
+        // redondas que el notch cerrado, y con las del notch la línea se salía en las esquinas.
         AgentGlowLayer(glow: model.edgeGlow,
                        notch: model.level == nil ? model.bodySize : model.levelGlowSize,
+                       radii: model.level == nil ? GlowRadii(model.radii) : GlowRadii(NotchGeometry.closedRadii),
                        width: screen.width,
                        resize: model.shapeAnimation)
         // Los avisos de un instante y la bienvenida: la luz recorre el contorno del notch ensanchado.
@@ -124,10 +127,10 @@ struct NotchRipple: Identifiable, Equatable {
         return base?.blended(withFraction: 0.5, of: .white).map(Color.init(nsColor:)) ?? color
     }
 
-    /// Lo que tarda en cruzar la pantalla y salir por abajo.
-    static let duration: TimeInterval = 1.3
+    /// Lo que tarda en cruzar la pantalla y salir por abajo (antes 1,3 s: se sentía lenta).
+    static let duration: TimeInterval = 0.8
     /// El contorno del notch queda encendido un rato después de que pasa el anillo.
-    static let lifetime: TimeInterval = 3.0
+    static let lifetime: TimeInterval = 1.9
     /// Desde cuándo el contorno empieza a apagarse (la misma proporción de la vida de siempre).
     static let outlineFadeStart: TimeInterval = lifetime * 0.61
 }
@@ -340,6 +343,7 @@ extension GraphicsContext {
 private struct AgentGlowLayer: View {
     let glow: NotchEdgeGlow?
     let notch: CGSize
+    let radii: GlowRadii
     let width: CGFloat
     let resize: Animation
 
@@ -354,7 +358,7 @@ private struct AgentGlowLayer: View {
     var body: some View {
         ZStack {
             if let shown = glow ?? held {
-                EdgeGlowView(glow: shown, notch: notch, width: width, resize: resize)
+                EdgeGlowView(glow: shown, notch: notch, radii: radii, width: width, resize: resize)
                     .opacity(glow == nil ? 0 : 1)
                     .transition(.opacity)
             }
@@ -379,6 +383,8 @@ private struct EdgeGlowView: View {
     let glow: NotchEdgeGlow
     /// El cuerpo del notch cerrado (con sus alas, si están): la línea rodea esa forma.
     let notch: CGSize
+    /// Las esquinas de esa forma.
+    let radii: GlowRadii
     let width: CGFloat
     /// Con qué movimiento cambia el contorno: el mismo que está usando la forma negra.
     let resize: Animation
@@ -388,7 +394,7 @@ private struct EdgeGlowView: View {
             ? LevelGlowView.palette(.volume, capsOn: false, muted: false)
             : LightFlow.tones(of: glow.color)
         ZStack {
-            LevelSmokeView(screenWidth: width, notch: notch, progress: 1, color: palette[1])
+            LevelSmokeView(screenWidth: width, notch: notch, radii: radii, progress: 1, color: palette[1])
             TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
                 let time = context.date.timeIntervalSinceReferenceDate
                 // Si te necesita, la luz late.
@@ -396,13 +402,13 @@ private struct EdgeGlowView: View {
                 let colors = LightFlow.gradient(palette, notch: notch, width: width, at: time)
                 ZStack {
                     // La luz que se derrama por la pantalla, ancha y suave.
-                    LitLine(screenWidth: width, notch: notch, progress: 1)
+                    LitLine(screenWidth: width, notch: notch, radii: radii, progress: 1)
                         .stroke(colors.opacity(0.35),
                                 style: StrokeStyle(lineWidth: 44, lineCap: .round, lineJoin: .round))
                         .blur(radius: 26)
                         .blendMode(.plusLighter)
                     ForEach(NeonLine.layers) { layer in
-                        LitLine(screenWidth: width, notch: notch, progress: 1)
+                        LitLine(screenWidth: width, notch: notch, radii: radii, progress: 1)
                             .stroke(layer.white ? AnyShapeStyle(Color.white.opacity(layer.opacity))
                                                 : AnyShapeStyle(colors.opacity(layer.opacity)),
                                     style: StrokeStyle(lineWidth: layer.width, lineCap: .round, lineJoin: .round))
@@ -421,6 +427,7 @@ private struct EdgeGlowView: View {
         .opacity(glow.pulses ? 1 : Self.workingBrightness)
         .frame(width: width, height: notch.height + 90, alignment: .top)
         .animation(resize, value: notch)
+        .animation(resize, value: radii)
     }
 
     /// Qué tanto brilla la luz del agente trabajando (1 = como antes).
@@ -428,12 +435,14 @@ private struct EdgeGlowView: View {
 
     /// El borde de arriba de la pantalla y, en el medio, el contorno del notch: baja por un costado
     /// (con la curva de la oreja), sigue el borde de abajo (con sus esquinas redondeadas) y vuelve a
-    /// subir. Va 1,5 pt por fuera del notch, para que la línea no quede tapada por él.
-    static func outline(width: CGFloat, notch: CGSize) -> Path {
+    /// subir. Va 1,5 pt por fuera del notch, para que la línea no quede tapada por él. Las esquinas son las
+    /// del notch cerrado, salvo que se pasen otras (la tarjeta del límite, el notch abierto).
+    static func outline(width: CGFloat, notch: CGSize,
+                        radii: GlowRadii = GlowRadii(NotchGeometry.closedRadii)) -> Path {
         let gap: CGFloat = 1.5
         let top: CGFloat = 1.5
-        let ear = NotchGeometry.closedRadii.top
-        let radius = NotchGeometry.closedRadii.bottom + gap
+        let ear = radii.top
+        let radius = radii.bottom + gap
         let left = width / 2 - notch.width / 2 - gap
         let right = width / 2 + notch.width / 2 + gap
         let bottom = notch.height + gap
@@ -640,20 +649,24 @@ private struct TravelingLevelGlow: View, Animatable {
 private struct LevelSmokeView: View, Animatable {
     let screenWidth: CGFloat
     var notch: CGSize
+    var radii = GlowRadii(NotchGeometry.closedRadii)
     /// Ya viene interpolado desde `TravelingLevelGlow`: si también se animara aquí, iría retrasado.
     let progress: Double
     let color: Color
 
-    nonisolated var animatableData: CGSize.AnimatableData {
-        get { notch.animatableData }
-        set { notch.animatableData = newValue }
+    nonisolated var animatableData: AnimatablePair<CGSize.AnimatableData, GlowRadii.AnimatableData> {
+        get { AnimatablePair(notch.animatableData, radii.animatableData) }
+        set {
+            notch.animatableData = newValue.first
+            radii.animatableData = newValue.second
+        }
     }
 
     private static let count = 28
     private static let lifetime: Double = 2.4
 
     var body: some View {
-        let line = EdgeGlowView.outline(width: screenWidth, notch: notch)
+        let line = EdgeGlowView.outline(width: screenWidth, notch: notch, radii: radii)
         let progress = progress
         TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
@@ -692,20 +705,45 @@ private struct LevelSmokeView: View, Animatable {
     }
 }
 
+/// Las esquinas del contorno de luz: la oreja de arriba y la esquina de abajo, animables junto con el
+/// tamaño para que la línea siga a la forma negra mientras se transforma.
+struct GlowRadii: Equatable, Animatable {
+    var top: CGFloat
+    var bottom: CGFloat
+
+    init(_ radii: (top: CGFloat, bottom: CGFloat)) {
+        top = radii.top
+        bottom = radii.bottom
+    }
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(top, bottom) }
+        set {
+            top = newValue.first
+            bottom = newValue.second
+        }
+    }
+}
+
 /// El tramo encendido del contorno. `progress` ya viene interpolado; el ancho del notch sí se anima
 /// aquí, para que el contorno se achique o se agrande con la forma negra.
 private struct LitLine: Shape {
     let screenWidth: CGFloat
     var notch: CGSize
+    var radii = GlowRadii(NotchGeometry.closedRadii)
     let progress: Double
 
-    var animatableData: CGSize.AnimatableData {
-        get { notch.animatableData }
-        set { notch.animatableData = newValue }
+    var animatableData: AnimatablePair<CGSize.AnimatableData, GlowRadii.AnimatableData> {
+        get { AnimatablePair(notch.animatableData, radii.animatableData) }
+        set {
+            notch.animatableData = newValue.first
+            radii.animatableData = newValue.second
+        }
     }
 
     func path(in rect: CGRect) -> Path {
-        EdgeGlowView.outline(width: screenWidth, notch: notch)
+        EdgeGlowView.outline(width: screenWidth, notch: notch, radii: radii)
             .trimmedPath(from: 0, to: max(0.001, min(1, progress)))
     }
 }
+

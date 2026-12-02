@@ -14,9 +14,9 @@ struct NoticeWings: View {
                 .frame(width: wingWidth)
             Spacer(minLength: 0)
             Text(word)
-                .font(.system(size: 11, weight: .light))
+                .font(.system(size: 11, weight: .bold))
                 .tracking(0.7)
-                .foregroundStyle(Glow.ink)
+                .foregroundStyle(level.tint)
                 .lineLimit(1)
                 .fixedSize()
                 .lit(at: timing.right, strength: strength)
@@ -36,14 +36,14 @@ struct NoticeWings: View {
                 .lit(at: timing.left, strength: strength)
         } else if level.kind == .capsLock {
             Text("AB")
-                .font(.system(size: 12, weight: .regular, design: .rounded))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
                 .tracking(0.6)
-                .foregroundStyle(Glow.ink)
+                .foregroundStyle(level.tint)
                 .lit(at: timing.left, strength: strength)
         } else {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .light))
-                .foregroundStyle(Glow.ink)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(level.tint)
                 .lit(at: timing.left, strength: strength)
         }
     }
@@ -116,9 +116,6 @@ private struct LitModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(min(1, heat * 1.6) * (0.45 + 0.55 * strength))
-            .blur(radius: (1 - min(1, heat * 2)) * 5)
-            .shadow(color: Glow.mid.opacity(0.9 * heat * strength), radius: 2 + 4 * heat)
-            .shadow(color: Glow.halo.opacity(0.8 * heat * strength), radius: 5 + 7 * heat)
             .task {
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }

@@ -18,7 +18,7 @@ struct NotchContainerView: View {
         let size = model.bodySize
         let radii = model.radii
         let openSize = NotchGeometry.openSize(notchHeight: model.notchSize.height, tab: model.tab,
-                                              agentsExpanded: model.agentsExpanded && model.tab == .agents)
+                                              agentsSize: model.agentsSize)
 
         VStack(spacing: 0) {
             // Franja negra fuera de la pantalla que se superpone con el borde de arriba de la forma,
@@ -302,11 +302,11 @@ struct NotchContainerView: View {
                 .frame(width: NotchGeometry.playerWidth, alignment: .top)
                 .transition(Self.tabTransition(slide))
             case .agents:
-                AgentsView(store: model.agents, usage: model.usage, isVisible: model.isContentVisible) {
+                AgentsView(store: model.agents, usage: model.usage, isVisible: model.isContentVisible,
+                           isTyping: model.isTyping, onTyping: model.setTyping) {
                     model.setAgentsExpanded($0)
                 }
-                .frame(width: model.agentsExpanded ? NotchGeometry.agentsExpandedSize.width : NotchGeometry.playerWidth,
-                       alignment: .top)
+                .frame(width: model.agentsSize?.width ?? NotchGeometry.playerWidth, alignment: .top)
                 .transition(Self.tabTransition(slide))
             }
         }

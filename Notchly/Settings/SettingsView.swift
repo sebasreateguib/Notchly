@@ -570,6 +570,7 @@ private struct AgentSettings: View {
     @AppStorage(NotchSettings.agentAlertWaitingKey) private var alertWaiting = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.agentAlertSoundKey) private var alertSound = NotchSettings.agentAlertDefault
     @AppStorage(NotchSettings.permissionsFromNotchKey) private var permissionsFromNotch = NotchSettings.permissionsFromNotchDefault
+    @AppStorage(NotchSettings.questionsFromNotchKey) private var questionsFromNotch = NotchSettings.questionsFromNotchDefault
     @AppStorage(NotchSettings.claudeAccountLimitsKey) private var claudeAccountLimits = NotchSettings.claudeAccountLimitsDefault
     @AppStorage(NotchSettings.codexAccountLimitsKey) private var codexAccountLimits = NotchSettings.codexAccountLimitsDefault
     @AppStorage(NotchSettings.usageLimitAlertsKey) private var usageLimitAlerts = NotchSettings.usageLimitAlertsDefault
@@ -641,10 +642,14 @@ private struct AgentSettings: View {
                 }
             }
             .disabled(!lightMode)
-            Section("Permissions") {
+            Section("Permissions and questions") {
                 Toggle(isOn: $permissionsFromNotch) {
                     Text("Answer permission requests in the notch")
                     Text("Allow or deny what Claude Code wants to do without going to the terminal. Choose Terminal to answer there instead.")
+                }
+                Toggle(isOn: $questionsFromNotch) {
+                    Text("Answer Claude's questions in the notch")
+                    Text("Pick an option or write your own answer when Claude Code asks you something. Choose Terminal to answer there instead.")
                 }
             }
             Section {

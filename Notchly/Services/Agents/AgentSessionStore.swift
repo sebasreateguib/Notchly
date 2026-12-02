@@ -178,8 +178,10 @@ final class AgentSessionStore {
 
     /// Permisos esperando tu respuesta, uno por sesión (ver AgentPermission).
     private(set) var permissions: [String: AgentPermission] = [:]
-    /// La conexión con el helper de cada permiso, para contestarle.
-    private var permissionReplies: [UUID: AgentReply] = [:]
+    /// Preguntas de `AskUserQuestion` esperando tu respuesta, una por sesión (ver AgentQuestion).
+    private(set) var questions: [String: AgentQuestion] = [:]
+    /// La conexión con el helper de cada permiso o pregunta, para contestarle.
+    private var replies: [UUID: AgentReply] = [:]
     /// La sesión del aviso que abrió el notch: se muestra mientras sigue abierto (ver `focus`).
     private(set) var focusedSessionID: String?
     /// La sesión que elegiste en la lista del área de agentes. Dura hasta que se cierra el notch.
@@ -302,14 +304,18 @@ final class AgentSessionStore {
 
     // MARK: - Eventos
 
-    /// Un mensaje crudo del socket.
-    /// Un mensaje crudo del socket. `reply` solo se usa para los permisos; para lo demás, al soltarlo
-    /// se cierra la conexión sin respuesta.
+    /// Un mensaje crudo del socket. `reply` solo se usa para los permisos y las preguntas; para lo
+    /// demás, al soltarlo se cierra la conexión sin respuesta.
     func handle(_ data: Data, reply: AgentReply? = nil) {
         do {
             let event = try JSONDecoder().decode(AgentEvent.self, from: data)
             if event.hookEventName == "PermissionRequest", let reply {
                 receivePermission(event, reply: reply)
+            }
+            if event.asksQuestion {
+                // El mismo `PreToolUse` llega también por el hook de siempre: este solo cuenta si la
+                // pregunta quedó esperando en el notch.
+                guard let reply, receiveQuestion(event, reply: reply) else { return }
             }
             apply(event)
         } catch {
@@ -326,7 +332,7 @@ final class AgentSessionStore {
 
     /// Lo contestaste en el notch.
     func answer(_ permission: AgentPermission, with answer: AgentPermission.Answer) {
-        guard let reply = permissionReplies.removeValue(forKey: permission.id) else { return }
+        guard let reply = replies.removeValue(forKey: permission.id) else { return }
         permissions[permission.sessionID] = nil
         reply.send(permission.response(answer))
         log.info("Permission \(String(describing: answer), privacy: .public) for \(permission.tool, privacy: .public)")
@@ -345,11 +351,13 @@ final class AgentSessionStore {
     }
 
     private func receivePermission(_ event: AgentEvent, reply: AgentReply) {
-        guard NotchSettings.permissionsFromNotch else { return reply.send(nil) }
+        // Una pregunta no se contesta con Allow: necesita las respuestas (ver AgentQuestion). Si llega
+        // aquí es que la soltaste a la terminal (o el hook de preguntas no está), y ahí se contesta.
+        guard NotchSettings.permissionsFromNotch, event.toolName != "AskUserQuestion" else { return reply.send(nil) }
         cancelPermission(for: event.sessionID)
         let permission = AgentPermission(event: event)
         permissions[event.sessionID] = permission
-        permissionReplies[permission.id] = reply
+        replies[permission.id] = reply
         let id = permission.id
         // Si el helper se va antes (se cansó de esperar o Claude Code lo cortó), la pregunta se quita.
         reply.watchDisconnect { [weak self] in
@@ -360,24 +368,82 @@ final class AgentSessionStore {
     /// Ya no hace falta contestar (la sesión siguió por otro lado): se suelta sin decisión.
     private func cancelPermission(for sessionID: String) {
         guard let permission = permissions.removeValue(forKey: sessionID) else { return }
-        permissionReplies.removeValue(forKey: permission.id)?.send(nil)
+        replies.removeValue(forKey: permission.id)?.send(nil)
     }
 
     private func dropPermission(_ id: UUID) {
-        guard permissionReplies.removeValue(forKey: id) != nil,
+        guard replies.removeValue(forKey: id) != nil,
               let sessionID = permissions.first(where: { $0.value.id == id })?.key else { return }
         permissions[sessionID] = nil
         log.info("Permission request withdrawn (the hook stopped waiting)")
     }
 
+    // MARK: - Preguntas
+
+    /// La pregunta pendiente de una sesión.
+    func question(for sessionID: String) -> AgentQuestion? {
+        questions[sessionID]
+    }
+
+    /// La contestaste en el notch (`answers`: pregunta → respuesta) o elegiste la terminal (`nil`).
+    func answer(_ question: AgentQuestion, with answers: [String: String]?) {
+        guard let reply = replies.removeValue(forKey: question.id) else { return }
+        questions[question.sessionID] = nil
+        let response = question.response(answers)
+        reply.send(response)
+        log.info("Question \(response == nil ? "sent to the terminal" : "answered", privacy: .public)")
+
+        guard var session = sessions[question.sessionID] else { return }
+        guard response != nil else {
+            // Claude Code pregunta ahora en la terminal: la sesión sigue esperando, pero el notch se va.
+            onAlertDismissed?()
+            return
+        }
+        session.state = .thinking
+        session.lastEventAt = Date()
+        withAnimation(.smooth(duration: 0.3)) { sessions[question.sessionID] = session }
+        resolveDisplayed()
+        onAlertResolved?(question.sessionID)
+    }
+
+    /// Devuelve si la pregunta quedó esperando en el notch. Si no (apagado en Ajustes, o no se
+    /// entiende), el helper se suelta sin respuesta y Claude Code pregunta en la terminal.
+    private func receiveQuestion(_ event: AgentEvent, reply: AgentReply) -> Bool {
+        guard NotchSettings.questionsFromNotch, let question = AgentQuestion(event: event) else {
+            reply.send(nil)
+            return false
+        }
+        cancelQuestion(for: event.sessionID)
+        questions[event.sessionID] = question
+        replies[question.id] = reply
+        let id = question.id
+        // Se cansó de esperar o Claude Code lo cortó (Esc): la pregunta se quita del notch.
+        reply.watchDisconnect { [weak self] in
+            Task { @MainActor in self?.dropQuestion(id) }
+        }
+        return true
+    }
+
+    private func cancelQuestion(for sessionID: String) {
+        guard let question = questions.removeValue(forKey: sessionID) else { return }
+        replies.removeValue(forKey: question.id)?.send(nil)
+    }
+
+    private func dropQuestion(_ id: UUID) {
+        guard replies.removeValue(forKey: id) != nil,
+              let sessionID = questions.first(where: { $0.value.id == id })?.key else { return }
+        questions[sessionID] = nil
+        log.info("Question withdrawn (the hook stopped waiting)")
+    }
+
     /// Un evento que muestra que el permiso pendiente ya se resolvió en otra parte (por ejemplo,
     /// contestaste en la terminal y la herramienta corrió).
-    private func supersedes(_ event: AgentEvent, _ permission: AgentPermission) -> Bool {
+    private func supersedes(_ event: AgentEvent, tool: String, input: [String: JSONValue]?) -> Bool {
         switch event.hookEventName {
         case "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd", "Interrupted":
             return true
         case "PostToolUse", "PostToolUseFailure":
-            return event.toolName == permission.tool && event.toolInput == permission.input
+            return event.toolName == tool && event.toolInput == input
         default:
             return false
         }
@@ -394,8 +460,12 @@ final class AgentSessionStore {
         session.lastEventAt = Date()
         if let mode = event.permissionMode { session.permissionMode = mode }
         let wasWaiting = session.state == .waiting
-        if let pending = permissions[event.sessionID], supersedes(event, pending) {
+        if let pending = permissions[event.sessionID], supersedes(event, tool: pending.tool, input: pending.input) {
             cancelPermission(for: event.sessionID)
+        }
+        if let pending = questions[event.sessionID],
+           supersedes(event, tool: "AskUserQuestion", input: pending.input) {
+            cancelQuestion(for: event.sessionID)
         }
         var alert: AgentAlert.Kind?
 
@@ -416,6 +486,17 @@ final class AgentSessionStore {
             session.taskStartedAt = Date()
             session.taskEndedAt = nil
             session.title = Self.taskTitle(from: event.prompt) ?? session.title
+
+        case "PreToolUse" where event.toolName == "AskUserQuestion" && questions[event.sessionID] != nil:
+            // Te espera en el notch. El mismo paso llega dos veces (el hook de siempre y el que espera,
+            // en cualquier orden): se anota una vez, y avisa solo el que espera.
+            if !session.steps.contains(where: { $0.tool == "AskUserQuestion" && $0.status == .running }) {
+                appendStep(AgentStep(tool: "AskUserQuestion", title: Self.title(for: event), status: .running),
+                           to: &session)
+            }
+            session.state = .waiting
+            session.lastMessage = questions[event.sessionID]?.summary
+            if event.asksQuestion { alert = .waiting }
 
         case "PreToolUse":
             let tool = event.toolName ?? "Tool"
@@ -573,6 +654,7 @@ final class AgentSessionStore {
         case "WebSearch": return "Search the web \"\(event.input("query") ?? "")\""
         case "Task", "Agent": return "Subagent: \(event.input("description") ?? "task")"
         case "TodoWrite": return "Update the to-do list"
+        case "AskUserQuestion": return "Ask you a question"
         case let tool where tool.hasPrefix("MCP:"): return String(tool.dropFirst(4))
         case let tool: return tool
         }

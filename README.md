@@ -100,6 +100,7 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
   - Each notification has its own sound, and every type can be turned off in Settings.
 - **Light effects.** While an agent works, a line of light traces the top edge of the screen and the outline of the notch, with a highlight running along it (pulsing yellow when the agent needs you). When it finishes, a ring of light in the agent's color bursts from under the notch and sweeps down off the screen while the outline stays lit for a moment (red if it failed).
 - **Permissions from the notch.** When Claude Code asks for permission, the notch shows what it wants to do (the command, file, link or MCP tool) with **Allow**, **Always allow**, **Deny** and **Terminal** buttons. **Always allow** also saves the rule Claude Code suggests. **Terminal** hands the question back to the terminal as usual.
+- **Questions from the notch.** When Claude Code asks you something (its multiple-choice questions), the notch grows into a card with the question and its options. Click one to answer, or **Something else…** to type your own answer right there (↩ sends it, esc goes back). With several questions they come one at a time, and questions that take several answers have checkboxes and a **Submit** button. **Terminal** sends the question back to the terminal.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
 - **The mascot.** Notchly's blue face from the app icon, drawn and animated in code:
 
@@ -113,7 +114,7 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
 
   It appears in the wings when agents from different providers work at once, and (in monochrome) as Notchly's menu bar icon.
 - **Provider details.** Tap a provider in the limits of the agents area and the open notch grows to show everything about it: the 5-hour and weekly limits with their bars, the last 30 days (tokens, best day, longest conversation and streaks), a chart of tokens per day and which projects they went to today, this week or this month.
-- **Usage limit warnings.** Even with the notch closed, Notchly warns you once per limit window when Claude Code or Codex passes 80% and 90% of its 5-hour limit, and again when it runs out. The notch grows into a card with what's left and when it resets; with Build mode on, light in the agent's color runs around it (two alarm flashes when it's out). Turn it off in Settings → Agents → Usage.
+- **Usage limit warnings.** Even with the notch closed, Notchly warns you once per limit window when Claude Code or Codex passes 80% and 90% of its 5-hour limit, and again when it runs out. When a limit that ran out resets, it tells you right away that the agent is back, with a green check. The notch grows into a card with what's left and when it resets; with Build mode on, light in the agent's color runs around it (two alarm flashes when it's out). Turn it off in Settings → Agents → Usage.
 
 ## Requirements
 
@@ -176,7 +177,24 @@ To answer permission requests from the notch, also add this entry to `Permission
 }
 ```
 
-If Notchly isn't running, you choose **Terminal**, or you don't answer within about 5 minutes, the helper returns no decision and Claude Code asks in the terminal as usual. You can turn this off in Settings → Agents → Permissions.
+If Notchly isn't running, you choose **Terminal**, or you don't answer within about 5 minutes, the helper returns no decision and Claude Code asks in the terminal as usual. You can turn this off in Settings → Agents → Permissions and questions.
+
+To answer Claude's questions from the notch, also add this entry to `PreToolUse`, with its own matcher. Like the permission entry, it isn't async:
+
+```json
+{
+  "matcher": "AskUserQuestion",
+  "hooks": [
+    {
+      "type": "command",
+      "command": "\"$HOME/Library/Application Support/com.notchly.Notchly/bin/notchly-hook\" claude AskUserQuestion",
+      "timeout": 130
+    }
+  ]
+}
+```
+
+While the notch waits for your answer, the question doesn't appear in the terminal yet. If Notchly isn't running, you choose **Terminal**, or you don't answer within 2 minutes, the helper returns nothing and Claude Code asks in the terminal as usual.
 
 ### Cursor
 

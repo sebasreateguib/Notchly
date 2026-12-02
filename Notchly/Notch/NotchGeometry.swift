@@ -97,21 +97,30 @@ enum NotchGeometry {
     /// que quepan los límites, las estadísticas, la gráfica de 30 días y los proyectos.
     static let agentsExpandedSize = CGSize(width: 520, height: 236)
 
+    /// Una pregunta del agente (QuestionCard): ancho fijo; el alto lo mide la tarjeta, según cuántas
+    /// opciones tenga, hasta `maxOpenHeight`.
+    static let agentsQuestionWidth: CGFloat = 300
+
+    /// Lo más alto que puede llegar el notch abierto (la ventana mide esto). Lo transparente deja
+    /// pasar los clics, así que no estorba.
+    static let maxOpenHeight: CGFloat = 480
+
     /// Ancho de las demás áreas.
     @MainActor
     static var playerWidth: CGFloat {
         MusicPlayerView.artworkSize + MusicPlayerView.columnSpacing + MusicPlayerView.columnWidth
     }
     /// Notch abierto: el contenido empieza debajo del notch físico. Shelf y agentes miden lo mismo;
-    /// música es más chica y el calendario un poco más alto.
+    /// música es más chica y el calendario un poco más alto. `agentsSize`: el contenido de agentes
+    /// cuando crece (el detalle de un proveedor o una pregunta).
     @MainActor
-    static func openSize(notchHeight: CGFloat, tab: NotchTab, agentsExpanded: Bool = false) -> CGSize {
+    static func openSize(notchHeight: CGFloat, tab: NotchTab, agentsSize: CGSize? = nil) -> CGSize {
         let padding = openPadding(for: tab)
         let content = switch tab {
         case .music: MusicPlayerView.size
         case .calendar: CalendarView.size
-        case .agents where agentsExpanded: agentsExpandedSize
-        case .shelf, .agents: CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
+        case .agents: agentsSize ?? CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
+        case .shelf: CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
         }
         return CGSize(width: padding.leading + content.width + padding.trailing,
                       height: notchHeight + padding.top + content.height + padding.bottom)

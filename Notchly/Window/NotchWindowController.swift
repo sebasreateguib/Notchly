@@ -6,7 +6,7 @@ import SwiftUI
 final class NotchWindowController {
     /// Tamaño fijo de la ventana: el notch abierto más grande + margen para la sombra.
     /// Incluye la franja que sobresale por encima de la pantalla (NotchGeometry.topOverflow).
-    static let windowSize = CGSize(width: 640, height: 260 + NotchGeometry.topOverflow)
+    static let windowSize = CGSize(width: 640, height: NotchGeometry.maxOpenHeight + NotchGeometry.topOverflow)
 
     private let model: NotchViewModel
     private var panel: NotchPanel?
@@ -110,6 +110,9 @@ final class NotchWindowController {
             self.swipe.handle(event, at: CGPoint(x: point.x, y: hosting.bounds.height - point.y), model: self.model)
         }
         self.panel = panel
+        // Escribir una respuesta en el notch: el panel toma el teclado solo mientras tanto.
+        model.onKeyboardChange = { [weak panel] typing in panel?.acceptsKeyboard = typing }
+        panel.onResignKey = { [weak self] in self?.model.setTyping(false) }
 
         // Efectos de luz: una ventana aparte, del tamaño de la pantalla, justo debajo del notch.
         let effects = NotchPanel(contentRect: .zero)
@@ -372,6 +375,8 @@ final class NotchWindowController {
             model.showUsageLimit(UsageLimitNotice(agent: .codex, usedPercent: 91, resetsAt: .now + 2_700, windowLabel: "5h"))
         case "usagelimit":
             model.showUsageLimit(UsageLimitNotice(agent: .claude, usedPercent: 100, resetsAt: .now + 3_120, windowLabel: "5h"))
+        case "usageback":
+            model.showUsageLimit(.back(.claude, windowLabel: "5h"))
         case "capslockon": model.showCapsLock(true)
         case "capslockoff": model.showCapsLock(false)
         case "copytext": model.showCopied(.text)

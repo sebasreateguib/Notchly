@@ -1,15 +1,17 @@
 import Foundation
 
 /// Vigila el límite de la sesión (la ventana de 5 horas) de Claude Code y Codex aunque el notch esté
-/// cerrado, y avisa una sola vez por ventana al pasar el 80 %, el 90 % y al acabarse.
+/// cerrado, y avisa una sola vez por ventana al pasar el 80 %, el 90 % y al acabarse. Si se acabó, avisa
+/// también cuando se reinicia («Claude is back»), a la hora justa del reinicio.
 ///
 /// Es liviano: no lee las transcripciones (eso lo hace `ProviderUsageService` solo con el panel
 /// abierto). De Claude lee el archivo que deja la statusline; de Codex, la última sesión con límites.
 /// Si están activados los límites desde la cuenta, también los usa (con su caché de 5 minutos).
 @MainActor
 final class UsageLimitMonitor {
-    /// Se cruzó un umbral: el aviso con lo usado de verdad y cuándo se reinicia. Devuelve si se pudo
-    /// mostrar: si no (el notch estaba abierto, por ejemplo), se vuelve a intentar en la próxima lectura.
+    /// Se cruzó un umbral (el aviso con lo usado de verdad y cuándo se reinicia) o un límite agotado se
+    /// reinició (`UsageLimitNotice.isBack`). Devuelve si se pudo mostrar: si no (el notch estaba abierto,
+    /// por ejemplo), se vuelve a intentar en la próxima lectura.
     var onThreshold: ((UsageLimitNotice) -> Bool)?
 
     static let thresholds = [80, 90, 100]
@@ -18,6 +20,9 @@ final class UsageLimitMonitor {
     /// de la hora del evento y puede moverse unos segundos).
     private static let sameWindowTolerance: TimeInterval = 30 * 60
     private static let defaultsKey = "usageLimitNotified"
+    /// Pasado esto desde el reinicio, ya no se avisa la vuelta (por ejemplo, si la Mac estuvo apagada):
+    /// sería una noticia vieja.
+    private static let backFreshness: TimeInterval = 30 * 60
 
     private var task: Task<Void, Never>?
 
@@ -28,7 +33,8 @@ final class UsageLimitMonitor {
             try? await Task.sleep(for: .seconds(8))
             while !Task.isCancelled {
                 await self?.check()
-                try? await Task.sleep(for: Self.interval)
+                // Cada minuto o, si antes se reinicia un límite agotado, justo en ese momento.
+                try? await Task.sleep(for: self?.nextWait() ?? Self.interval)
             }
         }
     }
@@ -40,6 +46,7 @@ final class UsageLimitMonitor {
 
     private func check() async {
         guard NotchSettings.usageLimitAlertsEnabled else { return }
+        checkBack(now: .now)
         let fromAccount = (claude: NotchSettings.claudeAccountLimits, codex: NotchSettings.codexAccountLimits)
         let sessions = await Task.detached(priority: .utility) {
             await Self.sessionWindows(fromAccount: fromAccount)
@@ -84,6 +91,9 @@ final class UsageLimitMonitor {
     private struct Notified: Codable {
         var resetsAt: Double?
         var threshold: Int
+        /// Cuánto dura la ventana ("5h"), para el aviso de vuelta. Opcional: los registros guardados antes
+        /// no lo traen.
+        var windowLabel: String?
     }
 
     private func evaluate(_ agent: AgentKind, _ window: UsageWindow) {
@@ -107,8 +117,44 @@ final class UsageLimitMonitor {
         let notice = UsageLimitNotice(agent: agent, usedPercent: window.usedPercent, resetsAt: window.resetsAt,
                                       windowLabel: window.label)
         guard onThreshold?(notice) == true else { return }
-        notified[agent.rawValue] = Notified(resetsAt: reset, threshold: reached)
+        notified[agent.rawValue] = Notified(resetsAt: reset, threshold: reached, windowLabel: window.label)
         save(notified)
+    }
+
+    // MARK: - De vuelta
+
+    /// Los límites agotados cuyo reinicio ya llegó: se avisa la vuelta una vez y se olvidan (la ventana
+    /// nueva empieza de cero). Si el reinicio fue hace mucho, se olvidan sin avisar.
+    private func checkBack(now: Date) {
+        var notified = load()
+        var changed = false
+        var shown = false
+        for (key, record) in notified {
+            guard record.threshold >= 100, let reset = record.resetsAt else { continue }
+            let since = now.timeIntervalSince1970 - reset
+            guard since >= 0 else { continue }
+            if since <= Self.backFreshness, let agent = AgentKind(rawValue: key) {
+                // Una tarjeta por lectura: si Claude y Codex vuelven a la vez, la segunda no tapa a la
+                // primera, sale en la lectura siguiente. Con el notch abierto tampoco se puede mostrar.
+                guard !shown, onThreshold?(.back(agent, windowLabel: record.windowLabel ?? "5h")) == true else {
+                    continue
+                }
+                shown = true
+            }
+            notified[key] = nil
+            changed = true
+        }
+        if changed { save(notified) }
+    }
+
+    /// Cuánto esperar hasta la próxima lectura: un minuto, o menos si antes se reinicia un límite agotado.
+    private func nextWait(now: Date = .now) -> Duration {
+        let pending = load().values.compactMap { $0.threshold >= 100 ? $0.resetsAt : nil }
+            .map { $0 - now.timeIntervalSince1970 }
+            .filter { $0 > 0 }
+        guard let soonest = pending.min(), soonest < 60 else { return Self.interval }
+        // Un segundo después del reinicio, para no llegar antes de tiempo.
+        return .seconds(soonest + 1)
     }
 
     private func load() -> [String: Notified] {

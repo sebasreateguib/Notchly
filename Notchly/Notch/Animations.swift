@@ -51,7 +51,7 @@ enum NotchAnimation {
     static let trackBannerTextOut = Animation.easeOut(duration: 0.15)
     static let trackBannerOut = Animation.spring(response: 0.45, dampingFraction: 1.0)
     /// Aviso de un agente con onda: la explosión sale primero y el notch se abre pasado este tiempo.
-    static let alertOpenAfterRipple: Duration = .milliseconds(600)
+    static let alertOpenAfterRipple: Duration = .milliseconds(370)
 
     /// Cuánto se queda a la vista.
     static let trackBannerHold: Duration = .seconds(3)

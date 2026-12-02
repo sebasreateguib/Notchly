@@ -37,7 +37,24 @@ final class NotchPanel: NSPanel {
         super.sendEvent(event)
     }
 
-    // Nunca roba el foco a la app que estás usando.
-    override var canBecomeKey: Bool { false }
+    /// Escribiendo una respuesta en el notch («Something else…»): solo entonces el panel toma el
+    /// teclado. Es un panel que no activa la app, así que la app de abajo sigue al frente.
+    var acceptsKeyboard = false {
+        didSet {
+            guard acceptsKeyboard != oldValue else { return }
+            if acceptsKeyboard { makeKey() } else if isKeyWindow { resignKey() }
+        }
+    }
+
+    // Fuera de eso, nunca roba el foco a la app que estás usando.
+    override var canBecomeKey: Bool { acceptsKeyboard }
+
+    /// Perdió el teclado (hiciste clic en otra app, por ejemplo).
+    var onResignKey: (() -> Void)?
+
+    override func resignKey() {
+        super.resignKey()
+        onResignKey?()
+    }
     override var canBecomeMain: Bool { false }
 }

@@ -109,7 +109,7 @@ private struct IslandCompactView: View {
             ArtworkView(image: image, cornerRadius: 4)
         } else {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(tint)
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.bounce, value: bounces)
@@ -129,7 +129,7 @@ private struct IslandCompactView: View {
                 .fixedSize()
         case .check:
             Image(systemName: "checkmark")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(tint)
         }
     }
@@ -253,7 +253,8 @@ private struct DownloadCardView: View {
 
 // MARK: - Límite de uso
 
-/// El límite de la sesión (5 h) de un agente se está acabando o se acabó (UsageLimitMonitor).
+/// El límite de la sesión (5 h) de un agente se está acabando, se acabó o, después de acabarse, se
+/// reinició y ya se puede volver a usar (UsageLimitMonitor).
 struct UsageLimitNotice: Equatable {
     let agent: AgentKind
     /// 0–100: lo usado de la ventana.
@@ -261,24 +262,34 @@ struct UsageLimitNotice: Equatable {
     let resetsAt: Date?
     /// Cuánto dura la ventana ("5h").
     let windowLabel: String
+    /// El límite se había acabado y ya se reinició: «Claude is back».
+    var isBack = false
 
-    var isExhausted: Bool { usedPercent >= 100 }
+    /// El aviso de vuelta: la ventana nueva, sin usar.
+    static func back(_ agent: AgentKind, windowLabel: String) -> UsageLimitNotice {
+        UsageLimitNotice(agent: agent, usedPercent: 0, resetsAt: nil, windowLabel: windowLabel, isBack: true)
+    }
+
+    var isExhausted: Bool { !isBack && usedPercent >= 100 }
     /// Lo que queda, redondeado hacia abajo: con 99,6 % usado no se promete un 1 % que no hay.
     var leftPercent: Int { max(0, 100 - Int(usedPercent.rounded(.up))) }
 
-    /// Amarillo hasta el 90 %, naranja desde ahí y rojo cuando se acabó.
+    /// Amarillo hasta el 90 %, naranja desde ahí y rojo cuando se acabó. De vuelta, verde.
     var tint: Color {
-        isExhausted ? Color(red: 1, green: 0.3, blue: 0.26)
+        isBack ? Color(red: 0.3, green: 0.86, blue: 0.46)
+            : isExhausted ? Color(red: 1, green: 0.3, blue: 0.26)
             : usedPercent >= 90 ? Color(red: 1, green: 0.58, blue: 0.2) : Color(red: 1, green: 0.8, blue: 0.25)
     }
 
     var title: String {
-        isExhausted ? "\(agent.displayName) limit reached" : "\(leftPercent)% left on \(agent.displayName)"
+        isBack ? "\(agent.displayName) is back"
+            : isExhausted ? "\(agent.displayName) limit reached" : "\(leftPercent)% left on \(agent.displayName)"
     }
 
     /// Cuándo vuelve: «Resets in 1h 12m · 5-hour limit» o, agotado, «Back at 3:40 PM · in 52m».
     func detail(now: Date = .now) -> String {
         let window = windowLabel == "5h" ? "5-hour limit" : "\(windowLabel) limit"
+        if isBack { return "Your \(window) just reset" }
         guard let resetsAt, resetsAt > now else {
             return isExhausted ? "Your \(window) is used up" : "\(Int(usedPercent.rounded()))% of your \(window) used"
         }
@@ -308,7 +319,8 @@ private struct UsageLimitCardView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AgentGlyph(agent: notice.agent, state: notice.isExhausted ? .error : .waiting, size: 30)
+            AgentGlyph(agent: notice.agent, state: notice.isBack ? .done : notice.isExhausted ? .error : .waiting,
+                       size: 30)
                 .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text(notice.title)
@@ -330,15 +342,20 @@ private struct UsageLimitCardView: View {
     }
 
     /// Lo usado de la ventana; adentro, lo que queda (o un signo de exclamación si ya no queda nada).
+    /// De vuelta, el anillo se llena entero en verde con un check: la ventana está completa otra vez.
     private var ring: some View {
         ZStack {
             Circle()
                 .stroke(.white.opacity(0.15), lineWidth: Self.ringWidth)
             Circle()
-                .trim(from: 0, to: filled ? min(1, notice.usedPercent / 100) : 0)
+                .trim(from: 0, to: filled ? (notice.isBack ? 1 : min(1, notice.usedPercent / 100)) : 0)
                 .stroke(notice.tint, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            if notice.isExhausted {
+            if notice.isBack {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(notice.tint)
+            } else if notice.isExhausted {
                 Image(systemName: "exclamationmark")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(notice.tint)

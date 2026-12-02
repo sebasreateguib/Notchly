@@ -651,8 +651,7 @@ final class NotchViewModel {
     var bodySize: CGSize {
         switch state {
         case .open:
-            return NotchGeometry.openSize(notchHeight: notchSize.height, tab: tab,
-                                          agentsExpanded: agentsExpanded && tab == .agents)
+            return NotchGeometry.openSize(notchHeight: notchSize.height, tab: tab, agentsSize: agentsSize)
         case .closed:
             if isSystemHUDShown {
                 return CGSize(width: notchSize.width + NotchGeometry.systemHUDExtraWidth,
@@ -700,13 +699,47 @@ final class NotchViewModel {
         tabs.filter { $0.side == side }
     }
 
-    /// El área de agentes muestra el detalle de un proveedor: el notch abierto crece para que quepa.
-    /// La vista de agentes lo prende y lo apaga; al cambiar de área o cerrar, se apaga solo.
-    private(set) var agentsExpanded = false
+    /// El área de agentes muestra el detalle de un proveedor o una pregunta: el notch abierto crece
+    /// a este tamaño de contenido para que quepa. `nil`: el tamaño de siempre. La vista de agentes lo
+    /// pone y lo quita; al cambiar de área o cerrar, se quita solo.
+    private(set) var agentsExpandedSize: CGSize?
 
-    func setAgentsExpanded(_ expanded: Bool) {
-        guard agentsExpanded != expanded else { return }
-        withAnimation(NotchAnimation.tabSwitch) { agentsExpanded = expanded }
+    /// El tamaño del contenido de agentes, si está en esa área y creció.
+    var agentsSize: CGSize? { tab == .agents ? agentsExpandedSize : nil }
+
+    func setAgentsExpanded(_ size: CGSize?) {
+        // Nunca tan angosto que los iconos de las áreas choquen con el notch físico.
+        let size = size.map { CGSize(width: max($0.width, minimumOpenContentWidth), height: $0.height) }
+        guard agentsExpandedSize != size else { return }
+        withAnimation(NotchAnimation.tabSwitch) { agentsExpandedSize = size }
+    }
+
+    /// El contenido más angosto que deja lugar, a cada lado del notch físico, a los iconos de las
+    /// áreas (30 pt cada uno, ver NotchTabBar) con su margen y un respiro.
+    private var minimumOpenContentWidth: CGFloat {
+        let padding = NotchGeometry.openPadding(for: .agents)
+        let side = { (side: NotchTab.Side) -> CGFloat in
+            let count = CGFloat(self.tabs(on: side).count)
+            return count * 30 + max(0, count - 1) * 2 + NotchGeometry.tabInset(for: .agents) + 10
+        }
+        return notchSize.width + side(.left) + side(.right) - padding.leading - padding.trailing
+    }
+
+    // MARK: - Escribir en el notch
+
+    /// Estás escribiendo una respuesta en el notch: el panel tiene el teclado y el notch no se cierra
+    /// al sacar el cursor.
+    private(set) var isTyping = false
+    /// La ventana del notch toma (o suelta) el teclado.
+    var onKeyboardChange: ((Bool) -> Void)?
+
+    func setTyping(_ typing: Bool) {
+        guard typing != isTyping else { return }
+        isTyping = typing
+        onKeyboardChange?(typing)
+        // Dejaste de escribir con el cursor afuera: se cierra como cuando lo sacas (salvo que lo haya
+        // abierto un aviso, que se cierra solo al contestar).
+        if !typing, state == .open, !isPointerInside, !isOpenedByAlert { hoverChanged(false) }
     }
 
     func select(_ newTab: NotchTab) {
@@ -721,7 +754,7 @@ final class NotchViewModel {
         tabDirection = newTab.rawValue > tab.rawValue ? 1 : -1
         withAnimation(NotchAnimation.tabSwitch) {
             tab = newTab
-            if newTab != .agents { agentsExpanded = false }
+            if newTab != .agents { agentsExpandedSize = nil }
         }
     }
 
@@ -980,7 +1013,8 @@ final class NotchViewModel {
             }
         } else {
             // Arrastrando un archivo, el cursor "sale" del notch aunque siga encima: no se cierra.
-            guard !isFileDragActive else { return }
+            // Escribiendo una respuesta, tampoco (el cursor suele irse mientras tecleas).
+            guard !isFileDragActive, !isTyping else { return }
             pending = Task {
                 try? await Task.sleep(for: NotchAnimation.hoverCloseDelay)
                 guard !Task.isCancelled else { return }
@@ -1056,9 +1090,13 @@ final class NotchViewModel {
         withAnimation(NotchAnimation.close) {
             state = .closed
             isHovering = false
-            agentsExpanded = false
+            agentsExpandedSize = nil
         }
         isOpenedByAlert = false
+        if isTyping {
+            isTyping = false
+            onKeyboardChange?(false)
+        }
         agents.clearFocus()
         // Segunda etapa: si hay música, le salen las alas.
         guard hasLiveActivity else { return }

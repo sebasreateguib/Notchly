@@ -168,6 +168,7 @@ struct NoticeGlowView: View, Animatable {
     /// El límite de uso, en el color del agente que avisa:
     /// - **80 % y 90 %**: un destello da la vuelta a la tarjeta mientras crece, como la bienvenida.
     /// - **Agotado**: todo el contorno destella dos veces, como una alarma.
+    /// - **De vuelta** (se reinició después de agotarse): el destello que da la vuelta, como el 80 %.
     /// Después el filo se queda encendido y late despacio mientras la tarjeta se lee.
     private func drawUsage(_ graphics: inout GraphicsContext, _ usage: UsageLimitNotice, at t: TimeInterval) {
         let outline = Outline(width: width, notch: notch, ear: ear, cornerRadius: corner)

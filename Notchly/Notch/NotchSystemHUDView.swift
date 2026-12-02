@@ -8,7 +8,7 @@ struct NotchSystemHUDView: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: level.symbol)
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: 21, weight: .bold))
                 .foregroundStyle(.white.opacity(0.85))
                 .contentTransition(.symbolEffect(.replace))
                 // Ancho fijo: la barra no se mueve cuando el icono gana o pierde ondas.

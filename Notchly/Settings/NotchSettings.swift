@@ -102,6 +102,14 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: permissionsFromNotchKey) as? Bool ?? permissionsFromNotchDefault
     }
 
+    /// Contestar las preguntas de Claude Code (`AskUserQuestion`) desde el notch.
+    static let questionsFromNotchKey = "questionsFromNotch"
+    static let questionsFromNotchDefault = true
+
+    static var questionsFromNotch: Bool {
+        UserDefaults.standard.object(forKey: questionsFromNotchKey) as? Bool ?? questionsFromNotchDefault
+    }
+
     /// Los límites de Claude desde tu cuenta (ver `ClaudeAccountLimits`): lee del llavero la credencial
     /// de Claude Code y consulta a Anthropic. Apagado de fábrica.
     static let claudeAccountLimitsKey = "claudeAccountLimits"

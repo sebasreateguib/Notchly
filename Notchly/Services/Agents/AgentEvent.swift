@@ -34,6 +34,9 @@ struct AgentEvent: Decodable, Sendable {
     let permissionSuggestions: JSONValue?
     /// Claude Code: el modo de permisos de la sesión (`default`, `plan`, `acceptEdits`, `bypassPermissions`).
     let permissionMode: String?
+    /// Llegó por `notchly-hook claude AskUserQuestion`: el `PreToolUse` de una pregunta, con el helper
+    /// esperando tu respuesta (ver AgentQuestion).
+    let asksQuestion: Bool
     let agent: AgentKind
 
     enum CodingKeys: String, CodingKey {
@@ -53,6 +56,7 @@ struct AgentEvent: Decodable, Sendable {
         case permissionSuggestions = "permission_suggestions"
         case permissionMode = "permission_mode"
         case agent = "notchly_agent"
+        case asksQuestion = "notchly_question"
         // Solo Cursor.
         case cursorVersion = "cursor_version"
         case conversationID = "conversation_id"
@@ -96,6 +100,7 @@ struct AgentEvent: Decodable, Sendable {
             || CursorHooks.claudeEvent(for: event) != nil
         permissionSuggestions = try? container.decodeIfPresent(JSONValue.self, forKey: .permissionSuggestions)
         permissionMode = try? container.decodeIfPresent(String.self, forKey: .permissionMode)
+        asksQuestion = (try? container.decodeIfPresent(Bool.self, forKey: .asksQuestion)) ?? false
 
         if container.contains(.grokEventName) {
             let reason = try? container.decodeIfPresent(String.self, forKey: .reason)

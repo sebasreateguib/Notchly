@@ -12,6 +12,9 @@
 // - Con `notchly-hook claude PermissionRequest` espera la respuesta de Notchly (lo que elegiste en el
 //   notch) y la imprime para Claude Code. Si Notchly está cerrado, no contestas a tiempo o eliges
 //   "Terminal", no imprime nada y Claude Code pregunta en la terminal como siempre.
+// - Con `notchly-hook claude AskUserQuestion` (un PreToolUse sin async, solo para esa herramienta)
+//   hace lo mismo con las preguntas de Claude: espera lo que contestes en el notch y lo imprime. Agrega
+//   "notchly_question":true para que Notchly lo distinga del PreToolUse de siempre.
 // - Siempre sale con código 0, aunque Notchly esté cerrado o algo falle.
 // - Tarda ~1 ms y no espera respuesta (salvo los permisos, abajo).
 //
@@ -35,6 +38,8 @@
 #define MAX_INPUT (8 * 1024 * 1024)
 // Cuánto se espera tu respuesta a un permiso. El hook tiene que tener un `timeout` mayor (300 s).
 #define PERMISSION_WAIT_MS (290 * 1000)
+// Las preguntas esperan menos: mientras tanto, la terminal no las muestra. Su hook usa `timeout` 130.
+#define QUESTION_WAIT_MS (120 * 1000)
 
 static void send_all(int fd, const char *data, size_t length) {
     while (length > 0) {
@@ -183,25 +188,29 @@ int main(int argc, char **argv) {
     size_t start = 0;
     while (start < length && (input[start] == ' ' || input[start] == '\n' || input[start] == '\t')) start++;
     int asksPermission = argc > 2 && strcmp(argv[2], "PermissionRequest") == 0;
+    int asksQuestion = argc > 2 && strcmp(argv[2], "AskUserQuestion") == 0;
+    int waits = asksPermission || asksQuestion;
     if (argc > 1 && start < length && input[start] == '{' && strlen(argv[1]) < 64) {
-        char prefix[96];
-        int prefixLength = snprintf(prefix, sizeof prefix, "{\"notchly_agent\":\"%s\",", argv[1]);
+        char prefix[128];
+        int prefixLength = snprintf(prefix, sizeof prefix, "{\"notchly_agent\":\"%s\",%s", argv[1],
+                                    asksQuestion ? "\"notchly_question\":true," : "");
         send_all(fd, prefix, (size_t)prefixLength);
         send_all(fd, input + start + 1, length - start - 1);
     } else {
         send_all(fd, input, length);
     }
-    // Fin del mensaje. Los permisos lo marcan con un byte nulo y dejan la conexión abierta: si se
-    // cerrara la escritura, Notchly no podría distinguirlo de que el helper se fue.
-    if (!asksPermission) shutdown(fd, SHUT_WR);
+    // Fin del mensaje. Los permisos y las preguntas lo marcan con un byte nulo y dejan la conexión
+    // abierta: si se cerrara la escritura, Notchly no podría distinguirlo de que el helper se fue.
+    if (!waits) shutdown(fd, SHUT_WR);
     else send_all(fd, "", 1);
 
-    // Permisos: la decisión llega por la misma conexión.
-    if (asksPermission) {
-        char answer[16 * 1024];
+    // Permisos y preguntas: la respuesta llega por la misma conexión (con las preguntas va entera la
+    // entrada de la herramienta, así que cabe más).
+    if (waits) {
+        static char answer[1024 * 1024];
         size_t used = 0;
         struct pollfd waiting = { .fd = fd, .events = POLLIN };
-        int timeout = PERMISSION_WAIT_MS;
+        int timeout = asksQuestion ? QUESTION_WAIT_MS : PERMISSION_WAIT_MS;
         while (used < sizeof answer - 1 && poll(&waiting, 1, timeout) > 0) {
             ssize_t got = recv(fd, answer + used, sizeof answer - 1 - used, 0);
             if (got <= 0) break;
