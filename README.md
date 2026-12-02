@@ -1,6 +1,10 @@
-# Notchly
+<p align="center">
+  <img src="assets/notchly-icon.svg" width="160" alt="Notchly icon: a dark rounded square with a glossy blue face and two eyes">
+</p>
 
-Notchly turns the MacBook notch into a live, Dynamic Island–style surface. It shows what's playing, your calendar, a file shelf, and what your AI coding agents are doing, and it expands smoothly when you hover over it.
+<h1 align="center">Notchly</h1>
+
+Notchly turns the MacBook notch into a live, Dynamic Island–style surface. It shows what's playing, your calendar, a file shelf, a clothesline for screenshots and copied text, system notices, and what your AI coding agents are doing, and it expands smoothly when you hover over it.
 
 Notchly is a personal, open-source project. It is free and not for sale.
 
@@ -13,7 +17,9 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - **Opens where the action is.** Hovering opens the area of whatever is live in the wings: the agent while it works, otherwise the music, otherwise the last area you picked.
 - **Stays put.** The notch stays fixed over the physical notch when you switch desktops, enter full screen, or lock and unlock your Mac.
 - **Glass bottom.** On macOS 26 the bottom of the open notch can use clear Liquid Glass.
-- **Haptics.** A light trackpad tap when the pointer reaches the notch.
+- **Haptics.** A light trackpad tap when the pointer reaches the notch or you drag a file to it.
+- **Welcome.** Each time Notchly opens, the notch grows into a card, a flash of light runs around its outline and "hello" writes itself from left to right in handwriting, with a pastel gradient. Turn it off in Settings → General.
+- **Build mode.** For when you work with agents: notices, levels and agent activity are drawn with lines of light around the notch. Off, the notch shows everything Dynamic Island–style, without lights. It's in Settings → General.
 
 ### Music
 - Shows what's playing in **Apple Music** and **Spotify**. Other sources, such as videos in a browser, are ignored.
@@ -21,6 +27,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - The list button shows shuffle, repeat and **Open app**. The device button picks where the sound plays (speakers, headphones, a display).
 - Optional high-resolution artwork (2000 × 2000) from the iTunes Search API, cached on disk.
 - An accent color taken from the artwork tints the visualizer in the wings.
+- **Song changes.** When a new song starts, the notch grows for a moment with its title and artist. With Build mode on, a flash in the album's color crosses the outline from the side where the artwork appears.
 
 ### Calendar
 - The selected day on the left (weekday, date and week number) with its events as colored cards and its reminders, and the month grid on the right.
@@ -33,22 +40,35 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### Shelf
 - Drag files, links or text to the notch to keep them for later.
 - Drag them back out, open them, show them in Finder, copy them, or send them with AirDrop.
+- Drop zones light up in the accent color while you drag over them, and a long row fades out at its edges as you scroll.
+
+### Clothesline
+- Your screenshots, copied text and copied links hang in a column on a steel wire that slides in from the right edge of the screen, newest at the top. Push the pointer against the right edge, in the top half of the screen, to bring it out.
+- Only the 5 newest cards hang at once (or as many as fit); the rest wait and come out one by one as a spot frees up.
+- Click a card to copy it, drag it into any app, or right-click for more. Frames are white in Light and graphite in Dark, or follow macOS.
+- Optionally keeps screenshots off the Desktop: they're saved in Notchly's folder without the floating thumbnail, and macOS goes back to its old location when you turn it off or quit Notchly.
+- Passwords and text from other devices are left out. Pick what hangs, and clear saved text, in Settings → Clothesline.
 
 ### Notices (Build mode on)
-- Caps Lock, copy, paste (⌘V), a tap on Shift and mute send a dot of light up to the notch, which widens to say what happened (with the start of what you copied or pasted). Light then runs along its outline: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock and a faint line for mute.
-- Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
-
-### Notices (Build mode on)
-- Caps Lock, copy, paste (⌘V), a tap on Shift and mute show an icon and one word beside the notch while light runs along its outline: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock and a faint line for mute.
+- Caps Lock, copy, paste (⌘V), a tap on Shift and mute show an icon and one word beside the notch. Both are made of the same light that runs along its outline, and each side lights up as the flash passes it: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock, and for mute the bottom edge lights up and gathers to the center until it goes out. A copied or pasted image shows its thumbnail.
+- Volume, brightness and charging draw a line of colored light along the notch; with charging, a green line fills up to the charge.
 - Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
 
 ### Notices and downloads (Build mode off)
 - Charging, battery warnings, Caps Lock and copy widen the notch slightly into a compact capsule: an icon on one side and a ring, On/Off or a check on the other. Volume, brightness and the keyboard light grow it down with a bar like macOS's.
 - While something downloads to your **Downloads** folder, the capsule shows an arrow and a progress ring. When it's done, it grows into a card with the file's thumbnail, name and size.
 - The progress comes from the same system progress Finder shows, which browsers publish for their downloads. macOS asks for access to the Downloads folder to recognize the finished file. Turn it off in Settings → General.
+- With **Replace the macOS popup** (needs Accessibility), Notchly handles the volume and brightness keys itself, so macOS doesn't show its own popup on top.
+
+### Sounds
+- **Mechanical keyboard.** A click for every key you press, in any app, on key down and on key up like a real switch. Five sound packs in the Mechvibes format: Cherry MX Blue, Brown and Red, Creamy and EG Oreo. It needs Input Monitoring; Notchly only listens to which key was pressed, and never records or stores what you type. The sound engine rebuilds itself when the audio output changes (for example, when you put on AirPods).
+- **Level click.** A soft notch, like a lamp dimmer, each time the volume or brightness light moves (Build mode).
+- **Quiet when locked.** Nothing plays while your Mac is locked or the display is asleep, and the brightness macOS raises by itself when you open the lid doesn't click.
 
 ### Lock screen
 - While music is playing, locking your Mac shows the artwork full screen with playback controls. The art, animated or static, is shown whole as a square as tall as the screen, with its colors blending out to the sides.
+- **Animated artwork.** The looping video Apple Music has for some albums plays on the lock screen (needs high-resolution artwork).
+- **Lyrics.** Synced lyrics in a column on the right, highlighting the line (and word) being sung, like Apple Music. They come from [LRCLIB](https://lrclib.net); not every song has them.
 - Press a key or click to shrink it to a mini player and get to the login field. The artwork shrinks into the mini player, and grows back when you click it. With lyrics shown, the artwork, clock and player move to the left to make room for them.
 - The next lock starts the way you left it with a click, full screen or mini player (shrinking it by typing doesn't count). Lyrics are always off until you turn them on.
 - The mini player sits on real Liquid Glass that bends the wallpaper behind it. Pick its style in Settings → Lock Screen: Liquid, Clear, Lens, Frosted, Milky or Smoked.
@@ -81,6 +101,19 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
 - **Light effects.** While an agent works, a line of light traces the top edge of the screen and the outline of the notch, with a highlight running along it (pulsing yellow when the agent needs you). When it finishes, a ring of light in the agent's color bursts from under the notch and sweeps down off the screen while the outline stays lit for a moment (red if it failed).
 - **Permissions from the notch.** When Claude Code asks for permission, the notch shows what it wants to do (the command, file, link or MCP tool) with **Allow**, **Always allow**, **Deny** and **Terminal** buttons. **Always allow** also saves the rule Claude Code suggests. **Terminal** hands the question back to the terminal as usual.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
+- **The mascot.** Notchly's blue face from the app icon, drawn and animated in code:
+
+  | State | Animation |
+  |---|---|
+  | Idle | breathes slowly and blinks now and then |
+  | Working | looks around, bounces and a highlight runs along its edge; reading, its eyes scan line by line; thinking, they look up |
+  | Needs you | big eyes and little jumps |
+  | Done | happy eyes |
+  | Error | X eyes and a shake |
+
+  It appears in the wings when agents from different providers work at once, and (in monochrome) as Notchly's menu bar icon.
+- **Provider details.** Tap a provider in the limits of the agents area and the open notch grows to show everything about it: the 5-hour and weekly limits with their bars, the last 30 days (tokens, best day, longest conversation and streaks), a chart of tokens per day and which projects they went to today, this week or this month.
+- **Usage limit warnings.** Even with the notch closed, Notchly warns you once per limit window when Claude Code or Codex passes 80% and 90% of its 5-hour limit, and again when it runs out. The notch grows into a card with what's left and when it resets; with Build mode on, light in the agent's color runs around it (two alarm flashes when it's out). Turn it off in Settings → Agents → Usage.
 
 ## Requirements
 
@@ -99,7 +132,7 @@ open Notchly.xcodeproj            # then ⌘R
 
 `Notchly.xcodeproj` is not in the repo; `project.yml` is the source. Run `xcodegen` again after adding files.
 
-Notchly lives in the menu bar (the capsule icon), not in the Dock. Use it to open **Settings…** (⌘,) or **Quit Notchly** (⌘Q).
+Notchly lives in the menu bar (the mascot icon), not in the Dock. Use it to open **Settings…** (⌘,) or **Quit Notchly** (⌘Q).
 
 ## Connecting your agents
 
@@ -223,19 +256,27 @@ python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event 
 
 | Tab | Options |
 |---|---|
-| General | Glass bottom, downloads, haptic feedback |
+| General | Glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, battery warnings, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
-| Lock Screen | Artwork on the lock screen, preview, mini player glass style |
-| Agents | Which events open the notch (finished, needs you, failed), sound, light effects, permissions from the notch, working indicator |
+| Clothesline | On/off, color, what hangs (screenshots, text, links), keep screenshots off the Desktop, clear saved items |
+| Keyboard | Mechanical keyboard sounds, sound pack, Input Monitoring permission |
+| Lock Screen | Artwork on the lock screen, lyrics, animated artwork and its cache, preview, mini player glass style |
+| Agents | Which events open the notch (finished, needs you, failed), sound, working indicator, light effects, permissions from the notch, usage limit warnings, limits from your account, status line connection |
+| About | Version and credits |
 
 ## Privacy
 
 Everything runs on your Mac:
 - **Agent events** stay on a local Unix socket that only your user can access. Nothing is sent anywhere.
 - **Calendar events and reminders** are read with EventKit, after you grant access. They're only changed when you press **+** or complete a reminder.
-- **High-resolution artwork** is the only network request. It sends the song's title and artist to Apple's iTunes Search API. Turn it off in Settings → Music to keep everything offline.
+- **Keyboard sounds** only listen to which key was pressed to pick its sound. Nothing you type is recorded or stored.
+- **Network requests** happen only for features you can turn off:
+  - **High-resolution artwork** sends the song's title and artist to Apple's iTunes Search API (Settings → Music).
+  - **Animated artwork** is downloaded from music.apple.com, which tells Apple what album is playing (Settings → Lock Screen).
+  - **Lyrics** send the title, artist, album and length of the song to lrclib.net (Settings → Lock Screen).
+  - **Limits from your account** (off by default) ask Anthropic or ChatGPT how much you've used, at most every 5 minutes (Settings → Agents → Usage).
 
 ## How it works
 
@@ -250,10 +291,10 @@ Notchly/
 ├── App/          app entry point and menu bar item
 ├── Window/       notch panel, private Spaces, lock-screen window
 ├── Notch/        shape, animations, view model, wings
-├── Activities/   Music, Calendar, Shelf, Lock Screen and Agents views
-├── Services/     now playing, calendar, shelf storage, agent socket and sessions
+├── Activities/   Music, Calendar, Shelf, Clothesline, Lock Screen and Agents views
+├── Services/     now playing, calendar, shelf and clothesline storage, agent socket and sessions, usage, keyboard sounds
 └── Settings/     settings window and preference keys
-assets/           agent icons (copied into the app at build time)
+assets/           app icon, agent icons, fonts and sounds (copied into the app at build time)
 tools/            hook helper, build scripts and the agent simulator
 ```
 
@@ -272,6 +313,11 @@ Notchly uses code or techniques from these open-source projects, under their lic
 ### Fonts
 
 - [Playwrite US Trad](https://github.com/TypeTogether/Playwrite) (SIL Open Font License 1.1, © 2023 The Playwrite Project Authors): the handwriting of the welcome animation. License in [ThirdPartyLicenses/PlaywriteUSTrad-OFL.txt](ThirdPartyLicenses/PlaywriteUSTrad-OFL.txt).
+
+### Sounds
+
+- [Mechvibes](https://github.com/hainguyents13/mechvibes) (MIT): the Cherry MX Blue, Brown and Red ABS and EG Oreo keyboard packs, and their `config.json` format. License in [ThirdPartyLicenses/Mechvibes-MIT.txt](ThirdPartyLicenses/Mechvibes-MIT.txt).
+- "Creamy By Davxno" by Davxno (MIT), published on [mechvibes.com](https://mechvibes.com). License in [ThirdPartyLicenses/Creamy-Davxno-MIT.txt](ThirdPartyLicenses/Creamy-Davxno-MIT.txt).
 
 ### Inspiration
 
