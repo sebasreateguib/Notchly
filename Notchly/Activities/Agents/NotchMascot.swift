@@ -12,7 +12,7 @@ import SwiftUI
 /// | Estado | Cómo se ve |
 /// |---|---|
 /// | Reposo | respira despacio y parpadea cada tanto |
-/// | Trabajando | mira a todos lados, parpadea, rebota y un brillo recorre el borde. Leyendo, los ojos van de izquierda a derecha como por renglones; pensando, miran arriba |
+/// | Trabajando | mira a todos lados, parpadea y rebota. Leyendo, los ojos van de izquierda a derecha como por renglones; pensando, miran arriba |
 /// | Te necesita | ojos grandes y saltitos |
 /// | Terminado | ojos felices (arcos) |
 /// | Error | ojos en X y tiembla |
@@ -27,7 +27,7 @@ struct NotchMascot: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
             let time = context.date.timeIntervalSinceReferenceDate + seed
             Canvas { graphics, canvas in
-                // La cara ocupa `box` de la grilla: se centra y deja margen para el brillo del borde y los saltos.
+                // La cara ocupa `box` de la grilla: se centra y deja margen para los saltos.
                 let scale = min(canvas.width / Self.box.width, canvas.height / Self.box.height) * 0.84
                 var layer = graphics
                 layer.translateBy(x: canvas.width / 2, y: canvas.height / 2)
@@ -111,21 +111,6 @@ struct NotchMascot: View {
         graphics.fill(body, with: .radialGradient(
             Gradient(colors: [.white.opacity(0.55), .white.opacity(0)]),
             center: CGPoint(x: 347, y: 359), startRadius: 0, endRadius: 480))
-
-        var glow = graphics
-        glow.addFilter(.blur(radius: 12))
-        glow.stroke(rim, with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 16, lineCap: .round))
-        graphics.stroke(rim, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 9, lineCap: .round))
-
-        // Trabajando, un brillo recorre el borde de izquierda a derecha.
-        if state.isWorking {
-            let phase = (time / 1.6).truncatingRemainder(dividingBy: 1) * 1.4 - 0.2
-            let spark = rim.trimmedPath(from: max(0, phase - 0.12), to: min(1, max(0, phase)))
-            var sparkGlow = graphics
-            sparkGlow.addFilter(.blur(radius: 14))
-            sparkGlow.stroke(spark, with: .color(.white), style: StrokeStyle(lineWidth: 30, lineCap: .round))
-            graphics.stroke(spark, with: .color(.white), style: StrokeStyle(lineWidth: 12, lineCap: .round))
-        }
 
         drawEyes(&graphics, state: state, time: time)
     }

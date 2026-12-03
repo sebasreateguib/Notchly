@@ -30,7 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notch = NotchWindowController(music: music, calendar: calendar, agents: agents)
         notch.show()
         notchController = notch
-        if NotchSettings.welcomeEnabled {
+        if NotchSettings.welcomeDue {
+            // Solo la primera vez. El notch ya arrancó en silencio (ver `NotchViewModel.isGreeting`).
+            UserDefaults.standard.set(true, forKey: NotchSettings.welcomeShownKey)
             // Un respiro para que la ventana ya esté a la vista y asentada.
             Task { @MainActor [weak notch] in
                 try? await Task.sleep(for: .milliseconds(900))

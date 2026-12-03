@@ -27,7 +27,7 @@ struct NotchContainerView: View {
             // filas: así también cubre las orejas, con su misma curva y sin agregarles esquinas.
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(.black)
+                    .fill(model.hidesTopOverflow ? Color.clear : Color.black)
                     .frame(height: NotchGeometry.topOverflow)
                 NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom)
                     .fill(.black)

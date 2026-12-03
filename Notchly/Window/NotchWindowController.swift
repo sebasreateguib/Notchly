@@ -211,10 +211,15 @@ final class NotchWindowController {
         guard let panel, let screen = Self.preferredScreen() else { return }
         model.notchSize = NotchGeometry.notchSize(on: screen)
         let frame = screen.frame
-        panel.setFrameOrigin(NSPoint(
+        let origin = NSPoint(
             x: frame.midX - Self.windowSize.width / 2,
             y: frame.maxY - Self.windowSize.height + NotchGeometry.topOverflow
-        ))
+        )
+        panel.setFrameOrigin(origin)
+        // Si hay otra pantalla encima (monitor externo acomodado arriba), la franja que sobresale
+        // se vería en su borde de abajo.
+        let strip = NSRect(x: origin.x, y: frame.maxY, width: Self.windowSize.width, height: NotchGeometry.topOverflow)
+        model.hidesTopOverflow = NSScreen.screens.contains { $0 != screen && $0.frame.intersects(strip) }
         effectsPanel?.setFrame(frame, display: false)
     }
 

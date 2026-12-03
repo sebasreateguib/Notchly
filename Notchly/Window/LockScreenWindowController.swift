@@ -24,6 +24,12 @@ final class LockScreenWindowController {
     private let music: MusicService
     private let lockMonitor = ScreenLockMonitor()
     private let volume = SystemVolumeService()
+    private let brightness = BrightnessService()
+    /// La píldora de volumen y brillo al borde izquierdo (LockScreenLevelPill), en su propia ventana
+    /// chica: el mini y la carátula grande no cubren ese borde en los dos modos.
+    private let levelModel = LockScreenLevelModel()
+    private var levelPanel: LockScreenPanel?
+    private var levelHideGeneration = 0
     private let onVisibilityChanged: (Bool) -> Void
 
     private var lockSpace: NotchSpace?
@@ -79,6 +85,13 @@ final class LockScreenWindowController {
         lockMonitor.start()
         prepareWindow()
         prepareMiniWindow()
+        prepareLevelWindow()
+        volume.onChange = { [weak self] value, muted in
+            self?.showLevel(.volume, value: value, isMuted: muted)
+        }
+        brightness.onChange = { [weak self] value in
+            self?.showLevel(.brightness, value: value, isMuted: false)
+        }
 
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -119,7 +132,7 @@ final class LockScreenWindowController {
         stopCollapsedWatch()
 
         lockMonitor.stop()
-        volume.stop()
+        stopLevelServices()
 
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
@@ -315,7 +328,7 @@ final class LockScreenWindowController {
             transition.progress = 1
             isVisible = true
             fadeGeneration += 1
-            volume.start()
+            startLevelServices()
             updateRootView()
             panel.setFrame(screen.frame, display: true)
             panel.contentView?.frame = NSRect(origin: .zero, size: screen.frame.size)
@@ -360,7 +373,6 @@ final class LockScreenWindowController {
     private func makeRootView(screen: NSScreen) -> LockScreenMusicView {
         LockScreenMusicView(
             music: music,
-            volume: volume,
             topSafeArea: screen.safeAreaInsets.top,
             // Oculta, la vista no necesita actualizar el reloj ni el progreso.
             isScreenAsleep: lockMonitor.isScreenAsleep || !isVisible,
@@ -399,7 +411,7 @@ final class LockScreenWindowController {
         isVisible = true
         shownAt = ProcessInfo.processInfo.systemUptime
         fadeGeneration += 1
-        volume.start()
+        startLevelServices()
         updateRootView()
 
         if panel.frame != screen.frame {
@@ -428,7 +440,7 @@ final class LockScreenWindowController {
         isVisible = false
         fadeGeneration += 1
         let generation = fadeGeneration
-        if !isMiniVisible { volume.stop() }
+        if !isMiniVisible { stopLevelServices() }
         onVisibilityChanged(false)
 
         let finish: @MainActor () -> Void = { [weak self] in
@@ -459,7 +471,7 @@ final class LockScreenWindowController {
         panel.alphaValue = 0
         // Encima de la ventana grande: al animar, se cruzan una sobre la otra.
         panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
-        let hosting = NSHostingView(rootView: LockScreenMiniPlayerView(music: music, volume: volume) { [weak self] in
+        let hosting = NSHostingView(rootView: LockScreenMiniPlayerView(music: music) { [weak self] in
             self?.expandFromMini()
         })
         hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
@@ -516,7 +528,7 @@ final class LockScreenWindowController {
         }
         isMiniVisible = true
         miniFadeGeneration += 1
-        volume.start()  // para la barra de volumen del mini
+        startLevelServices()  // para la píldora de volumen y brillo
 
         miniPanel.setFrame(Self.miniFrame(on: screen), display: true)
         miniPanel.alphaValue = 0
@@ -536,7 +548,7 @@ final class LockScreenWindowController {
         guard isMiniVisible, let miniPanel else { return }
         isMiniVisible = false
         miniFadeGeneration += 1
-        if !isVisible { volume.stop() }
+        if !isVisible { stopLevelServices() }
         let generation = miniFadeGeneration
 
         let finish: @MainActor () -> Void = { [weak self] in
@@ -562,6 +574,127 @@ final class LockScreenWindowController {
         isDismissedForCurrentLock = false
         NotchSettings.lockScreenStartsMini = false
         evaluateVisibility()
+    }
+
+    // MARK: - Píldora de volumen y brillo
+
+    /// Mientras el overlay o el mini están a la vista, se escuchan el volumen y el brillo.
+    private func startLevelServices() {
+        volume.start()
+        brightness.start()
+    }
+
+    private func stopLevelServices() {
+        volume.stop()
+        brightness.stop()
+        hideLevel(animated: false)
+    }
+
+    private func prepareLevelWindow() {
+        guard let screen = Self.preferredScreen() else { return }
+        let panel = LockScreenPanel(contentRect: Self.levelFrame(on: screen))
+        // Encima del mini y de la ventana grande.
+        panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 2)
+        let hosting = NSHostingView(rootView: LockScreenLevelPill(
+            model: levelModel,
+            onSet: { [weak self] value in self?.setLevel(value) },
+            onTouch: { [weak self] in self?.scheduleLevelHide() }
+        ))
+        hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
+        panel.contentView = hosting
+        levelPanel = panel
+    }
+
+    /// Pegada al borde izquierdo y al centro de la pantalla, como en el iPhone. La ventana se sale
+    /// un poco por la izquierda (`overhang`): ahí nace la protuberancia del borde.
+    private static func levelFrame(on screen: NSScreen) -> NSRect {
+        let size = LockScreenLevelPill.panelSize
+        return NSRect(x: screen.frame.minX - LockScreenLevelPill.overhang,
+                      y: screen.frame.midY - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
+    private func showLevel(_ kind: LockScreenLevelModel.Kind, value: Float, isMuted: Bool) {
+        guard isVisible || isMiniVisible, let screen = Self.preferredScreen() else { return }
+        // Mientras la arrastras, el valor es el del dedo: lo que llega de macOS va un poco atrasado.
+        guard !levelModel.isDragging else { return }
+        if levelPanel == nil { prepareLevelWindow() }
+        guard let levelPanel else { return }
+
+        levelModel.kind = kind
+        levelModel.value = value
+        levelModel.isMuted = isMuted
+        levelModel.isExpanded = true
+        levelHideGeneration += 1
+        if !levelPanel.isVisible {
+            levelPanel.setFrame(Self.levelFrame(on: screen), display: true)
+            levelPanel.alphaValue = 1
+            levelPanel.orderFrontRegardless()
+            lockSpace?.moveExclusively(levelPanel)
+        }
+        levelModel.isShown = true
+        scheduleLevelHide()
+    }
+
+    /// Lo arrastraste: cambia lo que se está mostrando.
+    private func setLevel(_ value: Float) {
+        switch levelModel.kind {
+        case .volume:
+            guard volume.canSetVolume else { return }
+            if volume.isMuted, value > 0, volume.canMute { volume.setMuted(false) }
+            volume.setVolume(value)
+            levelModel.isMuted = false
+        case .brightness:
+            brightness.set(value)
+        }
+    }
+
+    /// Dos tiempos, como en iOS: ~0.9 s después del último cambio la píldora se adelgaza, y ~1.4 s
+    /// después se va. Si la estás tocando, espera.
+    private func scheduleLevelHide() {
+        levelHideGeneration += 1
+        let generation = levelHideGeneration
+        levelModel.isExpanded = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            while let self, self.levelHideGeneration == generation, self.levelModel.isInteracting {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            guard let self, self.levelHideGeneration == generation else { return }
+            self.levelModel.isExpanded = false
+            try? await Task.sleep(for: .milliseconds(1400))
+            while self.levelHideGeneration == generation, self.levelModel.isInteracting {
+                try? await Task.sleep(for: .milliseconds(300))
+                if self.levelModel.isInteracting, self.levelHideGeneration == generation {
+                    self.levelModel.isExpanded = true
+                }
+            }
+            guard self.levelHideGeneration == generation else { return }
+            self.hideLevel(animated: true)
+        }
+    }
+
+    private func hideLevel(animated: Bool) {
+        levelHideGeneration += 1
+        let generation = levelHideGeneration
+        levelModel.isShown = false
+        levelModel.isExpanded = false
+        levelModel.isDragging = false
+        levelModel.isHovering = false
+        guard let levelPanel, levelPanel.isVisible else { return }
+        let finish: @MainActor () -> Void = { [weak self] in
+            guard let self, self.levelHideGeneration == generation, !self.levelModel.isShown else { return }
+            self.lockSpace?.remove(levelPanel)
+            levelPanel.orderOut(nil)
+        }
+        guard animated else {
+            finish()
+            return
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            finish()
+        }
     }
 
     // MARK: - Salida de emergencia: teclas y clics
@@ -607,7 +740,9 @@ final class LockScreenWindowController {
         )
         if sinceClick < visibleFor, let panel {
             let clickTime = now - sinceClick
-            if panel.lastMouseDownUptime < clickTime - 0.25 { return .click }
+            // Un clic en la píldora de volumen también le llegó al overlay.
+            let reached = max(panel.lastMouseDownUptime, levelPanel?.lastMouseDownUptime ?? 0)
+            if reached < clickTime - 0.25 { return .click }
         }
         return nil
     }
@@ -676,6 +811,9 @@ final class LockScreenWindowController {
     }
 
     private func reposition() {
+        if levelModel.isShown, let levelPanel, let screen = Self.preferredScreen() {
+            levelPanel.setFrame(Self.levelFrame(on: screen), display: true)
+        }
         if isMiniVisible, let miniPanel, let screen = Self.preferredScreen() {
             miniPanel.setFrame(Self.miniFrame(on: screen), display: true)
         }

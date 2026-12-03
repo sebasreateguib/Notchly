@@ -138,6 +138,9 @@ struct AgentAlert: Equatable, Sendable {
 
     let sessionID: String
     let kind: Kind
+    /// Terminó con agentes de varios proveedores a la vez, o sea, con la mascota de Notchly en las alas:
+    /// el aviso es de la mascota, no del agente que terminó primero.
+    var fromTeam = false
 }
 
 /// Las sesiones de agentes que están corriendo y lo que hace cada una.
@@ -456,6 +459,8 @@ final class AgentSessionStore {
         guard event.hookEventName != AgentEvent.ignored else { return }
         log.debug("\(event.hookEventName, privacy: .public) \(event.toolName ?? "", privacy: .public) in \(event.sessionID, privacy: .public)")
         var session = sessions[event.sessionID] ?? AgentSession(id: event.sessionID, agent: event.agent)
+        // Antes de cambiar el estado: si esta sesión estaba trabajando, cuenta para el equipo.
+        let wasMixedTeam = isMixedTeam
         if let cwd = event.cwd, cwd != session.cwd {
             session.cwd = cwd
             session.branch = Self.gitBranch(in: cwd)
@@ -600,7 +605,7 @@ final class AgentSessionStore {
 
         if let alert {
             log.info("Alert \(String(describing: alert), privacy: .public) from \(event.sessionID, privacy: .public)")
-            onAlert?(AgentAlert(sessionID: event.sessionID, kind: alert))
+            onAlert?(AgentAlert(sessionID: event.sessionID, kind: alert, fromTeam: wasMixedTeam))
         } else if wasWaiting, session.state != .waiting {
             log.info("Answered \(event.sessionID, privacy: .public)")
             onAlertResolved?(event.sessionID)

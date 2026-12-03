@@ -14,7 +14,6 @@ import SwiftUI
 /// se corren a la izquierda.
 struct LockScreenMusicView: View {
     let music: MusicService
-    let volume: SystemVolumeService
     let topSafeArea: CGFloat
     let isScreenAsleep: Bool
     /// Con el mini a la vista el video queda montado y en pausa: al expandir ya está listo.
@@ -118,7 +117,7 @@ struct LockScreenMusicView: View {
                     if music.nowPlaying != nil {
                         // El mismo reproductor que al reducir la carátula, para que se vea igual.
                         // Ya está en el modo grande: tocarlo no tiene que hacer nada.
-                        LockScreenMiniPlayerView(music: music, volume: volume, onExpand: {}, artworkAmount: clamped,
+                        LockScreenMiniPlayerView(music: music, onExpand: {}, artworkAmount: clamped,
                                                  seesLockScreen: false)
                             .padding(.bottom, Self.playerPadding)
                             // El mini siempre queda al centro: el corrimiento se deshace al reducir.

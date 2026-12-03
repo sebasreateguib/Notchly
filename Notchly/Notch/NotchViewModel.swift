@@ -152,6 +152,8 @@ struct AgentFinishNotice: Equatable {
     let sessionID: String
     let agent: AgentKind
     let failed: Bool
+    /// Terminó con la mascota de Notchly en las alas: las alas muestran la mascota, no su icono.
+    var fromTeam = false
 }
 
 @MainActor
@@ -165,6 +167,9 @@ final class NotchViewModel {
     let usage = ProviderUsageService()
 
     var notchSize = CGSize(width: 185, height: 32)
+    /// Hay otra pantalla pegada arriba de la del notch: la franja que sobresale caería encima de ella,
+    /// así que se deja transparente (ver NotchGeometry.topOverflow).
+    var hidesTopOverflow = false
     /// Pestaña de calendario (preferencia del menú).
     var showsCalendar = NotchSettings.showCalendarDefault {
         didSet { if !showsCalendar, tab == .calendar { tab = .music } }
@@ -209,8 +214,8 @@ final class NotchViewModel {
 
     /// Hay algo en vivo para las alas del notch cerrado: música o un agente trabajando.
     var hasLiveActivity: Bool {
-        music.showsLiveActivity || agents.isActive || level != nil || !unseenFinishes.isEmpty
-            || hasDownloadActivity || usageCard != nil
+        !isGreeting && (music.showsLiveActivity || agents.isActive || level != nil || !unseenFinishes.isEmpty
+            || hasDownloadActivity || usageCard != nil)
     }
 
     // MARK: - Sin light mode: la cápsula y la tarjeta (NotchIslandView)
@@ -229,6 +234,9 @@ final class NotchViewModel {
     private(set) var usageGlow: UsageLimitNotice?
     private(set) var usageGlowStart = Date.distantPast
     private var usageCardTask: Task<Void, Never>?
+    /// El «hello» del primer arranque va solo: desde que abre la app hasta que se recoge, el notch está en
+    /// silencio (sin alas de música o agentes, sin luces ni avisos) y lo demás entra después.
+    private(set) var isGreeting = NotchSettings.welcomeDue
     /// La tarjeta de «hello» al abrir la app.
     private(set) var showsWelcome = false
     /// Cuándo empezó la bienvenida: su luz arranca de nuevo con cada una.
@@ -298,7 +306,10 @@ final class NotchViewModel {
 
     /// Al abrir la app: el notch crece en una tarjeta donde se escribe «hello», y se recoge.
     func showWelcome() {
-        guard state == .closed, !isFileDragActive, !showsWelcome else { return }
+        guard state == .closed, !isFileDragActive, !showsWelcome else {
+            isGreeting = false
+            return
+        }
         cardTask?.cancel()
         welcomeStart = Date()
         shapeAnimation = NotchAnimation.islandMorph
@@ -318,8 +329,8 @@ final class NotchViewModel {
     }
 
     private func hideWelcome() async {
+        // Se recoge entera aunque haya música o agentes: lo demás entra después, no se mezcla con el «hello».
         let collapses = state == .closed && level == nil && download == nil && downloadCard == nil && usageCard == nil
-            && !music.showsLiveActivity && !agents.isActive && unseenFinishes.isEmpty
         shapeAnimation = NotchAnimation.islandCollapse
         if collapses {
             withAnimation(NotchAnimation.levelContentOut) { isPeekContentVisible = false }
@@ -330,6 +341,9 @@ final class NotchViewModel {
         } else {
             withAnimation(NotchAnimation.islandCollapse) { showsWelcome = false }
         }
+        isGreeting = false
+        // Ahora sí: las alas de lo que está en curso.
+        if state == .closed, hasLiveActivity { showPeek() }
     }
 
     private func hideDownloadCard() async {
@@ -354,7 +368,8 @@ final class NotchViewModel {
     @discardableResult
     func showUsageLimit(_ notice: UsageLimitNotice) -> Bool {
         guard NotchSettings.usageLimitAlertsEnabled else { return true }
-        guard state == .closed, !isFileDragActive else { return false }
+        // Durante el «hello» no: UsageLimitMonitor lo vuelve a intentar en la próxima lectura.
+        guard state == .closed, !isFileDragActive, !isGreeting else { return false }
         if NotchSettings.haptics {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         }
@@ -429,7 +444,7 @@ final class NotchViewModel {
 
     /// Lo llama la vista cuando cambia la canción (al retroceder, avanzar o empezar una nueva).
     func trackChanged(_ nowPlaying: NowPlaying?) {
-        guard NotchSettings.trackBannerEnabled, let nowPlaying,
+        guard NotchSettings.trackBannerEnabled, let nowPlaying, !isGreeting,
               state == .closed, music.showsLiveActivity, island == nil
         else { return }
 
@@ -578,7 +593,7 @@ final class NotchViewModel {
     }
 
     private func present(_ newLevel: NotchLevel, hold: Duration) {
-        guard state == .closed, !isFileDragActive else { return }
+        guard state == .closed, !isFileDragActive, !isGreeting else { return }
         // La línea de luz solo se mueve con el volumen y el brillo: un clic por cada paso.
         if newLevel.kind == .volume || newLevel.kind == .brightness {
             let moved = level?.kind != newLevel.kind || abs((level?.fraction ?? -1) - newLevel.fraction) > 0.001
@@ -843,7 +858,7 @@ final class NotchViewModel {
                 let agent = agents.sessions[alert.sessionID]?.agent ?? .claude
                 finishNotices.removeAll { $0.sessionID == alert.sessionID }
                 finishNotices.append(AgentFinishNotice(sessionID: alert.sessionID, agent: agent,
-                                                       failed: alert.kind == .error))
+                                                       failed: alert.kind == .error, fromTeam: alert.fromTeam))
                 return
             }
             guard let delay else {
@@ -920,7 +935,7 @@ final class NotchViewModel {
     var edgeGlow: NotchEdgeGlow? {
         // `isLevelShown` y no `level == nil`: `level` sigue puesto mientras la forma se recoge, y la luz
         // del agente tiene que volver en cuanto la del nivel empieza a irse, no un segundo después.
-        guard NotchSettings.edgeGlowEnabled, state == .closed, !isLevelShown, agents.isActive,
+        guard NotchSettings.edgeGlowEnabled, !isGreeting, state == .closed, !isLevelShown, agents.isActive,
               let session = agents.current else { return nil }
         // Con agentes de varios proveedores sale la mascota, y la luz parte de su azul, con el mismo estilo que las demás. Si alguno te
         // espera sigue siendo amarilla y late: eso es lo que no se puede pasar por alto.
@@ -932,12 +947,15 @@ final class NotchViewModel {
         return NotchEdgeGlow(color: session.agent.color, pulses: false)
     }
 
-    /// Al terminar una tarea: una onda en el color del agente. Si falló, en rojo.
+    /// Al terminar una tarea: una onda en el color del agente (o el azul de Notchly, si había mascota). Si falló, en rojo.
     /// Devuelve si salió una onda (con ajuste apagado o si el agente solo te espera, no sale).
     @discardableResult
     private func rippleIfNeeded(for alert: AgentAlert) -> Bool {
         guard NotchSettings.rippleEnabled, alert.kind != .waiting else { return false }
-        let color = alert.kind == .error ? Color.red : (agents.sessions[alert.sessionID]?.agent.burstColor ?? .white)
+        // Con la mascota en las alas, la explosión es de Notchly (su azul), no del agente que terminó.
+        let color = alert.kind == .error ? Color.red
+            : alert.fromTeam ? NotchMascot.blue
+            : (agents.sessions[alert.sessionID]?.agent.burstColor ?? .white)
         let ripple = NotchRipple(color: color, origin: bodySize)
         ripples.append(ripple)
         Task { [weak self] in
@@ -1064,6 +1082,7 @@ final class NotchViewModel {
             showsWelcome = false
             usageCard = nil
         }
+        isGreeting = false
         // El contenido entra en una tarea aparte: si la que abrió se cancela a mitad de camino (por
         // ejemplo, pasas el cursor mientras un aviso lo abre), la forma ya creció y el contenido
         // igual tiene que aparecer. No aparece solo si después empezó un cierre.

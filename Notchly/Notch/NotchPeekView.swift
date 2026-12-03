@@ -72,13 +72,19 @@ struct NotchPeekView: View {
                     .overlay(alignment: .bottomTrailing) {
                             if !finished.isEmpty {
                                 UnseenDot(failed: finished.contains(where: \.failed))
-                                    .offset(x: 3, y: 2)
+                                    .offset(x: 7, y: 6)
                                     .transition(.scale.combined(with: .opacity))
                             }
                         }
                 } else if let latest {
-                    AgentGlyph(agent: latest.agent, state: latest.failed ? .error : .done, size: 18)
-                        .frame(width: 20, height: 20)
+                    Group {
+                        if latest.fromTeam {
+                            NotchMascot(state: latest.failed ? .error : .done, size: 20)
+                        } else {
+                            AgentGlyph(agent: latest.agent, state: latest.failed ? .error : .done, size: 18)
+                        }
+                    }
+                    .frame(width: 20, height: 20)
                         .frame(width: 32)
                         .id(latest.sessionID)
                 } else if music.showsLiveActivity {
@@ -244,11 +250,16 @@ private struct UnseenDot: View {
     let failed: Bool
 
     var body: some View {
-        Circle()
-            .fill(failed ? Color.red : Color.green)
-            .frame(width: 7, height: 7)
-            .padding(1.5)
-            .background(Circle().fill(.black))
+        // Una insignia con su palomita (o una X si falló): con un punto liso no se distinguía.
+        ZStack {
+            Circle().fill(failed ? Color.red : Color(red: 0.2, green: 0.78, blue: 0.35))
+            Image(systemName: failed ? "xmark" : "checkmark")
+                .font(.system(size: 6, weight: .black))
+                .foregroundStyle(.white)
+        }
+        .frame(width: 10, height: 10)
+        .padding(1.2)
+        .background(Circle().fill(.black))
     }
 }
 

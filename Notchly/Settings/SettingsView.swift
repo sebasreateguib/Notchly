@@ -112,7 +112,10 @@ private struct GeneralSettings: View {
                 .disabled(lightMode)
                 Toggle(isOn: $welcome) {
                     Text("Welcome animation")
-                    Text("A handwritten \"hello\" grows out of the notch each time Notchly opens.")
+                    Text("A handwritten \"hello\" grows out of the notch the first time Notchly opens, before anything else shows. Turn it off and on again to see it once more.")
+                }
+                .onChange(of: welcome) { _, isOn in
+                    if isOn { UserDefaults.standard.set(false, forKey: NotchSettings.welcomeShownKey) }
                 }
                 Toggle(isOn: $haptics) {
                     Text("Haptic feedback")

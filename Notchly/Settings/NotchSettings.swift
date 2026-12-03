@@ -149,12 +149,19 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: lightModeKey) as? Bool ?? lightModeDefault
     }
 
-    /// La animación de «hello» al abrir la app. Prendida de fábrica.
+    /// La animación de «hello». Prendida de fábrica, pero solo sale la primera vez que se abre la app
+    /// (`welcomeShownKey`); apagarla y prenderla en Ajustes la vuelve a armar para una vez más.
     static let welcomeKey = "welcomeAnimation"
     static let welcomeDefault = true
+    static let welcomeShownKey = "welcomeShown"
 
     static var welcomeEnabled: Bool {
         UserDefaults.standard.object(forKey: welcomeKey) as? Bool ?? welcomeDefault
+    }
+
+    /// Toca mostrar el «hello» en este arranque: está prendido y todavía no se vio.
+    static var welcomeDue: Bool {
+        welcomeEnabled && !UserDefaults.standard.bool(forKey: welcomeShownKey)
     }
 
     /// Clic al moverse la línea de volumen o de brillo. Prendido de fábrica.

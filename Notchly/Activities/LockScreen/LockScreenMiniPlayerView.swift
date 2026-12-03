@@ -7,8 +7,6 @@ import SwiftUI
 /// Clic en la carátula o el título: vuelve a pantalla completa.
 struct LockScreenMiniPlayerView: View {
     let music: MusicService
-    /// Volumen del sistema para la barra de abajo. Quien muestre el reproductor lo arranca (`start()`).
-    let volume: SystemVolumeService
     let onExpand: () -> Void
     /// 0 con la carátula a pantalla completa: ahí ya se ve, el reproductor no la repite y centra el
     /// título. 1 en el mini. Los valores intermedios son la animación entre los dos.
@@ -18,8 +16,9 @@ struct LockScreenMiniPlayerView: View {
     var seesLockScreen = true
     @AppStorage(NotchSettings.lockScreenGlassKey) private var glassLook = NotchSettings.lockScreenGlassDefault
 
-    /// Tamaño del cristal: el del video (~290 × 155 pt) más la fila del volumen (24 pt).
-    static let size = CGSize(width: 292, height: 180)
+    /// Tamaño del cristal: el del video (~290 × 155 pt). El volumen no va aquí: sale en una píldora
+    /// al borde de la pantalla al cambiarlo (LockScreenLevelPill).
+    static let size = CGSize(width: 292, height: 156)
     /// Margen alrededor del cristal para que la sombra no se corte en el borde de la ventana.
     static let margin: CGFloat = 24
     /// Del borde del cristal a su contenido, arriba y a los lados.
@@ -60,8 +59,6 @@ struct LockScreenMiniPlayerView: View {
                 MiniProgressRow(nowPlaying: nowPlaying) { music.seek(to: $0) }
                 Spacer(minLength: 6)
                 controls(nowPlaying)
-                Spacer(minLength: 4)
-                MiniVolumeRow(volume: volume)
             }
         }
     }
@@ -212,46 +209,6 @@ private struct MiniPressStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.86 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.65), value: configuration.isPressed)
-    }
-}
-
-/// Volumen del sistema: altavoz bajo, barra y altavoz alto, como el widget de macOS.
-/// Se arrastra o se toca en cualquier punto de la barra. Con salidas sin control de volumen
-/// (algunos monitores) queda apagada.
-private struct MiniVolumeRow: View {
-    let volume: SystemVolumeService
-
-    var body: some View {
-        let level = volume.isMuted ? 0 : CGFloat(volume.volume)
-
-        HStack(spacing: 8) {
-            Image(systemName: level == 0 ? "speaker.slash.fill" : "speaker.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 16)
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.28))
-                    Capsule().fill(.white.opacity(0.95))
-                        .frame(width: proxy.size.width * level)
-                }
-                .frame(height: 8)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0).onChanged { value in
-                        guard proxy.size.width > 0 else { return }
-                        volume.setVolume(Float(value.location.x / proxy.size.width))
-                    }
-                )
-            }
-            .frame(height: 16)
-            Image(systemName: "speaker.wave.3.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 16)
-        }
-        .foregroundStyle(.white.opacity(0.8))
-        .opacity(volume.isAvailable ? 1 : 0.35)
-        .allowsHitTesting(volume.isAvailable)
     }
 }
 
