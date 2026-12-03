@@ -156,7 +156,7 @@ enum UsageProviders {
         case .cursor:
             return fm.fileExists(atPath: "/Applications/Cursor.app")
                 || fm.fileExists(atPath: home.appendingPathComponent(".cursor").path)
-        case .opencode, .antigravity:
+        case .copilot, .opencode, .antigravity:
             return false
         }
     }

@@ -15,6 +15,12 @@
 // - Con `notchly-hook claude AskUserQuestion` (un PreToolUse sin async, solo para esa herramienta)
 //   hace lo mismo con las preguntas de Claude: espera lo que contestes en el notch y lo imprime. Agrega
 //   "notchly_question":true para que Notchly lo distinga del PreToolUse de siempre.
+// - Con `notchly-hook cursor beforeShellExecution|beforeMCPExecution` (permisos de Cursor) y
+//   `notchly-hook <agente> AskUserQuestion` (la herramienta de preguntas de Codex, Cursor y Copilot,
+//   que se niega con tu respuesta de motivo) pasa lo mismo. Cursor bloquea la acción si el hook no
+//   imprime un JSON válido, así que ahí SIEMPRE se imprime algo: lo que contestes en el notch o, si no
+//   hay respuesta, `{}` (sin decisión: Cursor sigue como si el hook no existiera). Nunca `allow` ni
+//   `ask`: saltarían las reglas que tengas en Cursor.
 // - Siempre sale con código 0, aunque Notchly esté cerrado o algo falle.
 // - Tarda ~1 ms y no espera respuesta (salvo los permisos, abajo).
 //
@@ -40,6 +46,19 @@
 #define PERMISSION_WAIT_MS (290 * 1000)
 // Las preguntas esperan menos: mientras tanto, la terminal no las muestra. Su hook usa `timeout` 130.
 #define QUESTION_WAIT_MS (120 * 1000)
+
+// Lo que se imprime si no hay respuesta (NULL: nada). Solo Cursor lo necesita (ver arriba).
+static const char *g_fallback = NULL;
+static int g_printed = 0;
+
+static int done(void) {
+    if (g_fallback && !g_printed) {
+        fputs(g_fallback, stdout);
+        fflush(stdout);
+        g_printed = 1;
+    }
+    return 0;
+}
 
 static void send_all(int fd, const char *data, size_t length) {
     while (length > 0) {
@@ -152,13 +171,18 @@ int main(int argc, char **argv) {
         fflush(stdout);
     }
 
+    if (argc > 2 && strcmp(argv[1], "cursor") == 0
+        && (strcmp(argv[2], "beforeShellExecution") == 0 || strcmp(argv[2], "beforeMCPExecution") == 0
+            || strcmp(argv[2], "AskUserQuestion") == 0))
+        g_fallback = "{}\n";
+
     const char *home = getenv("HOME");
-    if (!home) return 0;
+    if (!home) return done();
 
     // Todo el evento.
     size_t capacity = 64 * 1024, length = 0;
     char *input = malloc(capacity);
-    if (!input) return 0;
+    if (!input) return done();
     ssize_t count;
     while ((count = read(STDIN_FILENO, input + length, capacity - length)) > 0) {
         length += (size_t)count;
@@ -166,7 +190,7 @@ int main(int argc, char **argv) {
             if (capacity >= MAX_INPUT) break;
             capacity *= 2;
             char *bigger = realloc(input, capacity);
-            if (!bigger) return 0;
+            if (!bigger) return done();
             input = bigger;
         }
     }
@@ -176,20 +200,22 @@ int main(int argc, char **argv) {
     address.sun_family = AF_UNIX;
     int written = snprintf(address.sun_path, sizeof address.sun_path,
                            "%s/Library/Application Support/com.notchly.Notchly/agents.sock", home);
-    if (written <= 0 || (size_t)written >= sizeof address.sun_path) return 0;
+    if (written <= 0 || (size_t)written >= sizeof address.sun_path) return done();
 
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) return 0;
+    if (fd < 0) return done();
     int on = 1;
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
-    if (connect(fd, (struct sockaddr *)&address, sizeof address) != 0) return 0;  // Notchly cerrado
+    if (connect(fd, (struct sockaddr *)&address, sizeof address) != 0) return done();  // Notchly cerrado
 
     // Con nombre de agente: "{" → "{"notchly_agent":"claude",".
     size_t start = 0;
     while (start < length && (input[start] == ' ' || input[start] == '\n' || input[start] == '\t')) start++;
     int asksPermission = argc > 2 && strcmp(argv[2], "PermissionRequest") == 0;
     int asksQuestion = argc > 2 && strcmp(argv[2], "AskUserQuestion") == 0;
-    int waits = asksPermission || asksQuestion;
+    int cursorGate = argc > 2 && strcmp(argv[1], "cursor") == 0
+        && (strcmp(argv[2], "beforeShellExecution") == 0 || strcmp(argv[2], "beforeMCPExecution") == 0);
+    int waits = asksPermission || asksQuestion || cursorGate;
     if (argc > 1 && start < length && input[start] == '{' && strlen(argv[1]) < 64) {
         char prefix[128];
         int prefixLength = snprintf(prefix, sizeof prefix, "{\"notchly_agent\":\"%s\",%s", argv[1],
@@ -221,8 +247,9 @@ int main(int argc, char **argv) {
             fwrite(answer, 1, used, stdout);
             fputc('\n', stdout);
             fflush(stdout);
+            g_printed = 1;
         }
     }
     close(fd);
-    return 0;
+    return done();
 }

@@ -6,6 +6,13 @@ import Foundation
 /// La respuesta va por el mismo socket al helper, que la imprime para Claude Code:
 /// `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`.
 /// "Terminal" no contesta nada: Claude Code pregunta en la terminal como siempre.
+///
+/// Copilot CLI tiene el mismo hook (`PermissionRequest`), pero contesta con un objeto plano:
+/// `{"behavior":"allow"}` o `{"behavior":"deny","message":"…"}`. Sin salida, sigue su flujo normal.
+/// No sugiere reglas, así que solo hay Allow y Deny.
+///
+/// Codex contesta igual que Claude Code. Cursor, con `{"permission":"allow"|"deny"}` (y `{}`, sin decisión, si no hay
+/// respuesta, que lo imprime el helper).
 struct AgentPermission: Identifiable, Sendable {
     enum Answer: Sendable {
         case allow
@@ -18,6 +25,7 @@ struct AgentPermission: Identifiable, Sendable {
 
     let id = UUID()
     let sessionID: String
+    let agent: AgentKind
     let tool: String
     let input: [String: JSONValue]?
     /// "Run a command", "Edit NotchView.swift"…
@@ -31,6 +39,7 @@ struct AgentPermission: Identifiable, Sendable {
 
     init(event: AgentEvent) {
         sessionID = event.sessionID
+        agent = event.agent
         tool = event.toolName ?? "Tool"
         input = event.toolInput
         suggestions = event.permissionSuggestions
@@ -55,6 +64,16 @@ struct AgentPermission: Identifiable, Sendable {
             decision = ["behavior": "deny", "message": "The user denied this from Notchly."]
         case .terminal:
             return nil
+        }
+        if agent == .copilot { return try? JSONSerialization.data(withJSONObject: decision) }
+        if agent == .cursor {
+            // Cursor: `{"permission":"allow"}` o `{"permission":"deny","user_message":…,"agent_message":…}`.
+            let allowed = decision["behavior"] as? String == "allow"
+            let output: [String: Any] = allowed ? ["permission": "allow"] : [
+                "permission": "deny", "user_message": "Denied in Notchly",
+                "agent_message": "The user denied this from Notchly.",
+            ]
+            return try? JSONSerialization.data(withJSONObject: output)
         }
         let output: [String: Any] = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]
         return try? JSONSerialization.data(withJSONObject: output)

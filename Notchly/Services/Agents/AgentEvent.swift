@@ -8,6 +8,9 @@ import SwiftUI
 /// Los de Cursor (https://cursor.com/docs/agent/hooks) se traducen aquí mismo a los de Claude Code,
 /// así el resto de Notchly no distingue entre los dos (ver `CursorHooks`).
 ///
+/// Copilot CLI (hooks en `~/.copilot/hooks/`, con los nombres en PascalCase) manda los mismos nombres y
+/// campos que Claude Code, pero con sus propias herramientas (ver `CopilotHooks`).
+///
 /// El CLI de Cursor sobre el agente de Grok (hooks en `~/.grok/hooks/`) ya manda los nombres de
 /// Claude Code, pero con sus propias herramientas y algunos eventos de más (ver `isFromGrok`).
 struct AgentEvent: Decodable, Sendable {
@@ -47,6 +50,11 @@ struct AgentEvent: Decodable, Sendable {
         case toolName = "tool_name"
         case toolInput = "tool_input"
         case toolResponse = "tool_response"
+        case toolResult = "tool_result"  // Copilot CLI
+        case camelSessionID = "sessionId"  // Copilot CLI: el evento `PermissionRequest` no está bien documentado
+        case camelToolName = "toolName"
+        case camelToolInput = "toolInput"
+        case camelToolArgs = "toolArgs"
         case prompt
         case message
         case notificationType = "notification_type"
@@ -66,6 +74,7 @@ struct AgentEvent: Decodable, Sendable {
         case filePath = "file_path"
         case edits
         case errorMessage = "error_message"
+        case command  // beforeShellExecution
         // Solo el agente de Grok.
         case grokEventName = "hookEventName"
         case reason
@@ -79,13 +88,15 @@ struct AgentEvent: Decodable, Sendable {
         // empezar y al terminar, y es el mismo).
         let conversation = try? container.decodeIfPresent(String.self, forKey: .conversationID)
         sessionID = try (try? container.decodeIfPresent(String.self, forKey: .sessionID)) ?? conversation
+            ?? (try? container.decodeIfPresent(String.self, forKey: .camelSessionID))
             ?? container.decode(String.self, forKey: .sessionID)
         let roots = try? container.decodeIfPresent([String].self, forKey: .workspaceRoots)
         cwd = (try? container.decodeIfPresent(String.self, forKey: .cwd)) ?? roots?.first
         transcriptPath = try? container.decodeIfPresent(String.self, forKey: .transcriptPath)
         let tool = try? container.decodeIfPresent(String.self, forKey: .toolName)
         var input = try? container.decodeIfPresent([String: JSONValue].self, forKey: .toolInput)
-        toolResponse = try? container.decodeIfPresent(JSONValue.self, forKey: .toolResponse)
+        toolResponse = (try? container.decodeIfPresent(JSONValue.self, forKey: .toolResponse))
+            ?? (try? container.decodeIfPresent(JSONValue.self, forKey: .toolResult))
         prompt = try? container.decodeIfPresent(String.self, forKey: .prompt)
         message = try? container.decodeIfPresent(String.self, forKey: .message)
         notificationType = try? container.decodeIfPresent(String.self, forKey: .notificationType)
@@ -102,6 +113,42 @@ struct AgentEvent: Decodable, Sendable {
         permissionMode = try? container.decodeIfPresent(String.self, forKey: .permissionMode)
         asksQuestion = (try? container.decodeIfPresent(Bool.self, forKey: .asksQuestion)) ?? false
 
+        if stamped == .copilot {
+            // Copilot CLI: igual que Claude Code, con otras herramientas, y `tool_input` a veces como
+            // texto JSON. Sus avisos (`Notification`) son más que preguntas: solo importan los
+            // permisos y las preguntas.
+            let type = try? container.decodeIfPresent(String.self, forKey: .notificationType)
+            let isChatter = event == "Notification" && type != "permission_prompt" && type != "elicitation_dialog"
+            hookEventName = isChatter ? Self.ignored : event
+            agent = .copilot
+            let copilotTool = tool ?? (try? container.decodeIfPresent(String.self, forKey: .camelToolName))
+            toolName = copilotTool.map(CopilotHooks.claudeTool)
+            let camelInput = try? container.decodeIfPresent([String: JSONValue].self, forKey: .camelToolInput)
+            let camelArgs = try? container.decodeIfPresent([String: JSONValue].self, forKey: .camelToolArgs)
+            let copilotInput = input ?? camelInput ?? camelArgs
+                ?? CopilotHooks.arguments(in: container, key: .toolInput)
+            toolInput = Self.normalized(QuestionShape.claudeLike(copilotInput) ?? copilotInput)
+            lastAssistantMessage = lastMessage
+            error = errorKind
+            errorDetails = details
+            return
+        }
+
+        if stamped == .codex {
+            // Codex: los nombres y los campos de Claude Code (`PermissionRequest` incluido), con sus
+            // propias herramientas (ver `CodexHooks`). Lo que no es de tu sesión se ignora.
+            agent = .codex
+            hookEventName = CodexHooks.ignoredEvents.contains(event) ? Self.ignored
+                : (event == "Interrupt" ? "Interrupted" : event)
+            toolName = tool.map(CodexHooks.claudeTool)
+            let codexInput = input ?? CopilotHooks.arguments(in: container, key: .toolInput)
+            toolInput = Self.normalized(CodexHooks.input(tool: tool, input: codexInput))
+            lastAssistantMessage = lastMessage
+            error = errorKind
+            errorDetails = details
+            return
+        }
+
         if container.contains(.grokEventName) {
             let reason = try? container.decodeIfPresent(String.self, forKey: .reason)
             let isSubagent = (try? container.decodeIfPresent(String.self, forKey: .subagentType)) != nil
@@ -115,7 +162,9 @@ struct AgentEvent: Decodable, Sendable {
             }
             agent = stamped
             toolName = tool.map(CursorHooks.claudeTool)
-            toolInput = Self.normalized(input)
+            // Su herramienta de preguntas (`ask_user_question`), con la forma de la de Claude Code.
+            let isQuestion = toolName == "AskUserQuestion"
+            toolInput = Self.normalized(isQuestion ? (QuestionShape.claudeLike(input) ?? input) : input)
             lastAssistantMessage = lastMessage
             error = errorKind
             errorDetails = details
@@ -161,6 +210,20 @@ struct AgentEvent: Decodable, Sendable {
             input = fileInput
         case "postToolUseFailure":
             details = try? container.decodeIfPresent(String.self, forKey: .errorMessage)
+        case "beforeShellExecution":
+            // El permiso de un comando (ver `CursorHooks`): como el `PermissionRequest` de Claude Code.
+            toolName = "Bash"
+            var shell: [String: JSONValue] = [:]
+            if let command = try? container.decodeIfPresent(String.self, forKey: .command) {
+                shell["command"] = .string(command)
+            }
+            input = shell
+        case "beforeMCPExecution":
+            toolName = "mcp__MCP__" + (tool ?? "tool")
+            input = input ?? CopilotHooks.arguments(in: container, key: .toolInput)
+        case "preToolUse":
+            // Solo llega el de la herramienta de preguntas (`notchly-hook cursor AskUserQuestion`).
+            input = QuestionShape.claudeLike(input ?? CopilotHooks.arguments(in: container, key: .toolInput)) ?? input
         default:
             break
         }
@@ -181,9 +244,11 @@ struct AgentEvent: Decodable, Sendable {
         if fields["file_path"] == nil, let path = fields["path"] ?? fields["target_file"] ?? fields["file"] {
             fields["file_path"] = path
         }
-        if fields["content"] == nil, let contents = fields["contents"] {
+        if fields["content"] == nil, let contents = fields["contents"] ?? fields["file_text"] {
             fields["content"] = contents
         }
+        if fields["old_string"] == nil, let old = fields["old_str"] { fields["old_string"] = old }
+        if fields["new_string"] == nil, let new = fields["new_str"] { fields["new_string"] = new }
         return fields
     }
 
@@ -195,9 +260,13 @@ struct AgentEvent: Decodable, Sendable {
 
 /// Traducción de los hooks de Cursor (https://cursor.com/docs/agent/hooks) a los de Claude Code.
 ///
-/// No se usan los hooks de permisos de Cursor (`preToolUse`, `beforeShellExecution`…): si no
-/// contestan un JSON válido, Cursor bloquea la acción, y Notchly solo mira. Por eso los pasos de
-/// Cursor llegan cuando la herramienta ya terminó (`postToolUse`).
+/// Los hooks que deciden (`beforeShellExecution`, `beforeMCPExecution`, `preToolUse`) bloquean la
+/// acción si no contestan un JSON válido, así que solo se usan si los pones tú, y el helper siempre
+/// contesta algo (ver tools/notchly-hook.c). Los pasos normales llegan cuando la herramienta ya
+/// terminó (`postToolUse`).
+///
+/// Ojo: `beforeShellExecution` salta con CADA comando (Cursor no avisa solo de los que necesitan
+/// permiso), así que con ese hook el notch te pregunta por todos.
 enum CursorHooks {
     /// Los eventos que Notchly escucha, con su equivalente en Claude Code. `Interrupted` (detenido
     /// a mano) y `AgentResponse` (el último mensaje, que llega justo antes de `stop`) no existen en
@@ -211,6 +280,10 @@ enum CursorHooks {
         "afterFileEdit": "FileEdit",
         "afterAgentResponse": "AgentResponse",
         "stop": "Stop",
+        // Permisos y preguntas (opcionales, ver arriba).
+        "beforeShellExecution": "PermissionRequest",
+        "beforeMCPExecution": "PermissionRequest",
+        "preToolUse": "PreToolUse",
     ]
 
     static func claudeEvent(for cursorEvent: String) -> String? {
@@ -229,6 +302,7 @@ enum CursorHooks {
         case "web_search": "WebSearch"
         case "web_fetch": "WebFetch"
         case "spawn_subagent": "Task"
+        case "AskQuestion", "ask_question", "ask_user", "ask_user_question": "AskUserQuestion"
         case "MultiEdit", "StrReplace", "search_replace", "edit_file": "Edit"
         case "Search", "codebase_search": "Grep"
         case "LS", "list_dir": "LS"
@@ -238,12 +312,181 @@ enum CursorHooks {
     }
 }
 
+/// La herramienta de preguntas de Codex (`request_user_input`), Cursor (`AskQuestion`) y Copilot
+/// (`ask_user`) con la forma de la de Claude Code (`questions` → opciones), que es la que sabe mostrar
+/// Notchly. Cada una la llama distinto (`question`/`prompt`, `options`/`choices`, opciones como texto o
+/// como objetos con `label`); si no se entiende, `nil` y se pregunta en la terminal como siempre.
+enum QuestionShape {
+    static func claudeLike(_ input: [String: JSONValue]?) -> [String: JSONValue]? {
+        guard let input else { return nil }
+        if let form = elicitation(input) { return form }
+        let raw: [JSONValue]
+        if let questions = input["questions"]?.array {
+            raw = questions
+        } else if input["question"] != nil || input["prompt"] != nil {
+            raw = [.object(input)]
+        } else {
+            return nil
+        }
+        let items = raw.compactMap { item -> JSONValue? in
+            guard let text = (item["question"] ?? item["prompt"] ?? item["text"])?.string, !text.isEmpty
+            else { return nil }
+            let list = (item["options"] ?? item["choices"])?.array ?? []
+            let options = list.compactMap { option -> JSONValue? in
+                if let label = option.string { return .object(["label": .string(label)]) }
+                guard let label = (option["label"] ?? option["title"] ?? option["text"])?.string else { return nil }
+                var fields: [String: JSONValue] = ["label": .string(label)]
+                if let description = option["description"] { fields["description"] = description }
+                return .object(fields)
+            }
+            var multiple = false
+            for key in ["multiSelect", "allow_multiple", "multiple"] {
+                if case .bool(true) = item[key] ?? .null { multiple = true }
+            }
+            var question: [String: JSONValue] = [
+                "question": .string(text),
+                "multiSelect": .bool(multiple),
+                "options": .array(options),
+            ]
+            if let header = (item["header"] ?? item["title"])?.string, !header.isEmpty {
+                question["header"] = .string(header)
+            }
+            return .object(question)
+        }
+        guard !items.isEmpty, items.count == raw.count else { return nil }
+        return ["questions": .array(items)]
+    }
+}
+
+extension QuestionShape {
+    /// El `ask_user` de Copilot es un formulario: `message` y `requestedSchema.properties`, un campo por
+    /// pregunta (`oneOf`/`enum` con las opciones, `boolean`, o texto libre sin opciones).
+    static func elicitation(_ input: [String: JSONValue]) -> [String: JSONValue]? {
+        guard let message = input["message"]?.string, let schema = input["requestedSchema"],
+              case .object(let fields)? = schema["properties"], !fields.isEmpty else { return nil }
+        let keys = fields.keys.sorted()
+        let items: [JSONValue] = keys.compactMap { key in
+            guard let spec = fields[key] else { return nil }
+            let title = spec["title"]?.string ?? key
+            var labels: [String] = []
+            var multiple = false
+            var choices = spec["oneOf"]?.array ?? spec["enum"]?.array
+            if choices == nil, spec["type"]?.string == "array" {
+                // Varias a la vez: las opciones están en `items`.
+                choices = spec["items"]?["anyOf"]?.array ?? spec["items"]?["oneOf"]?.array ?? spec["items"]?["enum"]?.array
+                multiple = true
+            }
+            for choice in choices ?? [] {
+                if let text = choice.string { labels.append(text) }
+                else if let text = (choice["title"] ?? choice["const"])?.string { labels.append(text) }
+            }
+            if labels.isEmpty, spec["type"]?.string == "boolean" { labels = ["Yes", "No"] }
+            // Con un solo campo, la pregunta es el mensaje; con varios, cada una lleva su título.
+            let text = keys.count == 1 ? message : "\(message) — \(title)"
+            let options = labels.map { JSONValue.object(["label": .string($0)]) }
+            return .object(["question": .string(text), "header": .string(title),
+                            "multiSelect": .bool(multiple), "options": .array(options)])
+        }
+        guard items.count == keys.count else { return nil }
+        return ["questions": .array(items)]
+    }
+}
+
+/// Codex (https://developers.openai.com/codex/hooks): los eventos y campos de Claude Code, con
+/// `PermissionRequest` (se contesta igual) y su propia lista de herramientas.
+enum CodexHooks {
+    /// Lo que no es de tu sesión o no cambia nada en el notch.
+    static let ignoredEvents: Set<String> = [
+        "SubagentStart", "SubagentStop", "PreModelRequest", "PostModelRequest", "PreCompact", "PostCompact",
+    ]
+
+    static func claudeTool(_ tool: String) -> String {
+        switch tool {
+        case "exec_command", "shell", "local_shell", "container.exec": "Bash"
+        case "apply_patch": "Edit"
+        case "request_user_input": "AskUserQuestion"
+        case "update_plan": "TodoWrite"
+        case "spawn_agent": "Task"
+        case "view_image": "Read"
+        default: tool
+        }
+    }
+
+    /// `apply_patch` trae el parche entero (`*** Update File: ruta`, con líneas `+` y `-`): se saca el
+    /// archivo y lo que cambia, como un Edit de Claude Code. `exec_command` usa `cmd`.
+    static func input(tool: String?, input: [String: JSONValue]?) -> [String: JSONValue]? {
+        var fields = input ?? [:]
+        switch tool {
+        case "exec_command":
+            if fields["command"] == nil, let cmd = fields["cmd"] { fields["command"] = cmd }
+        case "apply_patch":
+            let patch = (fields["command"] ?? fields["input"] ?? fields["patch"])?.string ?? ""
+            var added: [String] = [], removed: [String] = []
+            for line in patch.split(separator: "\n", omittingEmptySubsequences: false) {
+                if line.hasPrefix("*** Add File: ") || line.hasPrefix("*** Update File: ")
+                    || line.hasPrefix("*** Delete File: ") {
+                    if fields["file_path"] == nil {
+                        let name = line.drop { $0 != ":" }.dropFirst().trimmingCharacters(in: .whitespaces)
+                        fields["file_path"] = .string(name)
+                    }
+                } else if line.hasPrefix("+"), !line.hasPrefix("+++") {
+                    added.append(String(line.dropFirst()))
+                } else if line.hasPrefix("-"), !line.hasPrefix("---") {
+                    removed.append(String(line.dropFirst()))
+                }
+            }
+            fields["new_string"] = .string(added.joined(separator: "\n"))
+            fields["old_string"] = .string(removed.joined(separator: "\n"))
+        case "request_user_input":
+            return QuestionShape.claudeLike(fields) ?? fields
+        default:
+            break
+        }
+        return fields.isEmpty && input == nil ? nil : fields
+    }
+}
+
+/// Copilot CLI (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-hooks-reference).
+///
+/// Con los eventos en PascalCase (`SessionStart`, `PreToolUse`, `Stop`…) manda los mismos campos que
+/// Claude Code (`session_id`, `tool_name`, `tool_input`…), así que casi no hay que traducir. `PreToolUse`
+/// no se usa para decidir (su respuesta deja o bloquea la herramienta): Notchly solo mira. Los permisos
+/// sí se contestan desde el notch, con `PermissionRequest` (ver AgentPermission).
+enum CopilotHooks {
+    /// Las herramientas de Copilot con el nombre que usa Claude Code (para el título y el estado).
+    /// Los nombres de Claude Code se dejan como llegan.
+    static func claudeTool(_ tool: String) -> String {
+        switch tool {
+        case "bash", "powershell", "read_bash", "write_bash", "stop_bash", "shell": "Bash"
+        case "view", "read", "read_file": "Read"
+        case "edit", "str_replace", "str_replace_editor": "Edit"
+        case "create", "write", "create_file": "Write"
+        case "grep", "search": "Grep"
+        case "glob", "find": "Glob"
+        case "ls", "list_dir": "LS"
+        case "web_fetch": "WebFetch"
+        case "web_search": "WebSearch"
+        case "task", "subagent": "Task"
+        case "ask_user": "AskUserQuestion"
+        default: tool
+        }
+    }
+
+    /// `tool_input` que llega como texto JSON (`"{\"command\":\"ls\"}"`) en vez de como objeto.
+    static func arguments<Key: CodingKey>(in container: KeyedDecodingContainer<Key>, key: Key) -> [String: JSONValue]? {
+        guard let text = try? container.decodeIfPresent(String.self, forKey: key),
+              let data = text.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([String: JSONValue].self, from: data)
+    }
+}
+
 /// Los agentes que Notchly reconoce. El helper de cada uno manda su nombre en `notchly_agent`
 /// (Claude Code por defecto). El icono de cada uno sale de `assets/<rawValue>.svg` (AgentIconLibrary).
 enum AgentKind: String, Codable, Sendable, CaseIterable {
     case claude
     case codex
     case cursor
+    case copilot
     case opencode
     case antigravity
 
@@ -252,6 +495,7 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
         case .claude: "Claude"
         case .codex: "Codex"
         case .cursor: "Cursor"
+        case .copilot: "Copilot"
         case .opencode: "OpenCode"
         case .antigravity: "Antigravity"
         }
@@ -263,6 +507,7 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
         case .claude: AgentSession.claudeOrange
         case .codex: Color(red: 0.48, green: 0.62, blue: 1)
         case .cursor, .opencode: Color(white: 0.92)
+        case .copilot: Color(red: 0.72, green: 0.55, blue: 1)
         case .antigravity: Color(red: 0.45, green: 0.65, blue: 1)
         }
     }

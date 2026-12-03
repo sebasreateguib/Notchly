@@ -309,6 +309,9 @@ final class AgentSessionStore {
     func handle(_ data: Data, reply: AgentReply? = nil) {
         do {
             let event = try JSONDecoder().decode(AgentEvent.self, from: data)
+            if event.agent != .claude {
+                log.info("Agent event \(event.agent.rawValue, privacy: .public) \(event.hookEventName, privacy: .public) \(event.toolName ?? "-", privacy: .public) waits=\(reply != nil)")
+            }
             if event.hookEventName == "PermissionRequest", let reply {
                 receivePermission(event, reply: reply)
             }
@@ -497,6 +500,18 @@ final class AgentSessionStore {
             session.state = .waiting
             session.lastMessage = questions[event.sessionID]?.summary
             if event.asksQuestion { alert = .waiting }
+
+        case "PreToolUse" where event.toolName == "AskUserQuestion" && event.agent != .claude:
+            // Grok, Cursor, Codex y Copilot no avisan de que te preguntan (o solo a veces): el paso
+            // mismo es el aviso. Si la pregunta también espera en el notch, ya está en `questions`.
+            if !session.steps.contains(where: { $0.tool == "AskUserQuestion" && $0.status == .running }) {
+                appendStep(AgentStep(tool: "AskUserQuestion", title: Self.title(for: event), status: .running),
+                           to: &session)
+            }
+            session.state = .waiting
+            session.lastMessage = event.toolInput?["questions"]?.array?.first?["question"]?.string
+                ?? questions[event.sessionID]?.summary
+            alert = .waiting
 
         case "PreToolUse":
             let tool = event.toolName ?? "Tool"
@@ -723,6 +738,8 @@ final class AgentSessionStore {
     private static func failed(_ event: AgentEvent) -> Bool {
         if case .bool(true) = event.toolResponse?["is_error"] ?? .null { return true }
         if case .bool(true) = event.toolResponse?["interrupted"] ?? .null { return true }
+        // Copilot CLI: `tool_result.result_type` es "success", "failure" o "denied".
+        if let result = event.toolResponse?["result_type"]?.string, result != "success" { return true }
         return false
     }
 

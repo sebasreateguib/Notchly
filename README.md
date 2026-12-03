@@ -18,7 +18,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - **Stays put.** The notch stays fixed over the physical notch when you switch desktops, enter full screen, or lock and unlock your Mac.
 - **Glass bottom.** On macOS 26 the bottom of the open notch can use clear Liquid Glass.
 - **Haptics.** A light trackpad tap when the pointer reaches the notch or you drag a file to it.
-- **Welcome.** Each time Notchly opens, the notch grows into a card, a flash of light runs around its outline and "hello" writes itself from left to right in handwriting, with a pastel gradient. Turn it off in Settings → General.
+- **Welcome.** The first time Notchly opens, the notch grows into a card, a flash of light runs around its outline and "hello" writes itself from left to right in handwriting, with a pastel gradient. It plays alone: music, agents and notices wait until it folds back, and then they come in. It never repeats on later launches; turn it off, or off and on again to see it once more, in Settings → General.
 - **Build mode.** For when you work with agents: notices, levels and agent activity are drawn with lines of light around the notch. Off, the notch shows everything Dynamic Island–style, without lights. It's in Settings → General.
 
 ### Music
@@ -76,7 +76,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### AI agents
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
 
-- **Supported agents:** Claude Code and Cursor. The icons for Codex, OpenCode and Antigravity are already included for later.
+- **Supported agents:** Claude Code, Codex, Cursor and GitHub Copilot CLI. The icons for OpenCode and Antigravity are already included for later. See each agent's section below for what it can do in the notch: all of them show their steps and tell you when they finish, and the ones whose hooks allow it also ask for permission and show their questions in the notch.
 - **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, Notchly's blue mascot takes the icon's place and a spinning ring takes the indicator's place, with one segment per agent in its color and the count inside. The mascot blinks while it rests, squints and looks around while they work, jumps when one needs you, and shows happy or crossed eyes when they finish or fail.
 - **An animated Claude Code character.** It's drawn by hand from its parts (body, eyes, arms, legs) and animated at the display's refresh rate:
 
@@ -143,7 +143,7 @@ Agents talk to Notchly through their hooks. Each hook runs a tiny helper, `notch
 ~/Library/Application Support/com.notchly.Notchly/bin/notchly-hook
 ```
 
-The helper never slows an agent down. It always exits successfully and quits immediately when Notchly isn't running. It prints nothing, except for the two hooks that expect an answer: a permission decision, and Cursor's `beforeSubmitPrompt`.
+The helper never slows an agent down. It always exits successfully and quits immediately when Notchly isn't running. It prints nothing, except for the hooks that expect an answer: permission decisions and questions, Cursor's `beforeSubmitPrompt` and Cursor's decision hooks (which get `{}` when there is no answer).
 
 ### Claude Code
 
@@ -207,8 +207,10 @@ Add one entry per event to `~/.cursor/hooks.json`, passing the event name as the
 }
 ```
 
-Two details about Cursor:
-- **Permission hooks aren't used.** In `preToolUse`, `beforeShellExecution` and similar hooks, Cursor blocks the action if the hook doesn't answer correctly, so Notchly stays out of them. As a result, Cursor's steps appear once each tool has finished, and there is no "needs you" notification for Cursor.
+Details about Cursor:
+- **Permission hooks are optional.** In `beforeShellExecution`, `beforeMCPExecution` and `preToolUse`, Cursor blocks the action if the hook doesn't answer correctly, so Notchly doesn't use them unless you add them. As a result, by default Cursor's steps appear once each tool has finished, and there is no "needs you" notification for Cursor. The helper never fails on these hooks: it prints whatever you answered in the notch or, with no answer (Notchly closed, timeout, Terminal), `{}`, which means "no decision" and leaves Cursor's own rules alone.
+- **Permissions from the notch (optional).** Add `beforeShellExecution` (and `beforeMCPExecution`) with `cursor beforeShellExecution` as the arguments and a long `timeout`. Careful: Cursor fires this hook for **every** command, not only the ones that need permission, so the notch asks about all of them. Choose **Allow** or **Deny**; **Terminal** leaves it to Cursor.
+- **Questions from the notch (optional).** A `preToolUse` entry for Cursor's question tool (`"matcher": "AskQuestion"`) with `cursor AskUserQuestion` as the arguments and `"timeout": 130`. Cursor can't take an answer back, so Notchly denies the tool and passes your answer as the reason. The tool's real name and fields are unverified (Cursor's hooks documentation wasn't reachable), so confirm them with a real question; `tools/simular-necesita.py cursor pregunta` shows the card with Cursor's format.
 - **`beforeSubmitPrompt` expects an answer.** The helper replies `{"continue":true}` right away, even when Notchly is closed.
 
 #### Cursor CLI on the Grok agent
@@ -235,6 +237,81 @@ Newer versions of the Cursor CLI (`agent`) run on Grok's agent, which keeps its 
 ```
 
 Restart the CLI session, or open `/hooks` and press `r`. Permissions are announced in the notch but answered in the terminal.
+
+### GitHub Copilot CLI
+
+Create `~/.copilot/hooks/notchly.json` with one entry per event, using the PascalCase names (Copilot then sends the same fields as Claude Code). Use these events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`, `Notification` and `PermissionRequest`. Use the full path: `exec` + `args` runs the helper without a shell. `PermissionRequest` takes its own name as a second argument and a long timeout, because the helper waits for your answer:
+
+```json
+{
+  "type": "command",
+  "exec": "/Users/you/Library/Application Support/com.notchly.Notchly/bin/notchly-hook",
+  "args": ["copilot", "PermissionRequest"],
+  "timeoutSec": 300
+}
+```
+
+The other entries look like this:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "Stop": [
+      {
+        "type": "command",
+        "exec": "/Users/you/Library/Application Support/com.notchly.Notchly/bin/notchly-hook",
+        "args": ["copilot"],
+        "timeoutSec": 5
+      }
+    ]
+  }
+}
+```
+
+Restart the CLI session to load it. A few details about Copilot:
+- **Permissions can be answered from the notch.** With `PermissionRequest`, the notch shows what Copilot wants to do and you choose **Allow**, **Deny** or **Terminal**, as with Claude Code. There is no "Always allow": Copilot doesn't suggest rules. If Notchly is closed, you don't answer in time or you choose Terminal, the helper prints nothing and Copilot asks in the terminal as usual.
+- **Questions too.** Copilot's `ask_user` question (a form with choices, yes/no or free text) shows in the notch (add the entry below, without a `matcher`: Copilot skipped it when it had one, and Notchly ignores the tools that aren't questions). Copilot has no way to hand an answer back to that tool, so Notchly denies the tool and passes your answer as the reason, which reaches the model ("the user already answered: …"). The question appears in the transcript as a denied tool. Add this entry to `PreToolUse`, next to the one above:
+
+```json
+{
+  "type": "command",
+  "exec": "/Users/you/Library/Application Support/com.notchly.Notchly/bin/notchly-hook",
+  "args": ["copilot", "AskUserQuestion"],
+  "timeoutSec": 130
+}
+```
+
+- **`Notification`** only announces `permission_prompt` and `elicitation_dialog`.
+- **Only the CLI.** The Copilot agent inside VS Code and the cloud agent aren't detected. Copilot doesn't store its limits locally either, so it doesn't appear in the usage area.
+
+### Codex
+
+Codex has hooks with the same events and fields as Claude Code. Add this to `~/.codex/hooks.json` (keep the hooks you already have) for each of these events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SessionEnd` and `Interrupt`. The helper is the same, with `codex` as its first argument:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/Library/Application Support/com.notchly.Notchly/bin/notchly-hook\" codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **Permissions** from the notch: add `PermissionRequest` with `codex PermissionRequest` as the arguments and `"timeout": 300`. Codex answers like Claude Code (Allow / Deny / Terminal), and if no hook decides it uses its normal approval.
+- **Questions** from the notch: add a `PreToolUse` entry with `"matcher": "^request_user_input$"`, `codex AskUserQuestion` as the arguments and `"timeout": 130`. As with Copilot, Codex can't take an answer back, so Notchly denies the tool and passes your answer as the reason.
+- **Trust.** Codex only runs hooks you have reviewed: open `/hooks` in the CLI and trust the new ones. If you edit them later, you must trust them again.
+- File edits arrive as `apply_patch`; Notchly shows the file and the lines the patch adds and removes.
+- Codex doesn't announce a "waiting for you" without a permission or a question, so those two are what turn the notch yellow.
 
 ### Usage of your AI providers
 
@@ -268,6 +345,7 @@ python3 tools/simular-agente.py --permiso    # asks for permission halfway throu
 python3 tools/simular-agente.py --permiso-notch  # waits for your answer in the notch
 python3 tools/simular-agente.py --falla      # ends with an API error
 python3 tools/simular-agente.py --cursor     # the same task, in Cursor's event format
+python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: claude|codex|cursor|copilot, permiso|pregunta
 ```
 
 ## Settings

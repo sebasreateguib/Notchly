@@ -28,6 +28,7 @@ struct AgentQuestion: Identifiable, Sendable {
 
     let id = UUID()
     let sessionID: String
+    let agent: AgentKind
     let items: [Item]
     /// El `tool_input` tal cual: `updatedInput` reemplaza la entrada entera, así que se devuelve completo.
     let input: [String: JSONValue]
@@ -48,17 +49,47 @@ struct AgentQuestion: Identifiable, Sendable {
         // Si alguna no se entiende, mejor que pregunte la terminal que contestar a medias.
         guard !items.isEmpty, items.count == questions.count else { return nil }
         sessionID = event.sessionID
+        agent = event.agent
         self.items = items
         self.input = input
     }
 
     /// Lo que se muestra en el detalle y en el aviso.
-    var summary: String { items.first?.question ?? "Claude has a question" }
+    var summary: String { items.first?.question ?? "\(agent.displayName) has a question" }
 
     /// Lo que el helper imprime para Claude Code. `answers`: pregunta → respuesta (una opción, varias
     /// unidas con ", ", o lo que escribiste). `nil`: nada (pregunta en la terminal).
     func response(_ answers: [String: String]?) -> Data? {
         guard let answers, items.allSatisfy({ answers[$0.question]?.isEmpty == false }) else { return nil }
+        if agent != .claude {
+            // Codex, Cursor y Copilot no dejan devolver la respuesta a su herramienta de preguntas: se
+            // niega la herramienta y la respuesta va en el motivo, que le llega al modelo.
+            let text = items.map { "\"\($0.question)\" → \(answers[$0.question] ?? "")" }.joined(separator: "; ")
+            let reason = "The user already answered this through Notchly, so the question was not shown. "
+                + "Answer: \(text). Continue with that answer and don't ask again."
+            let output: [String: JSONValue]
+            switch agent {
+            case .cursor:
+                // Los campos de Cursor y, por si el agente es Grok (que lee los de Claude Code), los de
+                // Claude Code: los dos dicen lo mismo.
+                output = ["permission": .string("deny"), "user_message": .string("Answered in Notchly"),
+                          "agent_message": .string(reason),
+                          "hookSpecificOutput": .object([
+                              "hookEventName": .string("PreToolUse"),
+                              "permissionDecision": .string("deny"),
+                              "permissionDecisionReason": .string(reason),
+                          ])]
+            case .codex:
+                output = ["hookSpecificOutput": .object([
+                    "hookEventName": .string("PreToolUse"),
+                    "permissionDecision": .string("deny"),
+                    "permissionDecisionReason": .string(reason),
+                ])]
+            default:  // Copilot
+                output = ["permissionDecision": .string("deny"), "permissionDecisionReason": .string(reason)]
+            }
+            return try? JSONEncoder().encode(output)
+        }
         var updated = input
         updated["answers"] = .object(answers.mapValues(JSONValue.string))
         let output: [String: JSONValue] = [

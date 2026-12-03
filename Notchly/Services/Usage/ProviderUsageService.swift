@@ -51,7 +51,7 @@ final class ProviderUsageService {
                 codex.insights = await codexIndex.insights()
                 result.append(codex)
             case .cursor: result.append(UsageReaders.cursor())
-            case .opencode, .antigravity: break
+            case .copilot, .opencode, .antigravity: break
             }
         }
         return result
