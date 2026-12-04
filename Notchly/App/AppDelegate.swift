@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockScreen.start()
         lockScreenController = lockScreen
 
-        let clothesline = ClotheslineWindowController()
+        let clothesline = ClotheslineWindowController(space: notch.space)
         clothesline.start()
         clotheslineController = clothesline
 

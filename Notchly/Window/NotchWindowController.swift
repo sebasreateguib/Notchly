@@ -13,7 +13,8 @@ final class NotchWindowController {
     /// Ventana de los efectos de luz (NotchEffectsView): toda la pantalla, debajo del notch, sin clics.
     private var effectsPanel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
-    private let space = NotchSpace()
+    /// El Space privado del notch; el tendedero se fija en el mismo.
+    let space = NotchSpace()
     private let swipe = TabSwipeDetector()
     private let fileDrag = FileDragDetector()
     private var clearShelfObserver: NSObjectProtocol?

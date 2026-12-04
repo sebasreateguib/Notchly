@@ -12,6 +12,10 @@ import SwiftUI
 final class ClotheslineWindowController {
     let store = ClotheslineStore()
 
+    /// El mismo Space privado del notch. Con `.canJoinAllSpaces` solo, tras horas encendida macOS dejaba
+    /// el panel atado a escritorios viejos: al salir se pintaba en otro Space y el tendedero no aparecía.
+    private let space: NotchSpace
+
     private var panel: ClotheslinePanel?
     private var screenshots: ScreenshotWatcher?
     private var clipboard: ClipboardWatcher?
@@ -27,6 +31,10 @@ final class ClotheslineWindowController {
     private static let retractDelay: TimeInterval = 0.5
     private static let peekDuration: TimeInterval = 2.5
 
+    init(space: NotchSpace) {
+        self.space = space
+    }
+
     func start() {
         let panel = ClotheslinePanel()
         let hosting = NSHostingView(rootView: ClotheslineView(store: store))
@@ -41,6 +49,12 @@ final class ClotheslineWindowController {
 
         observe(NotificationCenter.default, UserDefaults.didChangeNotification) { $0.applySettings() }
         observe(NotificationCenter.default, NSApplication.didChangeScreenParametersNotification) { $0.reposition() }
+        // macOS puede volver a meter la ventana en los escritorios (al crear uno de pantalla completa,
+        // por ejemplo): se corrige en cada cambio, igual que el notch.
+        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification) {
+            guard let panel = $0.panel, panel.isVisible else { return }
+            $0.space.moveExclusively(panel)
+        }
         observe(NotificationCenter.default, NotchSettings.screenshotsTrashedNotification) {
             $0.store.removeScreenshots(in: ScreenshotInbox.folder)
         }
@@ -64,6 +78,7 @@ final class ClotheslineWindowController {
         clipboard?.stop()
         // macOS vuelve a guardar las capturas donde las guardaba antes de Notchly.
         ScreenshotInbox.restore()
+        if let panel { space.remove(panel) }
         panel?.orderOut(nil)
     }
 
@@ -171,6 +186,9 @@ final class ClotheslineWindowController {
         hoverSince = nil
         awaySince = nil
         panel.orderFrontRegardless()
+        // Al volver a mostrarse, macOS la mete otra vez en los escritorios que tenía: hay que fijarla
+        // en el Space privado, que siempre está a la vista (ver NotchSpace).
+        space.moveExclusively(panel)
         store.isRevealed = true
     }
 
