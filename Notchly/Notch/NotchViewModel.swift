@@ -262,8 +262,12 @@ final class NotchViewModel {
 
     private var hasDownloadActivity: Bool { !isLightMode && (download != nil || downloadCard != nil) }
 
-    /// Hay algo que mantiene las alas afuera cuando se va un aviso.
-    private var keepsPeek: Bool { music.showsLiveActivity || agents.isActive || hasDownloadActivity || usageCard != nil }
+    /// Hay algo que mantiene las alas afuera cuando se va un aviso. Incluye los agentes que terminaron y
+    /// siguen sin verse: si no, al irse un aviso de copiar o pegar las alas se recogían con el ✓ y, como
+    /// `hasLiveActivity` seguía en `true`, no volvían a salir cuando el agente retomaba el trabajo.
+    private var keepsPeek: Bool {
+        music.showsLiveActivity || agents.isActive || hasDownloadActivity || usageCard != nil || !unseenFinishes.isEmpty
+    }
 
     func downloadChanged(_ activity: DownloadActivity?) {
         let appears = download == nil && activity != nil
@@ -980,6 +984,15 @@ final class NotchViewModel {
                 isPeekShown = false
             }
         }
+    }
+
+    /// Red de seguridad: con el notch cerrado y algo en vivo, las alas tienen que estar a la vista. La vista lo
+    /// llama cuando un agente se pone a trabajar o te espera: `liveActivityChanged` solo reacciona cuando
+    /// `hasLiveActivity` cambia, y puede seguir en `true` mientras las alas ya se recogieron.
+    func peekIfNeeded() {
+        guard state == .closed, hasLiveActivity, !isPeekShown || !isPeekContentVisible else { return }
+        peekTask?.cancel()
+        showPeek()
     }
 
     private func showPeek() {

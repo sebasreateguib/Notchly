@@ -142,6 +142,11 @@ struct NotchContainerView: View {
         .onChange(of: model.hasLiveActivity, initial: true) { _, active in
             model.liveActivityChanged(active)
         }
+        // Un agente que se pone a trabajar o te espera siempre muestra sus alas, aunque `hasLiveActivity`
+        // ya estuviera en `true` por otra cosa (un aviso de agente sin ver, por ejemplo).
+        .onChange(of: model.agents.isActive) { _, active in
+            if active { model.peekIfNeeded() }
+        }
         .onChange(of: model.music.nowPlaying?.trackID) { _, id in
             if id != nil { model.trackChanged(model.music.nowPlaying) }
         }
