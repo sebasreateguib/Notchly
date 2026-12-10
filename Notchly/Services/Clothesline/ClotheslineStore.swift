@@ -11,13 +11,15 @@ final class ClotheslineStore {
     private(set) var items: [ClotheslineItem] = []
     /// Si el tendedero está a la vista (bajado del menú).
     var isRevealed = false
+    /// Cómo cuelga (lo pone la ventana según Ajustes).
+    var style: ClotheslineStyle = .wire
     /// La tarjeta que se acaba de copiar, para mostrar "Copied" un momento.
     private(set) var copiedID: UUID?
     /// Las que se quitaron a mano y van cayendo. No se vacía: si saliera de aquí mientras la vista
     /// todavía se está yendo, la tarjeta volvería de un salto a su lugar.
     private(set) var fallingIDs: Set<UUID> = []
     /// Lo que tarda en caer una tarjeta.
-    static let fallDuration: TimeInterval = 0.55
+    static let fallDuration: TimeInterval = 0.85
     /// Lo que ocupa cada tarjeta en la ventana (origen arriba a la izquierda): fuera de ahí, los
     /// clics pasan a las apps de abajo.
     @ObservationIgnored var hitRects: [UUID: CGRect] = [:]

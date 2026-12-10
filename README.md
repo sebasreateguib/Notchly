@@ -43,7 +43,8 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - Drop zones light up in the accent color while you drag over them, and a long row fades out at its edges as you scroll.
 
 ### Clothesline
-- Your screenshots, copied text and copied links hang in a column on a steel wire that slides in from the right edge of the screen, newest at the top. Push the pointer against the right edge, in the top half of the screen, to bring it out.
+- Your screenshots, copied text and copied links hang on a line, newest first.
+- Two styles, in Settings → Clothesline → Style: **Steel Wire**, a column of framed prints on a wire that slides in from the right edge of the screen (push the pointer against the right edge, in the top half, to bring it out), and **Tendedero**, which recreates the look of [Tendedero](https://github.com/alejandrobujan/tendedero): a thin line across the screen just under the menu bar, with the cards in glass frames held by aluminium clips. Rest the pointer in the menu bar beside the notch (not on it) to bring the line down; click the menu bar or move away to put it back.
 - Only the 5 newest cards hang at once (or as many as fit); the rest wait and come out one by one as a spot frees up.
 - Click a card to copy it, drag it into any app, or right-click for more. Frames are white in Light and graphite in Dark, or follow macOS.
 - Optionally keeps screenshots off the Desktop: they're saved in Notchly's folder without the floating thumbnail, and macOS goes back to its old location when you turn it off or quit Notchly.
@@ -356,7 +357,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
-| Clothesline | On/off, color, what hangs (screenshots, text, links), keep screenshots off the Desktop, clear saved items |
+| Clothesline | On/off, style (steel wire or Tendedero), color, what hangs (screenshots, text, links), keep screenshots off the Desktop, clear saved items |
 | Keyboard | Mechanical keyboard sounds, sound pack, Input Monitoring permission |
 | Lock Screen | Artwork on the lock screen, lyrics, animated artwork and its cache, preview, mini player glass style |
 | Agents | Which events open the notch (finished, needs you, failed), sound, working indicator, light effects, permissions from the notch, usage limit warnings, limits from your account, status line connection |
@@ -404,7 +405,7 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause): now-playing information.
 - [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (MIT): the lock-screen window technique.
 - [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
-- [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
+- [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. The **Tendedero** style is adapted from its line: the rope drawn edge to edge, the glass frames, the aluminium clips, its measurements, and bringing the line down by resting the pointer in the middle of the menu bar, beside the notch. Thanks to Alejandro Buján for making it open source. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
 
 ### Fonts
 

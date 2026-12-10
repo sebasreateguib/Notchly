@@ -71,6 +71,65 @@ enum ClotheslineLayout {
     }
 }
 
+/// La cuerda (estilo `.rope`), como la de Tendedero: una línea fina que cruza la pantalla de borde
+/// a borde justo debajo de la barra de menús, con las piezas en fila, centradas, la más nueva a la
+/// derecha. Medidas de Tendedero (`LineView.swift`, tamaño mediano).
+enum RopeLayout {
+    /// Donde nace la cuerda en los bordes, desde arriba de la ventana.
+    static let ropeTop: CGFloat = 10
+    /// Cuánto sube la pinza por encima de la cuerda.
+    static let pinAbove: CGFloat = 9.5
+    /// De una pieza a la siguiente.
+    static let spacing = ClotheslineLayout.cardWidth + 24
+    /// La franja de la cuerda: la cuerda, la pieza más alta, la sombra y lo que crece al pasar el puntero.
+    /// La ventana llega hasta abajo de la pantalla, para que una pieza que cae no se corte.
+    static let windowHeight = ClotheslineLayout.photoMaxHeight + 120
+    /// El marco de cristal.
+    static let radius: CGFloat = 16
+    static let inset: CGFloat = 4
+    /// La pinza de aluminio mide 26 y muerde 12 del marco.
+    static let clipHeight: CGFloat = 26
+    static let clipBite: CGFloat = 12
+
+    /// La cuerda cuelga como una parábola de borde a borde.
+    static func sag(width: CGFloat) -> CGFloat { min(30, width * 0.018) }
+
+    static func ropeY(x: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0 else { return ropeTop }
+        let f = x / width
+        return ropeTop + 4 * sag(width: width) * f * (1 - f)
+    }
+
+    /// Las piezas van `spacing` una de otra, centradas; si no caben, se juntan.
+    static func x(index: Int, count: Int, width: CGFloat) -> CGFloat {
+        let gaps = CGFloat(max(count - 1, 0))
+        let step = gaps > 0 ? min(spacing, max(0, width - 200) / gaps) : spacing
+        return width / 2 - gaps * step / 2 + CGFloat(index) * step
+    }
+
+    /// Cuántas caben sin juntarse.
+    static func capacity(width: CGFloat) -> Int {
+        max(1, Int((width - 200) / spacing) + 1)
+    }
+
+    /// Lo que mide el contenido dentro del marco: la captura con sus proporciones (hasta 136 × 104),
+    /// o el tamaño fijo de las notas y los links.
+    static func contentSize(_ item: ClotheslineItem) -> CGSize {
+        let maxWidth = ClotheslineLayout.cardWidth - 14
+        let maxHeight = ClotheslineLayout.photoMaxHeight
+        switch item.kind {
+        case .screenshot:
+            guard let size = item.thumbnail?.size, size.width > 0, size.height > 0 else {
+                return CGSize(width: maxWidth, height: 84)
+            }
+            let scale = min(maxWidth / size.width, maxHeight / size.height)
+            return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        case .note: return CGSize(width: maxWidth, height: 92)
+        case .link: return CGSize(width: maxWidth, height: ClotheslineLayout.linkHeight)
+        }
+    }
+}
+
 /// El tendedero, como una galería: un cable de acero que cuelga de la barra de menús junto al borde derecho de la pantalla, con
 /// las capturas y las notas enmarcadas y sujetas con clips, una debajo de otra (la más nueva arriba). Entra deslizándose
 /// desde el borde y vuelve a salir al irse el puntero.
@@ -84,6 +143,13 @@ struct ClotheslineView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        switch store.style {
+        case .wire: wire
+        case .rope: RopeScene(store: store)
+        }
+    }
+
+    private var wire: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let ropeX = ClotheslineLayout.ropeX(width: width)
@@ -100,6 +166,70 @@ struct ClotheslineView: View {
             .animation(store.isRevealed ? .spring(response: 0.5, dampingFraction: 0.85) : .easeIn(duration: 0.25),
                        value: store.isRevealed)
         }
+    }
+}
+
+// MARK: - Cuerda
+
+/// El estilo `.rope`: la cuerda de borde a borde y las piezas colgadas de ella. Al entrar baja desde
+/// debajo de la barra de menús; al irse, vuelve a subir.
+private struct RopeScene: View {
+    let store: ClotheslineStore
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            // La más nueva, a la derecha.
+            let items = Array(store.visibleItems.reversed())
+            ZStack(alignment: .topLeading) {
+                LineRope(width: width)
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    let x = RopeLayout.x(index: index, count: items.count, width: width)
+                    let y = RopeLayout.ropeY(x: x, width: width)
+                    ClotheslineCard(item: item, index: index, fallDistance: geo.size.height - y,
+                                    store: store, style: .rope)
+                        .frame(width: ClotheslineLayout.cardWidth, alignment: .top)
+                        .offset(x: x - ClotheslineLayout.cardWidth / 2, y: y - RopeLayout.pinAbove)
+                        .transition(.asymmetric(insertion: .offset(y: -46).combined(with: .opacity), removal: .opacity))
+                        .zIndex(store.fallingIDs.contains(item.id) ? 1 : 0)
+                }
+            }
+            .frame(width: width, height: geo.size.height, alignment: .topLeading)
+            .animation(.spring(response: 0.5, dampingFraction: 0.78), value: items.map(\.id))
+            .offset(y: store.isRevealed ? 0 : -RopeLayout.windowHeight)
+            .animation(store.isRevealed ? .spring(response: 0.5, dampingFraction: 0.82) : .easeIn(duration: 0.22),
+                       value: store.isRevealed)
+        }
+    }
+}
+
+/// Una línea fina y neutra, como la de Tendedero: el alma gris, un brillo encima y una sombra suave,
+/// para que se lea sobre fondos claros y oscuros. Se desvanece en las dos puntas, como si viniera de
+/// más allá de la pantalla.
+private struct LineRope: View {
+    let width: CGFloat
+
+    private var path: Path {
+        Path { path in
+            let top = RopeLayout.ropeTop
+            path.move(to: CGPoint(x: -20, y: top))
+            path.addQuadCurve(to: CGPoint(x: width + 20, y: top),
+                              control: CGPoint(x: width / 2, y: top + 2 * RopeLayout.sag(width: width)))
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            path.stroke(Color.black.opacity(0.22), lineWidth: 1.4).offset(y: 1.2).blur(radius: 1.2)
+            path.stroke(Color(white: 0.55), lineWidth: 1.2)
+            path.stroke(Color.white.opacity(0.45), lineWidth: 0.4).offset(y: -0.35)
+        }
+        .mask(
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
+                                   .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+        )
+        .allowsHitTesting(false)
     }
 }
 
@@ -248,13 +378,24 @@ private struct CableStrands: Shape {
 
 // MARK: - Tarjeta
 
+/// Dónde va la pieza mientras cae (ver `ClotheslineCard.fallKeyframes`).
+private struct FallPose {
+    var angle: Double = 0
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var scale: CGFloat = 1
+    var opacity: Double = 1
+}
+
 private struct ClotheslineCard: View {
     let item: ClotheslineItem
     /// Su lugar en la columna, de arriba abajo: al entrar la columna se mecen una tras otra.
     let index: Int
-    /// Hasta dónde cae al quitarla: de su lugar al borde de abajo de la ventana.
+    /// Hasta dónde cae al quitarla: de su lugar al borde de abajo de la pantalla.
     let fallDistance: CGFloat
     let store: ClotheslineStore
+    /// Cable (clip de metal, marco de grafito o blanco) o cuerda (pinza de aluminio, marco de cristal).
+    var style: ClotheslineStyle = .wire
     @State private var isHovering = false
     /// Cada cambio mece la tarjeta una vez (ver `swingKeyframes`), con la fuerza de `swingStrength`.
     @State private var swingTrigger = 0
@@ -270,14 +411,30 @@ private struct ClotheslineCard: View {
     private var isFalling: Bool { store.fallingIDs.contains(item.id) }
 
     var body: some View {
-        VStack(spacing: ClotheslineLayout.pinDrop - ClotheslineLayout.clipHeight) {
-            MetalClip()
-                .zIndex(1)
-            FramedPrint(item: item, contentHeight: ClotheslineLayout.contentHeight(item))
-                .overlay(alignment: .topTrailing) { removeButton }
+        let isRope = style == .rope
+        VStack(spacing: isRope ? -RopeLayout.clipBite : ClotheslineLayout.pinDrop - ClotheslineLayout.clipHeight) {
+            Group {
+                if isRope { AluminiumClip() } else { MetalClip() }
+            }
+            // Al soltarla, la pinza se queda en la cuerda y se va apagando.
+            .opacity(isFalling ? 0 : 1)
+            .animation(.easeOut(duration: 0.3).delay(0.3), value: isFalling)
+            .zIndex(1)
+            artwork(shadows: true)
+                .overlay(alignment: .topTrailing) { if !isFalling { removeButton } }
                 .overlay(alignment: .bottom) { copiedLabel }
-                .scaleEffect(isHovering ? 1.03 : 1, anchor: .top)
-                .offset(y: isHovering ? 3 : 0)
+                .scaleEffect(isHovering && !isFalling ? 1.03 : 1, anchor: .top)
+                .offset(y: isHovering && !isFalling ? 3 : 0)
+                .keyframeAnimator(initialValue: FallPose(), trigger: isFalling) { piece, pose in
+                    // Gira sobre la esquina que sigue sujeta.
+                    piece
+                        .rotationEffect(.degrees(pose.angle), anchor: fallSide > 0 ? .topLeading : .topTrailing)
+                        .scaleEffect(pose.scale)
+                        .offset(x: pose.x, y: pose.y)
+                        .opacity(pose.opacity)
+                } keyframes: { _ in
+                    fallKeyframes
+                }
         }
         .rotationEffect(.degrees(isSwaying ? swayAmplitude : -swayAmplitude), anchor: .top)
         .keyframeAnimator(initialValue: 0.0, trigger: swingTrigger) { card, angle in
@@ -285,8 +442,8 @@ private struct ClotheslineCard: View {
         } keyframes: { _ in
             swingKeyframes
         }
-        // Una pieza enmarcada pesa: cuelga casi derecha.
-        .rotationEffect(.degrees(item.tilt * 0.4), anchor: .top)
+        // Una pieza enmarcada pesa: cuelga casi derecha. En la cuerda se tuerce un poco más.
+        .rotationEffect(.degrees(item.tilt * (style == .rope ? 0.8 : 0.4)), anchor: .top)
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
             store.hitRects[item.id] = frame.insetBy(dx: -14, dy: -14)
@@ -301,7 +458,7 @@ private struct ClotheslineCard: View {
             return dragProvider
         } preview: {
             // Plana y derecha: sin sombras ni vaivén, se dibuja una sola vez y se mueve suave.
-            FramedPrint(item: item, contentHeight: ClotheslineLayout.contentHeight(item), shadows: false)
+            artwork(shadows: false)
                 .environment(\.colorScheme, colorScheme)
         }
         .contextMenu {
@@ -327,12 +484,55 @@ private struct ClotheslineCard: View {
             setSwaying(store.isRevealed && dragging == nil)
         }
         .onDisappear { store.hitRects[item.id] = nil }
-        // Al quitarla se suelta y cae, cada vez más rápido y girando un poco.
-        .rotationEffect(.degrees(isFalling ? (item.tilt < 0 ? -12 : 12) : 0))
-        .offset(y: isFalling ? fallDistance : 0)
-        .opacity(isFalling ? 0 : 1)
-        .animation(.timingCurve(0.5, 0, 0.9, 0.55, duration: ClotheslineStore.fallDuration), value: isFalling)
         .allowsHitTesting(!isFalling)
+    }
+
+    /// Hacia dónde cae: hacia el lado al que ya estaba torcida.
+    private var fallSide: Double { item.tilt < 0 ? -1 : 1 }
+
+    /// Al quitarla: primero se suelta un lado de la pinza y la pieza gira sobre la esquina que sigue
+    /// sujeta, con un pequeño rebote; después cae, cada vez más rápido, girando y yéndose un poco hacia
+    /// ese lado, y se apaga al final. Dura un poco más que `fallDuration`: la pieza se descuelga antes de
+    /// que termine, así nunca vuelve a su lugar.
+    @KeyframesBuilder<FallPose>
+    private var fallKeyframes: some Keyframes<FallPose> {
+        let side = fallSide
+        let drop = min(fallDistance, 640)
+        // Como una caída libre (ease-in cuadrático), que llega todavía rápida abajo.
+        let gravity = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.55, y: 0.085),
+                                       endControlPoint: UnitPoint(x: 0.68, y: 0.53))
+        KeyframeTrack(\.angle) {
+            CubicKeyframe(7 * side, duration: 0.16)
+            CubicKeyframe(5 * side, duration: 0.08)
+            LinearKeyframe(26 * side, duration: 0.68, timingCurve: gravity)
+        }
+        KeyframeTrack(\.y) {
+            CubicKeyframe(4, duration: 0.16)
+            CubicKeyframe(3, duration: 0.08)
+            LinearKeyframe(drop, duration: 0.68, timingCurve: gravity)
+        }
+        KeyframeTrack(\.x) {
+            LinearKeyframe(0, duration: 0.24)
+            LinearKeyframe(30 * side, duration: 0.68, timingCurve: .easeIn)
+        }
+        KeyframeTrack(\.scale) {
+            LinearKeyframe(1, duration: 0.24)
+            LinearKeyframe(0.94, duration: 0.68)
+        }
+        KeyframeTrack(\.opacity) {
+            LinearKeyframe(1, duration: 0.56)
+            LinearKeyframe(0, duration: 0.36, timingCurve: .easeIn)
+        }
+    }
+
+    /// La pieza: enmarcada (cable) o en su marco de cristal (cuerda).
+    @ViewBuilder
+    private func artwork(shadows: Bool) -> some View {
+        if style == .rope {
+            GlassPrint(item: item, shadows: shadows)
+        } else {
+            FramedPrint(item: item, contentHeight: ClotheslineLayout.contentHeight(item), shadows: shadows)
+        }
     }
 
     private func swing(strength: Double, delay: Double = 0) {
@@ -436,6 +636,7 @@ private struct FramedPrint: View {
 private struct CardContent: View {
     let item: ClotheslineItem
     let height: CGFloat
+    var width = ClotheslineLayout.contentWidth
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -444,17 +645,18 @@ private struct CardContent: View {
         case .screenshot:
             if let thumbnail = item.thumbnail {
                 // A sangre si cabe; si es muy alta o muy ancha, entera sobre el papel, sin recortar.
-                let fills = abs((ClotheslineLayout.photoHeight(item) ?? 0) - height) < 1
+                let size = thumbnail.size
+                let fills = size.width > 0 && abs(width * size.height / size.width - height) < 1
                 Image(nsImage: thumbnail)
                     .resizable()
                     .aspectRatio(contentMode: fills ? .fill : .fit)
-                    .frame(width: ClotheslineLayout.contentWidth, height: height)
+                    .frame(width: width, height: height)
                     .background(theme.linkPaper)
             } else {
                 Image(systemName: "photo")
                     .font(.system(size: 26))
                     .foregroundStyle(Paper.faintInk)
-                    .frame(width: ClotheslineLayout.contentWidth, height: height)
+                    .frame(width: width, height: height)
                     .background(theme.linkPaper)
             }
         case .note:
@@ -569,6 +771,57 @@ private struct MetalClip: View {
             }
             .frame(width: 24, height: ClotheslineLayout.clipHeight)
             .shadow(color: theme.shadow.opacity(theme.isDark ? 0.5 : 0.35), radius: 3, y: 2.5)
+    }
+}
+
+/// La pieza en la cuerda, como en Tendedero: el contenido con sus proporciones dentro de un cristal
+/// nítido (el material borroso del sistema con un borde fino, iluminado desde arriba). Sin ficha.
+private struct GlassPrint: View {
+    let item: ClotheslineItem
+    var shadows = true
+
+    var body: some View {
+        let size = RopeLayout.contentSize(item)
+        let frame = RoundedRectangle(cornerRadius: RopeLayout.radius, style: .continuous)
+        let inner = RoundedRectangle(cornerRadius: RopeLayout.radius - RopeLayout.inset, style: .continuous)
+        CardContent(item: item, height: size.height, width: size.width)
+            .frame(width: size.width, height: size.height)
+            .clipShape(inner)
+            .overlay(inner.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+            .padding(RopeLayout.inset)
+            .background(.ultraThinMaterial, in: frame)
+            .overlay(
+                frame.stroke(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12)],
+                                            startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+            )
+            .overlay(frame.stroke(.black.opacity(0.10), lineWidth: 0.5).padding(-0.5))
+            .shadow(color: .black.opacity(shadows ? 0.18 : 0), radius: 10, y: 5)
+    }
+}
+
+/// La pinza de Tendedero: una píldora de aluminio cepillado con la ranura por donde pasa la cuerda.
+private struct AluminiumClip: View {
+    private let metal = LinearGradient(
+        stops: [.init(color: Color(white: 0.70), location: 0), .init(color: Color(white: 0.93), location: 0.35),
+                .init(color: Color(white: 0.82), location: 0.65), .init(color: Color(white: 0.62), location: 1)],
+        startPoint: .leading, endPoint: .trailing)
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+        shape
+            .fill(metal)
+            .frame(width: 9, height: RopeLayout.clipHeight)
+            .overlay(
+                shape.stroke(LinearGradient(colors: [.white.opacity(0.9), .black.opacity(0.18)],
+                                            startPoint: .top, endPoint: .bottom), lineWidth: 0.6)
+            )
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(.black.opacity(0.32))
+                    .frame(width: 5, height: 1.4)
+                    .padding(.top, 8.5)
+            }
+            .shadow(color: .black.opacity(0.30), radius: 2, y: 1.5)
     }
 }
 

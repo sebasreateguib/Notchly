@@ -245,6 +245,7 @@ private struct ClotheslineSettings: View {
     @AppStorage(NotchSettings.clotheslineLinksKey) private var links = NotchSettings.clotheslineDefault
     @AppStorage(NotchSettings.clotheslineInboxKey) private var inbox = NotchSettings.clotheslineInboxDefault
     @AppStorage(NotchSettings.clotheslineAppearanceKey) private var appearance = NotchSettings.clotheslineAppearanceDefault
+    @AppStorage(NotchSettings.clotheslineStyleKey) private var style = NotchSettings.clotheslineStyleDefault
     @State private var screenshotCount = ScreenshotInbox.screenshots().count
     @State private var textCount = ClotheslineFolders.noteFiles().count
 
@@ -253,11 +254,24 @@ private struct ClotheslineSettings: View {
             Section {
                 Toggle(isOn: $enabled) {
                     Text("Clothesline")
-                    Text("Your screenshots and what you copy hang in a column that slides in from the right edge of the screen, newest at the top. Push the pointer against the right edge, in the top half of the screen, to bring it out.")
+                    Text("Your screenshots and what you copy hang on a line, newest first.")
                 }
             } footer: {
                 Text("Click a card to copy it, drag it into any app, or right-click for more.")
             }
+            Section {
+                Picker("Style", selection: $style) {
+                    ForEach(ClotheslineStyle.allCases) { option in
+                        Text(option.name).tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text(style == ClotheslineStyle.rope.rawValue
+                     ? "A line runs across the screen just under the menu bar, with glass frames held by aluminium clips. Rest the pointer in the menu bar beside the notch (not on it) to bring it down; click the menu bar or move away to put it back. Based on Tendedero, by Alejandro Buján."
+                     : "A steel wire hangs along the right edge of the screen, with framed prints held by metal clips. Push the pointer against the right edge, in the top half of the screen, to bring it out.")
+            }
+            .disabled(!enabled)
             Section {
                 Picker("Color", selection: $appearance) {
                     ForEach(ClotheslineAppearance.allCases) { option in
@@ -266,7 +280,7 @@ private struct ClotheslineSettings: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("Light has white frames and Dark has graphite ones. System follows macOS.")
+                Text("With the steel wire, Light has white frames and Dark has graphite ones. System follows macOS.")
             }
             .disabled(!enabled)
             Section("Hang on the line") {

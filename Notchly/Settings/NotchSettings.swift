@@ -294,6 +294,9 @@ enum NotchSettings {
     static let clotheslineDefault = true
     static let clotheslineAppearanceKey = "clotheslineAppearance"
     static let clotheslineAppearanceDefault = ClotheslineAppearance.system.rawValue
+    /// Cómo cuelga: el cable de acero junto al borde derecho o la cuerda que sale del notch.
+    static let clotheslineStyleKey = "clotheslineStyle"
+    static let clotheslineStyleDefault = ClotheslineStyle.wire.rawValue
     /// Las capturas van a la carpeta de Notchly en vez del Escritorio (ver ScreenshotInbox).
     static let clotheslineInboxKey = "clotheslineInbox"
     static let clotheslineInboxDefault = false
@@ -311,6 +314,11 @@ enum NotchSettings {
     static var clotheslineAppearance: ClotheslineAppearance {
         UserDefaults.standard.string(forKey: clotheslineAppearanceKey)
             .flatMap(ClotheslineAppearance.init) ?? .system
+    }
+
+    static var clotheslineStyle: ClotheslineStyle {
+        UserDefaults.standard.string(forKey: clotheslineStyleKey)
+            .flatMap(ClotheslineStyle.init) ?? .wire
     }
 
     private static func bool(_ key: String, _ fallback: Bool) -> Bool {

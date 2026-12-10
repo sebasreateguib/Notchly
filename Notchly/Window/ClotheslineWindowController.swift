@@ -4,10 +4,14 @@ import SwiftUI
 // Adaptado de Tendedero (MIT), de Alejandro Buján: https://github.com/alejandrobujan/tendedero
 // Copyright (c) 2026 Alejandro Buján. Licencia completa en ThirdPartyLicenses/Tendedero-MIT.txt.
 
-/// El tendedero: una columna junto al borde derecho de la pantalla, de la barra de menús para abajo.
+/// El tendedero, en uno de dos estilos (Ajustes → Clothesline → Style):
+/// - Cable (`.wire`): una columna junto al borde derecho de la pantalla, de la barra de menús para abajo.
+/// - Cuerda (`.rope`): como Tendedero, una cuerda de borde a borde de la pantalla justo debajo de la
+///   barra de menús, con las piezas en fila en el medio.
 ///
-/// Entra cuando el puntero descansa contra el borde derecho de la pantalla (en la mitad de arriba)
-/// y sale cuando el puntero se va. Queda lejos del notch, así nunca se esconde detrás de él.
+/// El cable entra cuando el puntero descansa contra el borde derecho de la pantalla (en la mitad de
+/// arriba); la cuerda baja cuando descansa en la barra de menús junto al notch (no sobre él). Los dos
+/// se van cuando el puntero se aleja; la cuerda también con un clic en la barra de menús.
 @MainActor
 final class ClotheslineWindowController {
     let store = ClotheslineStore()
@@ -22,14 +26,27 @@ final class ClotheslineWindowController {
     private var timer: Timer?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var hoverSince: Date?
+    /// Con la cuerda: dónde empezó a descansar el puntero (si se mueve, vuelve a contar).
+    private var restingAt: CGPoint?
+    /// La guardaste con un clic en la barra de menús: no vuelve a bajar hasta que el puntero salga de la
+    /// zona junto al notch.
+    private var needsRearm = false
     private var awaySince: Date?
     /// Al colgarse una captura, el tendedero entra solo un momento para mostrarla.
     private var peekUntil: Date?
     private var orderOutTask: Task<Void, Never>?
 
     private static let revealDelay: TimeInterval = 0.25
+    /// La cuerda espera un poco más: la barra de menús se cruza a menudo.
+    private static let ropeRevealDelay: TimeInterval = 0.3
+    /// Cuánto puede moverse el puntero y seguir contando como quieto.
+    private static let stillness: CGFloat = 6
     private static let retractDelay: TimeInterval = 0.5
     private static let peekDuration: TimeInterval = 2.5
+    /// Lo que tarda el tendedero en entrar, antes de colgar la captura nueva.
+    private static let hangAfterReveal: TimeInterval = 0.45
+    /// Capturas esperando a que el tendedero termine de entrar.
+    private var pendingHangs = 0
 
     init(space: NotchSpace) {
         self.space = space
@@ -40,6 +57,7 @@ final class ClotheslineWindowController {
         let hosting = NSHostingView(rootView: ClotheslineView(store: store))
         panel.contentView = hosting
         self.panel = panel
+        store.style = NotchSettings.clotheslineStyle
         reposition()
 
         clipboard = ClipboardWatcher { [weak self] text in
@@ -97,6 +115,13 @@ final class ClotheslineWindowController {
 
     /// Se llama con cada cambio de UserDefaults: todo lo de aquí no hace nada si ya está como debe.
     private func applySettings() {
+        let style = NotchSettings.clotheslineStyle
+        if store.style != style {
+            hide()
+            store.style = style
+            reposition()
+        }
+
         let appearance = NotchSettings.clotheslineAppearance.nsAppearance
         if panel?.appearance?.name != appearance?.name { panel?.appearance = appearance }
 
@@ -111,8 +136,7 @@ final class ClotheslineWindowController {
             if screenshots?.folder.standardizedFileURL != folder.standardizedFileURL {
                 screenshots?.stop()
                 let watcher = ScreenshotWatcher(folder: folder) { [weak self] url in
-                    self?.store.hangScreenshot(url)
-                    self?.peek()
+                    self?.hangAndShow(url)
                 }
                 watcher.start()
                 screenshots = watcher
@@ -146,17 +170,35 @@ final class ClotheslineWindowController {
         }
 
         guard store.isRevealed else {
-            guard isAtRightEdge(mouse, on: screen) else {
+            let rope = store.style == .rope
+            let inTrigger = rope
+                ? revealRects(on: screen).contains { $0.contains(mouse) }
+                : isAtRightEdge(mouse, on: screen)
+            guard inTrigger, !needsRearm else {
+                if !inTrigger { needsRearm = false }
                 hoverSince = nil
+                restingAt = nil
                 return
             }
+            // La cuerda pide que el puntero descanse: pasar por la barra de menús camino a un icono no
+            // la baja.
+            if rope, let anchor = restingAt, hypot(mouse.x - anchor.x, mouse.y - anchor.y) > Self.stillness {
+                hoverSince = nil
+            }
+            if hoverSince == nil { restingAt = mouse }
             let since = hoverSince ?? now
             hoverSince = since
-            if now.timeIntervalSince(since) >= Self.revealDelay { reveal() }
+            if now.timeIntervalSince(since) >= (rope ? Self.ropeRevealDelay : Self.revealDelay) { reveal() }
             return
         }
 
         let pressed = NSEvent.pressedMouseButtons != 0
+        // Con la cuerda, un clic en la barra de menús la guarda (como en Tendedero).
+        if store.style == .rope, pressed, mouse.y >= screen.frame.maxY - menuBarHeight(screen) {
+            hide()
+            needsRearm = true
+            return
+        }
         if !pressed, store.draggingID != nil { store.draggingID = nil }
 
         // Los clics solo los toma la ventana encima de una tarjeta; el resto pasa a las apps de abajo.
@@ -168,10 +210,11 @@ final class ClotheslineWindowController {
             if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
         }
 
-        let peeking = peekUntil.map { now < $0 } ?? false
+        let peeking = (peekUntil.map { now < $0 } ?? false) || pendingHangs > 0
         // Arrastrando una tarjeta o con su menú abierto, el puntero puede salir sin querer esconderlo.
         let busy = pressed || RunLoop.main.currentMode == .eventTracking
-        if zone(on: screen, panel: panel).contains(mouse) || peeking || busy {
+        let overNotch = store.style == .rope && notchRect(on: screen).contains(mouse)
+        if (zone(on: screen, panel: panel).contains(mouse) && !overNotch) || peeking || busy {
             awaySince = nil
         } else {
             let since = awaySince ?? now
@@ -207,6 +250,27 @@ final class ClotheslineWindowController {
         }
     }
 
+    /// Una captura nueva: si el tendedero está guardado, primero sale con lo que ya tenía y, cuando
+    /// terminó de entrar, la captura se cuelga (cae sobre la cuerda y se mece). Al revés, la pieza nueva
+    /// aparecía sola en el aire antes que la cuerda.
+    private func hangAndShow(_ url: URL) {
+        guard NotchSettings.clothesline, !store.isRevealed, !store.items.isEmpty else {
+            store.hangScreenshot(url)
+            peek()
+            return
+        }
+        pendingHangs += 1
+        peek()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.hangAfterReveal))
+            guard let self else { return }
+            self.pendingHangs -= 1
+            self.store.hangScreenshot(url)
+            // Que se vea un rato la que acaba de colgarse.
+            self.peekUntil = Date().addingTimeInterval(Self.peekDuration)
+        }
+    }
+
     private func peek() {
         guard NotchSettings.clothesline else { return }
         peekUntil = Date().addingTimeInterval(Self.peekDuration)
@@ -216,6 +280,29 @@ final class ClotheslineWindowController {
     /// Lo que mide, desde la barra de menús, el tramo del borde derecho que despliega el tendedero: arriba,
     /// donde nace el cable. No crece con las tarjetas: con la columna llena ocuparía casi todo el borde.
     private static let revealZoneHeight: CGFloat = 360
+
+    /// Con la cuerda: lo que se deja a cada lado del notch físico para sus alas, que no bajan la cuerda.
+    private static let notchClearance: CGFloat = 36
+
+    /// El notch físico con sus alas, en la barra de menús.
+    private func notchRect(on screen: NSScreen) -> CGRect {
+        let frame = screen.frame
+        let bar = menuBarHeight(screen)
+        let width = NotchGeometry.notchSize(on: screen).width + 2 * Self.notchClearance
+        return CGRect(x: frame.midX - width / 2, y: frame.maxY - bar, width: width, height: bar + 1)
+    }
+
+    /// Donde descansar el puntero baja la cuerda: el tercio del medio de la barra de menús, sin el notch
+    /// ni sus alas (el `.middle` de Tendedero).
+    private func revealRects(on screen: NSScreen) -> [CGRect] {
+        let frame = screen.frame
+        let bar = menuBarHeight(screen)
+        let middle = CGRect(x: frame.midX - frame.width / 6, y: frame.maxY - bar, width: frame.width / 3, height: bar + 1)
+        let notch = notchRect(on: screen)
+        return [CGRect(x: middle.minX, y: middle.minY, width: notch.minX - middle.minX, height: middle.height),
+                CGRect(x: notch.maxX, y: middle.minY, width: middle.maxX - notch.maxX, height: middle.height)]
+            .filter { $0.width > 0 }
+    }
 
     /// El tramo de arriba del borde derecho, sin la barra de menús (ahí están los iconos y el Centro de
     /// control).
@@ -230,12 +317,21 @@ final class ClotheslineWindowController {
     /// y el tramo del borde por donde entró. Debajo de las tarjetas ya no lo sostiene.
     private func zone(on screen: NSScreen, panel: NSPanel) -> CGRect {
         let frame = screen.frame
+        let top = frame.maxY - menuBarHeight(screen)
+        let edge = CGRect(x: frame.maxX - 40, y: top - Self.revealZoneHeight, width: 41, height: Self.revealZoneHeight)
+        if store.style == .rope {
+            // De las zonas junto al notch hasta las piezas, y un margen alrededor de ellas. El notch
+            // mismo no: si el puntero va hacia él, la cuerda se guarda y el notch se abre.
+            let triggers = revealRects(on: screen).reduce(CGRect.null) { $0.union($1) }
+            let cards = cardsFrame(panel: panel)
+            let band = CGRect(x: panel.frame.minX, y: panel.frame.maxY - RopeLayout.windowHeight,
+                              width: panel.frame.width, height: RopeLayout.windowHeight)
+            return triggers.union(cards.isNull ? band : cards).insetBy(dx: -30, dy: -30)
+        }
         let heights = store.visibleItems.map(ClotheslineLayout.cardHeight)
         let cardsHeight = min(panel.frame.height, ClotheslineLayout.stack(heights).end + 20)
         let column = CGRect(x: frame.maxX - ClotheslineLayout.columnWidth - 20, y: panel.frame.maxY - cardsHeight,
                             width: ClotheslineLayout.columnWidth + 20, height: cardsHeight)
-        let top = frame.maxY - menuBarHeight(screen)
-        let edge = CGRect(x: frame.maxX - 40, y: top - Self.revealZoneHeight, width: 41, height: Self.revealZoneHeight)
         return column.union(edge).union(cardsFrame(panel: panel).insetBy(dx: -40, dy: -40))
     }
 
@@ -252,6 +348,15 @@ final class ClotheslineWindowController {
     private func reposition() {
         guard let panel, let screen = Self.preferredScreen() else { return }
         let frame = screen.frame
+        if store.style == .rope {
+            // De borde a borde, de la barra de menús hasta abajo de la pantalla: lo de abajo es
+            // transparente y deja pasar los clics, pero una pieza que cae no se corta.
+            let top = frame.maxY - menuBarHeight(screen)
+            panel.setFrame(NSRect(x: frame.minX, y: screen.visibleFrame.minY,
+                                  width: frame.width, height: top - screen.visibleFrame.minY), display: false)
+            store.columnCapacity = RopeLayout.capacity(width: frame.width)
+            return
+        }
         // Cuelga desde donde termina la barra de menús hasta abajo de la pantalla.
         let height = frame.maxY - menuBarHeight(screen) - screen.visibleFrame.minY
         panel.setFrame(NSRect(x: frame.maxX - ClotheslineLayout.columnWidth, y: screen.visibleFrame.minY,

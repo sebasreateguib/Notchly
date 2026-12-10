@@ -82,6 +82,23 @@ enum ClotheslineAppearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// Cómo cuelga el tendedero (Ajustes → Clothesline → Style).
+enum ClotheslineStyle: String, CaseIterable, Identifiable {
+    /// Un cable de acero vertical junto al borde derecho, con las piezas enmarcadas: una galería.
+    case wire
+    /// Como Tendedero: una cuerda de borde a borde bajo la barra de menús, con las piezas en marcos
+    /// de cristal y pinzas de aluminio. Baja al descansar el puntero junto al notch.
+    case rope
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .wire: "Steel Wire"
+        case .rope: "Tendedero"
+        }
+    }
+}
+
 /// Carpetas de Notchly para el tendedero, en Application Support.
 enum ClotheslineFolders {
     private static let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
