@@ -200,6 +200,10 @@ final class ClotheslineWindowController {
             return
         }
         if !pressed, store.draggingID != nil { store.draggingID = nil }
+        if store.style == .rope, store.draggingID == nil {
+            let target = ropeFrame(on: screen, falling: !store.fallingIDs.isEmpty)
+            if panel.frame != target { panel.setFrame(target, display: true) }
+        }
 
         // Los clics solo los toma la ventana encima de una tarjeta; el resto pasa a las apps de abajo.
         // Mientras se arrastra una tarjeta no se toca: la ventana es la que lleva el arrastre. Y solo
@@ -345,15 +349,21 @@ final class ClotheslineWindowController {
 
     // MARK: - Ventana
 
+    /// La cuerda va de borde a borde, justo debajo de la barra de menús, y solo ocupa su franja: una
+    /// ventana más alta taparía la pantalla mientras se arrastra una pieza, y el arrastre no llegaría a
+    /// las apps de abajo. Mientras cae una pieza crece hasta abajo de la pantalla, para que no se corte.
+    private func ropeFrame(on screen: NSScreen, falling: Bool) -> NSRect {
+        let frame = screen.frame
+        let top = frame.maxY - menuBarHeight(screen)
+        let bottom = falling ? screen.visibleFrame.minY : top - RopeLayout.windowHeight
+        return NSRect(x: frame.minX, y: bottom, width: frame.width, height: top - bottom)
+    }
+
     private func reposition() {
         guard let panel, let screen = Self.preferredScreen() else { return }
         let frame = screen.frame
         if store.style == .rope {
-            // De borde a borde, de la barra de menús hasta abajo de la pantalla: lo de abajo es
-            // transparente y deja pasar los clics, pero una pieza que cae no se corta.
-            let top = frame.maxY - menuBarHeight(screen)
-            panel.setFrame(NSRect(x: frame.minX, y: screen.visibleFrame.minY,
-                                  width: frame.width, height: top - screen.visibleFrame.minY), display: false)
+            panel.setFrame(ropeFrame(on: screen, falling: !store.fallingIDs.isEmpty), display: false)
             store.columnCapacity = RopeLayout.capacity(width: frame.width)
             return
         }

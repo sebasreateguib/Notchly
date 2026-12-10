@@ -81,8 +81,10 @@ enum RopeLayout {
     static let pinAbove: CGFloat = 9.5
     /// De una pieza a la siguiente.
     static let spacing = ClotheslineLayout.cardWidth + 24
+    /// Hasta dónde cae una pieza que se quita.
+    static let fallDistance: CGFloat = 640
     /// La franja de la cuerda: la cuerda, la pieza más alta, la sombra y lo que crece al pasar el puntero.
-    /// La ventana llega hasta abajo de la pantalla, para que una pieza que cae no se corte.
+    /// Mientras cae una pieza, la ventana llega hasta abajo de la pantalla para que no se corte.
     static let windowHeight = ClotheslineLayout.photoMaxHeight + 120
     /// El marco de cristal.
     static let radius: CGFloat = 16
@@ -186,7 +188,8 @@ private struct RopeScene: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     let x = RopeLayout.x(index: index, count: items.count, width: width)
                     let y = RopeLayout.ropeY(x: x, width: width)
-                    ClotheslineCard(item: item, index: index, fallDistance: geo.size.height - y,
+                    // La ventana crece hasta abajo justo cuando empieza a caer: no se mide aquí.
+                    ClotheslineCard(item: item, index: index, fallDistance: RopeLayout.fallDistance,
                                     store: store, style: .rope)
                         .frame(width: ClotheslineLayout.cardWidth, alignment: .top)
                         .offset(x: x - ClotheslineLayout.cardWidth / 2, y: y - RopeLayout.pinAbove)
