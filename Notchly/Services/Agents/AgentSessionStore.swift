@@ -74,6 +74,36 @@ struct AgentFileChange: Equatable, Sendable {
     var name: String { (path as NSString).lastPathComponent }
 }
 
+/// Un subagente que lanzó la sesión (la herramienta `Agent` de Claude Code), quizá en su propio
+/// worktree. Sus eventos llegan con el `session_id` de la sesión y su propio `agent_id`.
+struct AgentSubagent: Identifiable, Equatable, Sendable {
+    let id: String
+    /// Lo que le encargó la sesión (`description` de la herramienta `Agent`).
+    var title: String?
+    /// `general-purpose`, `Explore`…
+    var kind: String?
+    var cwd: String?
+    var state: AgentState = .thinking
+    /// El paso en curso o el último que hizo.
+    var step: String?
+    var startedAt = Date()
+    var endedAt: Date?
+    var lastEventAt = Date()
+
+    var isWorking: Bool { endedAt == nil }
+
+    /// «General-purpose», «Explore»: lo que se muestra si no hay título.
+    var fallbackTitle: String {
+        kind.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Subagent"
+    }
+
+    /// Trabaja en un worktree aparte (no en el proyecto de la sesión).
+    var worktree: String? {
+        guard let cwd, cwd.contains("/.claude/worktrees/") || cwd.contains("/worktrees/") else { return nil }
+        return (cwd as NSString).lastPathComponent
+    }
+}
+
 /// Una sesión de un agente (una ventana de Claude Code).
 struct AgentSession: Identifiable, Equatable, Sendable {
     static let claudeOrange = Color(red: 0.85, green: 0.47, blue: 0.34)
@@ -104,6 +134,22 @@ struct AgentSession: Identifiable, Equatable, Sendable {
     var title: String?
     /// Claude Code: el modo de permisos de la sesión (`plan`, `acceptEdits`, `bypassPermissions`…).
     var permissionMode: String?
+    /// Los subagentes de esta tarea (los que siguen trabajando y los que ya terminaron).
+    var subagents: [AgentSubagent] = []
+    /// Lo que se encargó en cada `Agent` que aún no arrancó: `SubagentStart` no trae la descripción, y
+    /// llega en el mismo orden.
+    var pendingSubagentTitles: [String] = []
+    /// Terminó su respuesta con subagentes todavía trabajando (en segundo plano): no está terminada, y
+    /// cuando acaban Claude Code le avisa y sigue (`<task-notification>`).
+    var waitsForSubagents = false
+
+    var workingSubagents: [AgentSubagent] { subagents.filter(\.isWorking) }
+
+    /// Trabajando ella o alguno de sus subagentes.
+    var isBusy: Bool { state.isWorking || subagents.contains(where: \.isWorking) }
+
+    /// Cuántos agentes cuenta en el notch: sus subagentes trabajando o, si no tiene, ella.
+    var agentCount: Int { max(1, workingSubagents.count) }
 
     /// La etiqueta del modo de permisos, si no es el normal.
     var modeBadge: String? {
@@ -118,11 +164,14 @@ struct AgentSession: Identifiable, Equatable, Sendable {
     /// Una línea de lo que hace ahora: el paso en curso, o cómo quedó.
     var activity: String {
         switch state {
-        case .waiting: "Needs you"
-        case .done: "Done"
-        case .error: "Failed"
-        case .idle: "Idle"
-        default: steps.last(where: { $0.status == .running })?.title ?? state.label
+        case .waiting: return "Needs you"
+        case .done: return "Done"
+        case .error: return "Failed"
+        case .idle: return "Idle"
+        default:
+            let working = workingSubagents.count
+            if working > 0 { return working == 1 ? "1 subagent working" : "\(working) subagents working" }
+            return steps.last(where: { $0.status == .running })?.title ?? state.label
         }
     }
 
@@ -156,6 +205,7 @@ struct AgentAlert: Equatable, Sendable {
 /// | `Notification` | necesita tu respuesta (aviso) |
 /// | `Stop` | terminado (aviso) |
 /// | `StopFailure` | error (aviso) |
+/// | `Interrupt` (lo detuviste) | quieta, sin aviso |
 /// | `SessionEnd` | se quita |
 ///
 /// Cursor llega traducido a estos mismos eventos (ver `CursorHooks`), más `FileEdit` (el archivo y
@@ -223,8 +273,14 @@ final class AgentSessionStore {
     /// Los agentes que están trabajando o esperándote, en el orden en que aparecieron (un punto por
     /// cada uno en las alas).
     var activeSessions: [AgentSession] {
-        sessions.values.filter { $0.state.isWorking || $0.state == .waiting }
+        sessions.values.filter { $0.isBusy || $0.state == .waiting }
             .sorted { ($0.firstSeenAt, $0.id) < ($1.firstSeenAt, $1.id) }
+    }
+
+    /// Cuántos agentes trabajan, contando cada subagente (una sesión que lanzó 3 cuenta 3): el número
+    /// de la bolita junto al notch.
+    var activeAgentCount: Int {
+        activeSessions.reduce(0) { $0 + $1.agentCount }
     }
 
     /// Hay activos de más de un proveedor (Claude y Cursor, por ejemplo): las alas muestran el anillo
@@ -302,7 +358,7 @@ final class AgentSessionStore {
 
     /// Hay un agente trabajando o esperándote: se muestra en las alas del notch cerrado.
     var isActive: Bool {
-        sessions.values.contains { $0.state.isWorking || $0.state == .waiting }
+        sessions.values.contains { $0.isBusy || $0.state == .waiting }
     }
 
     // MARK: - Eventos
@@ -461,7 +517,7 @@ final class AgentSessionStore {
         var session = sessions[event.sessionID] ?? AgentSession(id: event.sessionID, agent: event.agent)
         // Antes de cambiar el estado: si esta sesión estaba trabajando, cuenta para el equipo.
         let wasMixedTeam = isMixedTeam
-        if let cwd = event.cwd, cwd != session.cwd {
+        if event.subagentID == nil, let cwd = event.cwd, cwd != session.cwd {
             session.cwd = cwd
             session.branch = Self.gitBranch(in: cwd)
         }
@@ -477,12 +533,34 @@ final class AgentSessionStore {
         }
         var alert: AgentAlert.Kind?
 
+        // Un subagente: lo suyo va a su fila, no a los pasos ni al estado de la sesión.
+        if let subagentID = event.subagentID, applySubagent(event, id: subagentID, to: &session) {
+            withAnimation(.smooth(duration: 0.3)) { sessions[event.sessionID] = session }
+            resolveDisplayed()
+            if wasWaiting, session.state != .waiting { onAlertResolved?(event.sessionID) }
+            return
+        }
+
         switch event.hookEventName {
         case "SessionStart":
             session.state = .idle
 
+        case "UserPromptSubmit" where event.prompt?.hasPrefix("<task-notification") == true:
+            // No lo escribiste tú: Claude Code le avisa que terminó algo en segundo plano (un subagente,
+            // un comando) y sigue con la misma tarea.
+            session.state = .thinking
+            session.taskEndedAt = nil
+            if let id = Self.taskID(in: event.prompt),
+               let index = session.subagents.firstIndex(where: { $0.id == id && $0.isWorking }) {
+                session.subagents[index].endedAt = Date()
+                session.subagents[index].state = .done
+            }
+
         case "UserPromptSubmit":
-            // Tarea nueva: empieza de cero.
+            // Tarea nueva: empieza de cero. Los subagentes que siguen trabajando se quedan.
+            session.subagents.removeAll { !$0.isWorking }
+            session.pendingSubagentTitles = []
+            session.waitsForSubagents = false
             session.state = .thinking
             session.steps = []
             session.currentFile = nil
@@ -520,6 +598,10 @@ final class AgentSessionStore {
 
         case "PreToolUse":
             let tool = event.toolName ?? "Tool"
+            if event.agent == .claude, tool == "Agent" || tool == "Task" {
+                session.pendingSubagentTitles.append(event.input("description") ?? "")
+                session.pendingSubagentTitles = session.pendingSubagentTitles.suffix(10)
+            }
             session.state = Self.state(for: tool)
             appendStep(AgentStep(tool: tool, title: Self.title(for: event), status: .running), to: &session)
             Self.trackFile(event, in: &session)
@@ -548,14 +630,37 @@ final class AgentSessionStore {
             alert = .waiting
 
         case "Notification":
-            // "Esperando tu mensaje" (idle_prompt) llega un rato después de terminar: no es una pregunta.
-            guard event.notificationType != "idle_prompt", event.notificationType != "auth_success" else { break }
+            // Claude Code avisa de muchas cosas que no son preguntas: "esperando tu mensaje" (idle_prompt)
+            // un rato después de terminar, un plugin que se instaló (plugin_notification), otro agente
+            // que terminó… Solo cuentan los permisos y los diálogos; un aviso sin tipo, por si acaso, sí.
+            guard Self.needsYou(event.notificationType) else {
+                // Esperando tu mensaje y aún "trabajando": lo detuviste y no llegó `Interrupt`
+                // (Claude Code sin ese hook). Queda quieta, como al detenerla.
+                if event.notificationType == "idle_prompt", session.state.isWorking {
+                    session.state = .idle
+                    session.taskEndedAt = Date()
+                    for index in session.steps.indices where session.steps[index].status == .running {
+                        session.steps[index].status = .failed
+                    }
+                }
+                break
+            }
             session.state = .waiting
             session.lastMessage = event.message
             alert = .waiting
 
+        case "Stop" where !session.workingSubagents.isEmpty:
+            // Respondió, pero sus subagentes siguen (en segundo plano): la tarea no terminó. Cuando
+            // acaben, Claude Code le avisa y sigue; si no, se cierra sola (ver `finishAfterSubagents`).
+            session.waitsForSubagents = true
+            session.state = .thinking
+            for index in session.steps.indices where session.steps[index].status == .running {
+                session.steps[index].status = .done
+            }
+
         case "Stop", "StopFailure":
             let failed = event.hookEventName == "StopFailure"
+            session.waitsForSubagents = false
             session.state = failed ? .error : .done
             session.taskEndedAt = Date()
             // Lo que quedó corriendo ya terminó.
@@ -581,9 +686,15 @@ final class AgentSessionStore {
             session.lastResponse = event.lastAssistantMessage
 
         case "Interrupted":
-            // Lo detuviste tú: queda esperando, sin aviso.
+            // Lo detuviste tú: queda esperando, sin aviso. Sus subagentes también se detienen (si alguno
+            // sigue en segundo plano, su próximo evento lo vuelve a poner a trabajar).
             session.state = .idle
             session.taskEndedAt = Date()
+            session.waitsForSubagents = false
+            for index in session.subagents.indices where session.subagents[index].isWorking {
+                session.subagents[index].endedAt = Date()
+                session.subagents[index].state = .error
+            }
             for index in session.steps.indices where session.steps[index].status == .running {
                 session.steps[index].status = .failed
             }
@@ -612,12 +723,109 @@ final class AgentSessionStore {
         }
     }
 
+    /// Un evento de un subagente de `session`. Devuelve si ya quedó resuelto; si no (un permiso, un
+    /// aviso), sigue como un evento de la sesión: es ella la que te espera.
+    private func applySubagent(_ event: AgentEvent, id: String, to session: inout AgentSession) -> Bool {
+        let index: Int
+        if let existing = session.subagents.firstIndex(where: { $0.id == id }) {
+            index = existing
+        } else {
+            // Nuevo, o uno que ya corría cuando se abrió Notchly.
+            var subagent = AgentSubagent(id: id, kind: event.subagentKind, cwd: event.cwd)
+            if event.hookEventName == "SubagentStart", !session.pendingSubagentTitles.isEmpty {
+                let title = session.pendingSubagentTitles.removeFirst()
+                subagent.title = title.isEmpty ? nil : title
+            }
+            session.subagents.append(subagent)
+            index = session.subagents.count - 1
+        }
+        var subagent = session.subagents[index]
+        subagent.lastEventAt = Date()
+        if let cwd = event.cwd { subagent.cwd = cwd }
+        if let kind = event.subagentKind { subagent.kind = kind }
+        defer { session.subagents[index] = subagent }
+
+        switch event.hookEventName {
+        case "SubagentStart":
+            subagent.state = .thinking
+            return true
+
+        case "SubagentStop":
+            subagent.state = .done
+            subagent.endedAt = Date()
+            if session.waitsForSubagents, session.workingSubagents.allSatisfy({ $0.id == id }) {
+                finishAfterSubagents(session.id)
+            }
+            return true
+
+        case "PreToolUse", "PostToolUse", "PostToolUseFailure":
+            let tool = event.toolName ?? "Tool"
+            let isPre = event.hookEventName == "PreToolUse"
+            // Volvió a trabajar (seguía en segundo plano después de que lo detuviste).
+            subagent.endedAt = nil
+            subagent.state = isPre ? Self.state(for: tool) : .thinking
+            if isPre { subagent.step = Self.title(for: event) }
+            // Le contestaste un permiso: la sesión ya no te espera.
+            if session.state == .waiting, permissions[session.id] == nil, questions[session.id] == nil {
+                session.state = .thinking
+                session.lastMessage = nil
+            }
+            return true
+
+        case "PermissionRequest", "Notification":
+            subagent.state = .waiting
+            return false
+
+        default:
+            return false
+        }
+    }
+
+    /// Terminó su respuesta esperando a sus subagentes, y ya acabaron: Claude Code suele avisarle y
+    /// sigue (`<task-notification>`). Si en un rato no pasa nada, la tarea se da por terminada.
+    private func finishAfterSubagents(_ id: String) {
+        let stoppedAt = Date()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard let self, var session = self.sessions[id], session.waitsForSubagents,
+                  session.workingSubagents.isEmpty, session.lastEventAt <= stoppedAt.addingTimeInterval(1) else { return }
+            session.waitsForSubagents = false
+            session.state = .done
+            session.taskEndedAt = Date()
+            withAnimation(.smooth(duration: 0.3)) { self.sessions[id] = session }
+            self.resolveDisplayed()
+            self.onAlert?(AgentAlert(sessionID: id, kind: .done, fromTeam: self.isMixedTeam))
+        }
+    }
+
+    /// `<task-id>…</task-id>` de un `<task-notification>`: el `agent_id` del subagente que terminó.
+    private static func taskID(in prompt: String?) -> String? {
+        guard let prompt, let start = prompt.range(of: "<task-id>"),
+              let end = prompt.range(of: "</task-id>", range: start.upperBound..<prompt.endIndex) else { return nil }
+        return String(prompt[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespaces)
+    }
+
     private func appendStep(_ step: AgentStep, to session: inout AgentSession) {
         session.steps.append(step)
         if session.steps.count > Self.maxSteps { session.steps.removeFirst(session.steps.count - Self.maxSteps) }
     }
 
     private func removeStaleSessions() {
+        // Un subagente sin eventos por 10 minutos ya no está (no siempre llega `SubagentStop`).
+        let subagentLimit = Date().addingTimeInterval(-10 * 60)
+        for (id, var session) in sessions where session.subagents.contains(where: { $0.isWorking && $0.lastEventAt < subagentLimit }) {
+            for index in session.subagents.indices
+            where session.subagents[index].isWorking && session.subagents[index].lastEventAt < subagentLimit {
+                session.subagents[index].endedAt = Date()
+                session.subagents[index].state = .done
+            }
+            if session.waitsForSubagents, session.workingSubagents.isEmpty {
+                session.waitsForSubagents = false
+                session.state = .done
+                session.taskEndedAt = Date()
+            }
+            sessions[id] = session
+        }
         let limit = Date().addingTimeInterval(-Self.staleAfter)
         let stale = sessions.values.filter { $0.lastEventAt < limit && $0.state != .waiting }
         guard !stale.isEmpty else { return }
@@ -629,6 +837,16 @@ final class AgentSessionStore {
         }
         withAnimation(.smooth) { stale.forEach { sessions[$0.id] = nil } }
         resolveDisplayed()
+    }
+
+    /// Un `Notification` de Claude Code que de verdad espera tu respuesta en esta sesión.
+    private static func needsYou(_ notificationType: String?) -> Bool {
+        switch notificationType {
+        case nil, "permission_prompt", "worker_permission_prompt", "elicitation_dialog", "elicitation_url_dialog":
+            true
+        default:
+            false
+        }
     }
 
     // MARK: - De herramienta a estado y texto

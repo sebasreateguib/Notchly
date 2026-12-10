@@ -246,6 +246,8 @@ struct AgentsView: View {
             Group {
                 if session.state.isFinished, let message = session.lastMessage {
                     summary(message, color: session.agent.color)
+                } else if !session.subagents.isEmpty {
+                    subagents(session)
                 } else {
                     steps(session)
                 }
@@ -320,6 +322,61 @@ struct AgentsView: View {
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: recent.map(\.id))
+        }
+    }
+
+    /// Los subagentes de la tarea, uno por fila: qué se le encargó y qué hace ahora (o cómo quedó).
+    /// Los que trabajan, primero.
+    @ViewBuilder
+    private func subagents(_ session: AgentSession) -> some View {
+        let all = session.subagents.sorted { ($0.isWorking ? 0 : 1, $0.startedAt) < ($1.isWorking ? 0 : 1, $1.startedAt) }
+        // Caben 3 filas de dos líneas; con más, 2 y «+N more».
+        let shown = all.prefix(all.count > 3 ? 2 : 3)
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(shown) { subagent in
+                HStack(spacing: 7) {
+                    subagentIcon(subagent, color: session.agent.color)
+                        .frame(width: 12)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(subagent.title ?? subagent.fallbackTitle)
+                            .font(.system(size: 12, weight: subagent.isWorking ? .semibold : .regular))
+                            .foregroundStyle(.white.opacity(subagent.isWorking ? 1 : 0.6))
+                        if subagent.isWorking, let detail = subagentDetail(subagent) {
+                            Text(detail)
+                                .font(.system(size: 10))
+                                .foregroundStyle(subagent.state == .waiting ? .yellow : .white.opacity(0.45))
+                        }
+                    }
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                }
+                .transition(.opacity)
+            }
+            if all.count > shown.count {
+                Text("+\(all.count - shown.count) more")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .padding(.leading, 19)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: shown.map(\.id))
+        .animation(.smooth(duration: 0.25), value: shown.map(\.state))
+    }
+
+    /// «Run xcodebuild · agent-a494fd2f»: el paso en curso y, si trabaja en otro worktree, cuál.
+    private func subagentDetail(_ subagent: AgentSubagent) -> String? {
+        let step = subagent.state == .waiting ? "Needs you" : (subagent.step ?? subagent.state.label)
+        return [step, subagent.worktree].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func subagentIcon(_ subagent: AgentSubagent, color: Color) -> some View {
+        if subagent.isWorking {
+            Image(systemName: subagent.state == .waiting ? "bell.fill" : "play.fill")
+                .font(.system(size: 9))
+                .foregroundStyle(subagent.state == .waiting ? .yellow : color)
+        } else {
+            stepIcon(subagent.state == .error ? .failed : .done, color: color)
         }
     }
 
@@ -417,6 +474,22 @@ struct AgentsView: View {
                     .lineLimit(3)
             } else if session.state.isFinished {
                 finishedCard(session)
+            } else if !session.subagents.isEmpty {
+                // Con subagentes: cuántos siguen y cuántos acabaron.
+                let working = session.workingSubagents.count
+                let finished = session.subagents.count - working
+                Label(working == 1 ? "1 subagent" : "\(working) subagents", systemImage: "person.2.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(session.agent.color)
+                if finished > 0 {
+                    Text("\(finished) finished")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                Text(session.waitsForSubagents ? "Waiting for them…" : session.state.label)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.5))
+                if working > 0 { WorkingBar(color: session.agent.color) }
             } else if let file = session.currentFile {
                 HStack(spacing: 5) {
                     Image(systemName: "doc.fill")

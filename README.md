@@ -147,7 +147,7 @@ The helper never slows an agent down. It always exits successfully and quits imm
 
 ### Claude Code
 
-Add this entry to each of these events in `~/.claude/settings.json`: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `StopFailure` and `SessionEnd`. Keep any hooks you already have.
+Add this entry to each of these events in `~/.claude/settings.json`: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `StopFailure`, `Interrupt`, `SubagentStart`, `SubagentStop` and `SessionEnd`. Keep any hooks you already have. `SubagentStart` and `SubagentStop` let Notchly show the subagents a session launches (the `Agent` tool, each one possibly in its own worktree): they share the session's id, so without them they look like a single agent. The closed notch counts each subagent, and the session doesn't count as done while its background subagents are still working. `Interrupt` is what tells Notchly you stopped a response (esc): Claude Code doesn't send `Stop` then. Older versions without it fall back to the "waiting for your input" notification, about a minute later.
 
 ```json
 {

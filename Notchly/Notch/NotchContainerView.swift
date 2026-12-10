@@ -165,12 +165,13 @@ struct NotchContainerView: View {
     private static let bubbleGap: CGFloat = 7
     private var bubbleSize: CGFloat { model.notchSize.height - 9 }
 
-    /// Cuántos agentes van en la bolita; `nil` si no se muestra. Solo con las alas de los agentes a la
-    /// vista y varios de un mismo proveedor (con varios proveedores está el anillo).
+    /// Cuántos agentes van en la bolita (contando los subagentes); `nil` si no se muestra. Solo con las
+    /// alas de los agentes a la vista y varios de un mismo proveedor (con varios proveedores está el anillo).
     private var bubbleCount: Int? {
         guard model.state == .closed, model.isPeekShown, model.isPeekContentVisible, model.visibleLevel == nil,
               model.island == nil, model.agents.isActive, !model.agents.isMixedTeam else { return nil }
-        let count = model.agents.activeSessions.count
+        // Cada subagente cuenta: una sesión que lanzó 3 agentes son 3.
+        let count = model.agents.activeAgentCount
         return count > 1 ? count : nil
     }
 

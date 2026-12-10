@@ -41,6 +41,12 @@ struct AgentEvent: Decodable, Sendable {
     /// esperando tu respuesta (ver AgentQuestion).
     let asksQuestion: Bool
     let agent: AgentKind
+    /// Claude Code: el evento viene de un subagente (la herramienta `Agent`), no de tu sesión. Llega con el
+    /// `session_id` de la sesión que lo lanzó; esto dice cuál de sus subagentes es. También en
+    /// `SubagentStart` y `SubagentStop`.
+    let subagentID: String?
+    /// El tipo de ese subagente (`general-purpose`, `Explore`…).
+    let subagentKind: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
@@ -79,6 +85,9 @@ struct AgentEvent: Decodable, Sendable {
         case grokEventName = "hookEventName"
         case reason
         case subagentType
+        // Claude Code, dentro de un subagente.
+        case subagentID = "agent_id"
+        case subagentKind = "agent_type"
     }
 
     init(from decoder: Decoder) throws {
@@ -90,6 +99,8 @@ struct AgentEvent: Decodable, Sendable {
         sessionID = try (try? container.decodeIfPresent(String.self, forKey: .sessionID)) ?? conversation
             ?? (try? container.decodeIfPresent(String.self, forKey: .camelSessionID))
             ?? container.decode(String.self, forKey: .sessionID)
+        subagentID = try? container.decodeIfPresent(String.self, forKey: .subagentID)
+        subagentKind = try? container.decodeIfPresent(String.self, forKey: .subagentKind)
         let roots = try? container.decodeIfPresent([String].self, forKey: .workspaceRoots)
         cwd = (try? container.decodeIfPresent(String.self, forKey: .cwd)) ?? roots?.first
         transcriptPath = try? container.decodeIfPresent(String.self, forKey: .transcriptPath)
@@ -173,7 +184,9 @@ struct AgentEvent: Decodable, Sendable {
 
         guard let cursorEvent = CursorHooks.claudeEvent(for: event) else {
             agent = fromCursor ? .cursor : stamped
-            hookEventName = event
+            // Claude Code: `Interrupt` llega al detener la respuesta (esc, un permiso que negaste,
+            // rewind). Sin él no llega `Stop` y la sesión parecería seguir trabajando.
+            hookEventName = event == "Interrupt" ? "Interrupted" : event
             toolName = tool
             toolInput = input
             lastAssistantMessage = lastMessage
