@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Una pregunta del agente (`AskUserQuestion`) para contestar desde el notch:
 /// - La pregunta y sus opciones, cada una con su descripción. Tocar una la elige (con varias
-///   preguntas, pasa a la siguiente; con la última, contesta).
+///   preguntas, pasa a la siguiente; con la última, contesta). Si la descripción no cabe en una
+///   línea, la flechita de la derecha la abre entera sin elegir la opción.
 /// - Si la pregunta deja elegir varias, las opciones se marcan y se contesta con **Submit**.
 /// - **Something else…** se vuelve un campo para escribir tu propia respuesta (el notch toma el
 ///   teclado solo mientras escribes; ↩ contesta, esc vuelve).
@@ -31,6 +32,12 @@ struct QuestionCard: View {
     @State private var isWriting = false
     @State private var draft = ""
     @State private var hovered: String?
+    /// La opción con la descripción abierta entera (una a la vez, para que el notch no crezca de más).
+    @State private var expanded: String?
+    /// Cuánto miden las descripciones en una línea sin cortar, y cuánto se ven: si no caben, sale la
+    /// flechita para abrirlas.
+    @State private var naturalWidths: [String: CGFloat] = [:]
+    @State private var shownWidths: [String: CGFloat] = [:]
     @FocusState private var isFieldFocused: Bool
 
     private var item: AgentQuestion.Item { question.items[min(page, question.items.count - 1)] }
@@ -44,7 +51,7 @@ struct QuestionCard: View {
                 Text(item.question)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,6 +75,7 @@ struct QuestionCard: View {
         .id(page)
         .transition(.blurReplace)
         .animation(.smooth(duration: 0.25), value: page)
+        .onChange(of: page) { expanded = nil }
         .disabled(isSettled)
         .onChange(of: isTyping) { _, typing in
             // Perdió el teclado por fuera (clic en otra app): lo escrito se guarda para seguir luego.
@@ -79,39 +87,81 @@ struct QuestionCard: View {
 
     private func optionRow(_ option: AgentQuestion.Item.Option) -> some View {
         let isPicked = picked[item.question]?.contains(option.label) == true
-        return Button {
-            choose(option.label)
-        } label: {
-            // La opción y, debajo, su descripción (una línea; se corta si no cabe).
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(option.label)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    if let description = option.description {
-                        Text(description)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.42))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+        let isExpanded = expanded == option.label
+        let key = "\(item.question)\u{0}\(option.label)"
+        let isCut = (naturalWidths[key] ?? 0) > (shownWidths[key] ?? .infinity) + 0.5
+        let showsMore = option.description != nil && (isCut || isExpanded)
+        return HStack(alignment: .top, spacing: 0) {
+            Button {
+                choose(option.label)
+            } label: {
+                // La opción y, debajo, su descripción: una línea, o entera si la abriste.
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(option.label)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(isExpanded ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: isExpanded)
+                        if let description = option.description {
+                            Text(description)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white.opacity(isExpanded ? 0.62 : 0.42))
+                                .lineLimit(isExpanded ? nil : 1)
+                                .truncationMode(.tail)
+                                .fixedSize(horizontal: false, vertical: isExpanded)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                    shownWidths[key] = width
+                                }
+                                .overlay(alignment: .topLeading) {
+                                    // Lo que mediría sin cortarse (no se ve ni ocupa lugar).
+                                    Text(description)
+                                        .font(.system(size: 11))
+                                        .fixedSize()
+                                        .hidden()
+                                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                            naturalWidths[key] = width
+                                        }
+                                }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if item.multiSelect || isPicked {
+                        Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(isPicked ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.25)))
+                            .transition(.scale.combined(with: .opacity))
                     }
                 }
-                Spacer(minLength: 0)
-                if item.multiSelect || isPicked {
-                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(isPicked ? AnyShapeStyle(accent) : AnyShapeStyle(.white.opacity(0.25)))
-                        .transition(.scale.combined(with: .opacity))
-                }
+                .padding(.leading, 11)
+                .padding(.trailing, showsMore ? 2 : 11)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(rowBackground(isPicked: isPicked, isHovered: hovered == option.label))
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .buttonStyle(PressableRowStyle())
+            if showsMore {
+                // Abre o cierra la descripción entera, sin elegir la opción.
+                Button {
+                    withAnimation(.smooth(duration: 0.25)) {
+                        expanded = isExpanded ? nil : option.label
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(hovered == option.label ? 0.75 : 0.45))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        .frame(width: 26, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableRowStyle())
+                .padding(.trailing, 4)
+                .help(isExpanded ? "Show less" : "Show the whole description")
+                .transition(.opacity)
+            }
         }
-        .buttonStyle(PressableRowStyle())
+        .background(rowBackground(isPicked: isPicked, isHovered: hovered == option.label))
+        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onHover { inside in
             hovered = inside ? option.label : (hovered == option.label ? nil : hovered)
         }
