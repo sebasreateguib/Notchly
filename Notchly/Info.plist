@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Notchly shows your upcoming events in the notch.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Notchly uses the camera to recognize your face when you tap Face ID on the lock screen. Nothing leaves your Mac.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>Notchly shows the files you download in the notch.</string>
 	<key>NSHumanReadableCopyright</key>

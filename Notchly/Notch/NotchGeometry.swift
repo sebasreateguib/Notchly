@@ -66,6 +66,13 @@ enum NotchGeometry {
                height: notch.height + islandCardHeight)
     }
 
+    /// La tarjeta de batería baja o llena: cabe el título, dos líneas de detalle y la pila grande.
+    static let batteryCardWidth: CGFloat = 330
+    /// La cápsula de batería: «Low Battery» a la izquierda del notch y «20 % ▭» a la derecha.
+    static let batteryCapsuleWingWidth: CGFloat = 112
+    /// La tarjeta de Face ID, sin contar el notch: la cara y una línea debajo.
+    static let faceIDCardSize = CGSize(width: 200, height: 104)
+
     static func islandCardSize(notch: CGSize) -> CGSize {
         CGSize(width: islandCompactWidth(notch: notch) + islandCardExtraWidth,
                height: notch.height + islandCardHeight)

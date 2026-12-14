@@ -215,7 +215,7 @@ final class NotchViewModel {
     /// Hay algo en vivo para las alas del notch cerrado: música o un agente trabajando.
     var hasLiveActivity: Bool {
         !isGreeting && (music.showsLiveActivity || agents.isActive || level != nil || !unseenFinishes.isEmpty
-            || hasDownloadActivity || usageCard != nil)
+            || hasDownloadActivity || usageCard != nil || hasSystemActivity)
     }
 
     // MARK: - Sin light mode: la cápsula y la tarjeta (NotchIslandView)
@@ -246,14 +246,25 @@ final class NotchViewModel {
     /// Lo que va en la cápsula o en la tarjeta, por orden de importancia. Con light mode, nada: ahí
     /// van las alas y la luz. El volumen, el brillo y la luz del teclado tampoco: tienen su barra.
     var island: NotchIsland? {
+        // Face ID va primero: en la pantalla bloqueada no hay nada más que mirar.
+        if let faceID, faceID.isShown { return .faceID(faceID) }
         // La bienvenida sale en los dos modos.
         if showsWelcome { return .welcome }
+        // Batería baja o llena (DynamicNotch): solo sin Build mode, que ya avisa con sus alas y su luz.
+        if let batteryNotice, !isLightMode { return .battery(batteryNotice) }
         // El límite de uso también sale en los dos modos: es para leerlo, no un destello.
         if let usageCard { return .usageLimit(usageCard) }
         guard !isLightMode else { return nil }
         if let level = visibleLevel { return level.isAdjustable ? nil : .level(level) }
         if let downloadCard { return .downloaded(downloadCard) }
         if let download { return .downloading(download) }
+        // La grabación y el hotspot, como en DynamicNotch, solo sin Build mode. La grabación gana a la
+        // música y a los agentes; el hotspot, que puede durar horas, solo sale si no hay nada más.
+        guard !isGreeting else { return nil }
+        if let recordingSince { return .recording(since: recordingSince, style: recordingStyle) }
+        if let hotspot, !agents.isActive, unseenFinishes.isEmpty, !music.showsLiveActivity {
+            return .hotspot(style: hotspotStyle, battery: hotspot.battery)
+        }
         return nil
     }
 
@@ -267,6 +278,7 @@ final class NotchViewModel {
     /// `hasLiveActivity` seguía en `true`, no volvían a salir cuando el agente retomaba el trabajo.
     private var keepsPeek: Bool {
         music.showsLiveActivity || agents.isActive || hasDownloadActivity || usageCard != nil || !unseenFinishes.isEmpty
+            || hasSystemActivity || (batteryNotice != nil && !isLightMode)
     }
 
     func downloadChanged(_ activity: DownloadActivity?) {
@@ -335,6 +347,7 @@ final class NotchViewModel {
     private func hideWelcome() async {
         // Se recoge entera aunque haya música o agentes: lo demás entra después, no se mezcla con el «hello».
         let collapses = state == .closed && level == nil && download == nil && downloadCard == nil && usageCard == nil
+            && batteryNotice == nil
         shapeAnimation = NotchAnimation.islandCollapse
         if collapses {
             withAnimation(NotchAnimation.levelContentOut) { isPeekContentVisible = false }
@@ -353,6 +366,7 @@ final class NotchViewModel {
     private func hideDownloadCard() async {
         let collapses = state == .closed && level == nil && download == nil && usageCard == nil
             && !music.showsLiveActivity && !agents.isActive && unseenFinishes.isEmpty
+            && !hasSystemActivity && batteryNotice == nil
         shapeAnimation = NotchAnimation.islandCollapse
         if collapses {
             // Primero se apaga el contenido y la forma se recoge con él puesto.
@@ -400,6 +414,7 @@ final class NotchViewModel {
     private func hideUsageCard() async {
         let collapses = state == .closed && level == nil && download == nil && downloadCard == nil
             && !showsWelcome && !music.showsLiveActivity && !agents.isActive && unseenFinishes.isEmpty
+            && !hasSystemActivity && batteryNotice == nil
         shapeAnimation = NotchAnimation.islandCollapse
         if collapses {
             withAnimation(NotchAnimation.levelContentOut) { isPeekContentVisible = false }
@@ -409,6 +424,109 @@ final class NotchViewModel {
             usageCard = nil
         } else {
             withAnimation(NotchAnimation.islandCollapse) { usageCard = nil }
+        }
+    }
+
+    // MARK: - Batería baja o llena, grabación, hotspot y Face ID
+
+    /// El aviso de batería baja o llena, como tarjeta o cápsula (BatteryNoticeView).
+    private(set) var batteryNotice: BatteryNotice?
+    private var batteryTask: Task<Void, Never>?
+    /// Desde cuándo algo graba la pantalla (ScreenRecordingMonitor); `nil` sin grabación.
+    private(set) var recordingSince: Date?
+    /// Conectada al hotspot de un iPhone (HotspotMonitor).
+    private(set) var hotspot: HotspotActivity?
+    /// Face ID en la pantalla bloqueada (FaceIDController).
+    private(set) var faceID: FaceIDPresentation?
+    /// Los estilos de Ajustes; NotchContainerView los mantiene al día.
+    var recordingStyle = NotchSettings.screenRecordingStyle
+    var hotspotStyle = NotchSettings.hotspotStyle
+
+    /// La grabación, el hotspot o Face ID: mantienen el notch con alas (o con su tarjeta).
+    private var hasSystemActivity: Bool {
+        (!isLightMode && (recordingSince != nil || hotspot != nil)) || faceID?.isShown == true
+    }
+
+    func showBatteryNotice(_ notice: BatteryNotice) {
+        guard state == .closed, !isFileDragActive, !isGreeting else { return }
+        if NotchSettings.haptics {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+        // Como DynamicNotch: el sonido entra cuando el notch ya va creciendo.
+        if notice.kind == .low, NotchSettings.lowBatterySound, !SoundSilence.isSilenced {
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                NSSound(named: "Funk")?.play()
+            }
+        }
+        batteryTask?.cancel()
+        presentActivity { batteryNotice = notice }
+        batteryTask = Task { [weak self] in
+            try? await Task.sleep(for: DynamicNotchMetrics.batteryHold)
+            guard !Task.isCancelled else { return }
+            self?.dismissActivity { self?.batteryNotice = nil }
+        }
+    }
+
+    func recordingChanged(_ since: Date?) {
+        if isLightMode {
+            recordingSince = since  // con Build mode no se muestra; queda por si lo apagas
+        } else if since != nil {
+            presentActivity { recordingSince = since }
+        } else {
+            dismissActivity { recordingSince = nil }
+        }
+    }
+
+    func hotspotChanged(_ activity: HotspotActivity?) {
+        if isLightMode || (hotspot != nil && activity != nil) {
+            // Con Build mode no se muestra; o solo cambió la batería del iPhone.
+            hotspot = activity
+        } else if activity != nil {
+            presentActivity { hotspot = activity }
+        } else {
+            dismissActivity { hotspot = nil }
+        }
+    }
+
+    /// Face ID cambió de fase (o se fue, con `nil`).
+    func faceIDChanged(_ presentation: FaceIDPresentation?) {
+        let wasShown = faceID?.isShown == true
+        let isShown = presentation?.isShown == true
+        if isShown, !wasShown {
+            presentActivity { faceID = presentation }
+        } else if !isShown, wasShown {
+            dismissActivity { faceID = presentation }
+        } else {
+            // Mismo estilo, otra fase: el candado crece al escanear (DynamicNotch: `updateContent`).
+            shapeAnimation = DynamicNotchMetrics.update
+            withAnimation(DynamicNotchMetrics.update) { faceID = presentation }
+        }
+    }
+
+    /// Una actividad de DynamicNotch aparece: el notch crece con su spring y el contenido entra con él.
+    private func presentActivity(_ change: () -> Void) {
+        shapeAnimation = DynamicNotchMetrics.show
+        withAnimation(DynamicNotchMetrics.show) {
+            change()
+            guard state == .closed else { return }
+            cancelTrackBanner()
+            isPeekShown = true
+            isPeekContentVisible = true
+        }
+        if state == .closed { peekTask?.cancel() }
+    }
+
+    /// Se va: el notch se recoge con su spring (o pasa a lo que quede, como la música o un agente) y el
+    /// contenido sale con él.
+    private func dismissActivity(_ change: () -> Void) {
+        shapeAnimation = DynamicNotchMetrics.hide
+        withAnimation(DynamicNotchMetrics.hide) {
+            change()
+            guard state == .closed else { return }
+            let keeps = keepsPeek || level != nil || showsWelcome || download != nil || downloadCard != nil
+                || faceID?.isShown == true
+            if !keeps { isPeekShown = false }
         }
     }
 
@@ -590,10 +708,23 @@ final class NotchViewModel {
         present(NotchLevel(kind: .shiftKey, value: 1, isRightKey: isRight), hold: NotchAnimation.noticeHold)
     }
 
-    /// La carga bajó al 20 % o se activó el modo de bajo consumo.
+    /// La carga bajó del umbral o se activó el modo de bajo consumo. La batería baja sale como la
+    /// tarjeta o la cápsula de BatteryNoticeView; el modo de bajo consumo, en las alas.
     func showBatteryAlert(_ kind: NotchLevel.Kind, _ fraction: Float) {
         guard NotchSettings.batteryAlertsEnabled, kind == .lowBattery || kind == .lowPower else { return }
+        // Con Build mode, la batería baja sale en las alas con su luz, como siempre.
+        if kind == .lowBattery, !isLightMode {
+            showBatteryNotice(BatteryNotice(kind: .low, fraction: fraction, style: NotchSettings.lowBatteryStyle))
+            return
+        }
         present(NotchLevel(kind: kind, value: min(1, max(0, fraction))), hold: NotchAnimation.batteryAlertHold)
+    }
+
+    /// Terminó de cargar.
+    func showFullBattery(_ fraction: Float) {
+        // Solo sin Build mode: con él ya está el aviso de carga.
+        guard NotchSettings.fullBatteryAlert, !isLightMode else { return }
+        showBatteryNotice(BatteryNotice(kind: .full, fraction: fraction, style: NotchSettings.fullBatteryStyle))
     }
 
     private func present(_ newLevel: NotchLevel, hold: Duration) {
@@ -678,11 +809,7 @@ final class NotchViewModel {
             }
             let growth = isHovering ? NotchGeometry.hoverGrowth : .zero
             if let island = shownIsland {
-                let size = island == .welcome ? NotchGeometry.welcomeCardSize(notch: notchSize)
-                    : island.key == "usageLimit" ? NotchGeometry.usageCardSize(notch: notchSize)
-                    : island.isCard
-                    ? NotchGeometry.islandCardSize(notch: notchSize)
-                    : CGSize(width: NotchGeometry.islandCompactWidth(notch: notchSize), height: notchSize.height)
+                let size = island.size(notch: notchSize)
                 return CGSize(width: size.width + growth.width, height: size.height + growth.height)
             }
             let wings = isPeekShown ? 2 * wingWidth : 0
@@ -698,6 +825,7 @@ final class NotchViewModel {
         }
         if isSystemHUDShown { return NotchGeometry.systemHUDRadii }
         guard let island = shownIsland else { return NotchGeometry.closedRadii }
+        if island.isDynamicNotch { return island.dynamicNotchFrame(notch: notchSize).radii }
         return island.isCard ? NotchGeometry.islandCardRadii : NotchGeometry.islandCompactRadii
     }
 

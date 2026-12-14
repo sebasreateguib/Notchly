@@ -1,8 +1,8 @@
 import Foundation
 import IOKit.ps
 
-/// Avisa cuando conectas el cargador, cuando la carga baja al 20 % y cuando se activa el modo de
-/// bajo consumo.
+/// Avisa cuando conectas el cargador, cuando la carga baja del umbral (Ajustes, 20 % de fábrica),
+/// cuando termina de cargar y cuando se activa el modo de bajo consumo.
 ///
 /// macOS avisa con `IOPSNotificationCreateRunLoopSource` cada vez que cambia la batería, también el
 /// porcentaje mientras carga. Solo cuenta el paso de batería a corriente: al arrancar, aunque ya
@@ -16,14 +16,20 @@ final class BatteryService {
     var onLowBattery: ((Float) -> Void)?
     /// Se activó el modo de bajo consumo. Recibe la carga actual.
     var onLowPowerEnabled: ((Float) -> Void)?
+    /// Terminó de cargar con el cargador puesto. Una vez por carga: vuelve a avisar después de
+    /// desconectarlo o de que la carga baje del 95 %.
+    var onFull: ((Float) -> Void)?
 
-    static let lowThreshold: Float = 0.20
+    /// El umbral de la batería baja, de 0 a 1 (Ajustes → General → Low battery threshold).
+    static var lowThreshold: Float { Float(NotchSettings.lowBatteryThreshold) / 100 }
 
     private var source: CFRunLoopSource?
     /// `nil` hasta la primera lectura: esa no cuenta como un cambio.
     private var wasOnAC: Bool?
     /// Ya se avisó (o ya estaba baja al arrancar) en esta bajada. `nil` hasta la primera lectura.
     private var lowAlerted: Bool?
+    /// Ya se avisó (o ya estaba llena al arrancar) en esta carga. `nil` hasta la primera lectura.
+    private var fullAlerted: Bool?
     private var lowPowerObserver: NSObjectProtocol?
     private var wasLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
@@ -50,6 +56,7 @@ final class BatteryService {
         source = nil
         wasOnAC = nil
         lowAlerted = nil
+        fullAlerted = nil
         if let lowPowerObserver { NotificationCenter.default.removeObserver(lowPowerObserver) }
         lowPowerObserver = nil
     }
@@ -70,6 +77,17 @@ final class BatteryService {
             onLowBattery?(reading.fraction)
         }
 
+        // Carga completa: se arma al desconectar o al bajar del 95 %, se dispara al llegar al 100 %
+        // con el cargador puesto.
+        if fullAlerted == nil {
+            fullAlerted = reading.isFull
+        } else if !reading.onAC || reading.fraction < 0.95 {
+            fullAlerted = false
+        } else if reading.isFull, fullAlerted == false {
+            fullAlerted = true
+            onFull?(reading.fraction)
+        }
+
         guard was == false, reading.onAC else { return }
         onPluggedIn?(reading.fraction)
     }
@@ -85,6 +103,10 @@ final class BatteryService {
     private struct Reading {
         var onAC: Bool
         var fraction: Float
+
+        /// Al 100 % con el cargador puesto. No basta con que macOS la dé por cargada: con la carga
+        /// optimizada lo hace al 80 %.
+        var isFull: Bool { onAC && fraction >= 0.995 }
     }
 
     /// La batería interna, si hay una, y si la Mac está tomando corriente de afuera.

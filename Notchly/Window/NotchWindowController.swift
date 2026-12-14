@@ -19,6 +19,14 @@ final class NotchWindowController {
     private let fileDrag = FileDragDetector()
     private var clearShelfObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
+    /// Mientras Face ID se ve, el notch vive en el Space de la pantalla bloqueada (nivel 400): en el suyo
+    /// macOS no lo muestra con la Mac bloqueada.
+    private var lockSpace: NotchSpace?
+    private var isOnLockScreen = false
+    /// El reproductor de la pantalla bloqueada lo tiene oculto (`setHidden`).
+    private var isHiddenByOverlay = false
+    private var lockScreenReturn: Task<Void, Never>?
+    private var normalLevel: NSWindow.Level?
     /// Cambios de volumen y brillo, y el momento de conectar el cargador, para mostrarlos en el notch.
     private let volume = SystemVolumeService()
     private let brightness = BrightnessService()
@@ -42,6 +50,9 @@ final class NotchWindowController {
     private let keyNotices = KeyNoticeMonitor()
     /// Las descargas, para mostrar su avance sin light mode.
     private let downloads = DownloadService()
+    /// Algo graba la pantalla, o estás en el hotspot del iPhone: van en las alas.
+    private let screenRecording = ScreenRecordingMonitor()
+    private let hotspot = HotspotMonitor()
     #if DEBUG
     private var simulationObserver: NSObjectProtocol?
     #endif
@@ -58,6 +69,8 @@ final class NotchWindowController {
         mediaKeysTimer?.invalidate()
         mediaKeys.stop()
         battery.stop()
+        screenRecording.stop()
+        hotspot.stop()
         usageLimits.stop()
         capsLock.stop()
         copyMonitor.stop()
@@ -67,14 +80,26 @@ final class NotchWindowController {
         screenObserver = nil
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
         spaceObserver = nil
+        lockScreenReturn?.cancel()
         if let panel { space.remove(panel) }
         if let effectsPanel { space.remove(effectsPanel) }
         space.destroy()
+        if let panel { lockSpace?.remove(panel) }
+        lockSpace?.destroy()
     }
 
     /// Oculta o vuelve a mostrar el panel del notch (p. ej. mientras el overlay de pantalla bloqueada está activo).
     func setHidden(_ hidden: Bool) {
         guard let panel else { return }
+        isHiddenByOverlay = hidden
+        // Con Face ID a la vista, el notch se queda en la pantalla bloqueada; al irse decide (leaveLockScreen).
+        if isOnLockScreen {
+            if hidden, let effectsPanel {
+                space.remove(effectsPanel)
+                effectsPanel.orderOut(nil)
+            }
+            return
+        }
         if hidden {
             space.remove(panel)
             panel.orderOut(nil)
@@ -86,6 +111,63 @@ final class NotchWindowController {
             reposition()
             panel.orderFrontRegardless()
             // Al volver a mostrarse, macOS la mete otra vez en todos los escritorios: hay que sacarla.
+            space.moveExclusively(panel)
+            if let effectsPanel {
+                effectsPanel.orderFrontRegardless()
+                space.moveExclusively(effectsPanel)
+            }
+        }
+    }
+
+    /// Face ID en la pantalla bloqueada (FaceIDController).
+    func showFaceID(_ presentation: FaceIDPresentation?) {
+        if let presentation, presentation.isShown, presentation.isLocked {
+            enterLockScreen()
+        } else if presentation?.isShown == true {
+            // Ya desbloqueada: la animación termina en el notch del escritorio.
+            lockScreenReturn?.cancel()
+            leaveLockScreen()
+        } else if isOnLockScreen {
+            // Después de que el notch se recoja.
+            lockScreenReturn?.cancel()
+            lockScreenReturn = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled else { return }
+                self?.leaveLockScreen()
+            }
+        }
+        model.faceIDChanged(presentation)
+    }
+
+    /// Lleva el notch al Space de la pantalla bloqueada, por encima del login de macOS (como el
+    /// reproductor). No toma el teclado: el campo de la contraseña sigue recibiendo lo que escribes.
+    private func enterLockScreen() {
+        lockScreenReturn?.cancel()
+        guard let panel, !isOnLockScreen else { return }
+        isOnLockScreen = true
+        let lockSpace = self.lockSpace ?? NotchSpace(level: NotchSpace.lockScreenLevel)
+        self.lockSpace = lockSpace
+        reposition()
+        // Ojo: no tocar `ignoresMouseEvents`. Ponerlo en `false` (aunque sea "volver" a false) hace que
+        // la ventana entera, lo transparente incluido, se trague los clics de lo que hay debajo.
+        // Encima del reproductor a pantalla completa (que va en `.screenSaver`).
+        normalLevel = panel.level
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        panel.orderFrontRegardless()
+        space.remove(panel)
+        lockSpace.moveExclusively(panel)
+    }
+
+    /// Lo devuelve a su Space (u oculto, si el reproductor de la pantalla bloqueada sigue a la vista).
+    private func leaveLockScreen() {
+        guard let panel, isOnLockScreen else { return }
+        isOnLockScreen = false
+        lockSpace?.remove(panel)
+        if let normalLevel { panel.level = normalLevel }
+        if isHiddenByOverlay {
+            panel.orderOut(nil)
+        } else {
+            panel.orderFrontRegardless()
             space.moveExclusively(panel)
             if let effectsPanel {
                 effectsPanel.orderFrontRegardless()
@@ -134,7 +216,7 @@ final class NotchWindowController {
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let panel = self.panel, panel.isVisible else { return }
+                guard let self, let panel = self.panel, panel.isVisible, !self.isOnLockScreen else { return }
                 self.space.moveExclusively(panel)
                 if let effects = self.effectsPanel { self.space.moveExclusively(effects) }
             }
@@ -164,7 +246,21 @@ final class NotchWindowController {
         battery.onLowPowerEnabled = { [weak self] fraction in
             self?.model.showBatteryAlert(.lowPower, fraction)
         }
+        battery.onFull = { [weak self] fraction in
+            self?.model.showFullBattery(fraction)
+        }
         battery.start()
+        screenRecording.onChange = { [weak self] since in
+            self?.model.recordingChanged(since)
+        }
+        hotspot.onChange = { [weak self] active in
+            self?.model.hotspotChanged(active ? HotspotActivity(battery: self?.hotspot.battery) : nil)
+        }
+        hotspot.onBattery = { [weak self] level in
+            guard let self, self.hotspot.isActive else { return }
+            self.model.hotspotChanged(HotspotActivity(battery: level))
+        }
+        updateSystemMonitors()
         usageLimits.onThreshold = { [weak self] notice in
             self?.model.showUsageLimit(notice) ?? false
         }
@@ -232,6 +328,7 @@ final class NotchWindowController {
             MainActor.assumeIsolated {
                 self?.updateMediaKeys()
                 self?.updateDownloads()
+                self?.updateSystemMonitors()
             }
         }
         timer.tolerance = 0.2
@@ -254,6 +351,12 @@ final class NotchWindowController {
 
     /// Solo se miran las descargas si se van a mostrar. Va con el mismo temporizador que las teclas,
     /// porque depende de los ajustes.
+    /// Prende o apaga la grabación y el hotspot según Ajustes (se revisa cada segundo).
+    private func updateSystemMonitors() {
+        if NotchSettings.screenRecording { screenRecording.start() } else { screenRecording.stop() }
+        if NotchSettings.hotspot { hotspot.start() } else { hotspot.stop() }
+    }
+
     private func updateDownloads() {
         if NotchSettings.downloadsEnabled, !NotchSettings.lightMode {
             downloads.start()
@@ -377,6 +480,13 @@ final class NotchWindowController {
         case "charge": model.showCharge(value ?? 0.64)
         case "lowbattery": model.showBatteryAlert(.lowBattery, value ?? 0.2)
         case "lowpower": model.showBatteryAlert(.lowPower, value ?? 0.35)
+        case "fullbattery": model.showFullBattery(value ?? 1)
+        case "recording":
+            model.recordingChanged(model.recordingSince == nil ? Date().addingTimeInterval(-8) : nil)
+        case "hotspot":
+            model.hotspotChanged(model.hotspot == nil ? HotspotActivity(battery: value.map { Int($0 * 100) } ?? 78) : nil)
+        case "faceid": simulateFaceID(success: true)
+        case "faceidfail": simulateFaceID(success: false)
         case "usage80":
             model.showUsageLimit(UsageLimitNotice(agent: .claude, usedPercent: 82, resetsAt: .now + 4_320, windowLabel: "5h"))
         case "usage90":
@@ -401,6 +511,21 @@ final class NotchWindowController {
         case "agenterror": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .error))
         case "agentwaiting": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .waiting))
         default: NSLog("Notchly simulate: evento desconocido «%@»", event)
+        }
+    }
+
+    /// Un escaneo de Face ID de mentira con el estilo de Ajustes: busca, pide parpadear y te reconoce
+    /// (o no).
+    private func simulateFaceID(success: Bool) {
+        let style = NotchSettings.faceIDStyle
+        Task { [weak self] in
+            self?.model.faceIDChanged(FaceIDPresentation(phase: .searching, style: style))
+            try? await Task.sleep(for: .seconds(1.6))
+            self?.model.faceIDChanged(FaceIDPresentation(phase: success ? .blink : .searching, style: style))
+            try? await Task.sleep(for: .seconds(1.2))
+            self?.model.faceIDChanged(FaceIDPresentation(phase: success ? .matched : .failed, style: style))
+            try? await Task.sleep(for: .seconds(1.8))
+            self?.model.faceIDChanged(nil)
         }
     }
 

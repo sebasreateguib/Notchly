@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchController: NotchWindowController?
     private var lockScreenController: LockScreenWindowController?
     private var clotheslineController: ClotheslineWindowController?
+    private var faceIDController: FaceIDController?
     private let keySounds = KeySoundService()
     /// Vigila el bloqueo y el reposo de la pantalla desde el arranque, para callar los sonidos (SoundSilence).
     private let soundGate = ScreenLockMonitor()
@@ -46,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lockScreen.start()
         lockScreenController = lockScreen
 
+        let faceID = FaceIDController(
+            present: { [weak notch] presentation in notch?.showFaceID(presentation) },
+            onScanStart: { [weak lockScreen] in lockScreen?.shrinkForFaceID() })
+        faceID.start()
+        faceIDController = faceID
+
         let clothesline = ClotheslineWindowController(space: notch.space)
         clothesline.start()
         clotheslineController = clothesline
@@ -56,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         keySounds.stop()
         clotheslineController?.tearDown()
+        faceIDController?.tearDown()
         lockScreenController?.tearDown()
         notchController?.tearDown()
         music.stop()

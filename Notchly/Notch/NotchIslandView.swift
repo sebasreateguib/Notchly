@@ -11,6 +11,15 @@ enum NotchIsland: Equatable {
     case welcome
     /// El límite de la sesión de un agente pasó el 80 %, el 90 % o se acabó; sale en los dos modos.
     case usageLimit(UsageLimitNotice)
+    /// Batería baja o llena, como tarjeta o cápsula (BatteryNoticeView); sale en los dos modos.
+    case battery(BatteryNotice)
+    /// Face ID en la pantalla bloqueada; sale en los dos modos.
+    case faceID(FaceIDPresentation)
+    /// Algo graba la pantalla; sale en los dos modos.
+    case recording(since: Date, style: ScreenRecordingStyle)
+    /// Conectada al hotspot de un iPhone; sale en los dos modos.
+    case hotspot(style: HotspotStyle, battery: Int?)
+    // Las cuatro de arriba vienen de DynamicNotch y se dibujan como allá (SystemActivityViews.swift).
 
     /// Cambia cuando cambia el tipo de contenido: ahí el viejo se desvanece y entra el nuevo. Dentro
     /// del mismo tipo, solo cambian los números y la barra.
@@ -21,6 +30,10 @@ enum NotchIsland: Equatable {
         case .downloaded: "downloaded"
         case .welcome: "welcome"
         case .usageLimit: "usageLimit"
+        case .battery(let notice): "battery-\(notice.kind)-\(notice.style.rawValue)"
+        case .faceID(let face): "faceID-\(face.style.rawValue)"
+        case .recording(_, let style): "recording-\(style.rawValue)"
+        case .hotspot(let style, _): "hotspot-\(style.rawValue)"
         }
     }
 
@@ -28,6 +41,22 @@ enum NotchIsland: Equatable {
         switch self {
         case .downloaded, .welcome, .usageLimit: true
         default: false
+        }
+    }
+
+    /// Tamaño del cuerpo del notch con esta cápsula o tarjeta.
+    func size(notch: CGSize) -> CGSize {
+        switch self {
+        case .welcome:
+            NotchGeometry.welcomeCardSize(notch: notch)
+        case .usageLimit:
+            NotchGeometry.usageCardSize(notch: notch)
+        case .battery, .faceID, .recording, .hotspot:
+            dynamicNotchBodySize(notch: notch)
+        case .downloaded:
+            NotchGeometry.islandCardSize(notch: notch)
+        case .level, .downloading:
+            CGSize(width: NotchGeometry.islandCompactWidth(notch: notch), height: notch.height)
         }
     }
 }
@@ -56,6 +85,9 @@ struct NotchIslandView: View {
                 .frame(width: NotchGeometry.usageCardSize(notch: notchSize).width,
                        height: NotchGeometry.islandCardHeight)
                 .padding(.top, notchSize.height - 4)
+        case .battery, .faceID, .recording, .hotspot:
+            // Van en su propia capa, con la transición de DynamicNotch (NotchContainerView).
+            EmptyView()
         case .downloaded(let file):
             DownloadCardView(file: file)
                 .frame(width: NotchGeometry.islandCardSize(notch: notchSize).width,

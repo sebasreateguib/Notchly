@@ -56,10 +56,15 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
 
 ### Notices and downloads (Build mode off)
-- Charging, battery warnings, Caps Lock and copy widen the notch slightly into a compact capsule: an icon on one side and a ring, On/Off or a check on the other. Volume, brightness and the keyboard light grow it down with a bar like macOS's.
+- Charging, Low Power Mode, Caps Lock and copy widen the notch slightly into a compact capsule: an icon on one side and a ring, On/Off or a check on the other. Volume, brightness and the keyboard light grow it down with a bar like macOS's.
 - While something downloads to your **Downloads** folder, the capsule shows an arrow and a progress ring. When it's done, it grows into a card with the file's thumbnail, name and size.
 - The progress comes from the same system progress Finder shows, which browsers publish for their downloads. macOS asks for access to the Downloads folder to recognize the finished file. Turn it off in Settings → General.
 - With **Replace the macOS popup** (needs Accessibility), Notchly handles the volume and brightness keys itself, so macOS doesn't show its own popup on top.
+
+### Activities
+- **Battery.** When the battery drops below your threshold (20 % by default, 5–50 % in Settings → Activities), the notch grows into a card ("Battery Low 20 %", with a pulsing battery) or a compact capsule ("Low Battery · 20 %"), with an optional sound. When your Mac reaches 100 % on the charger, a card (the battery, then a MagSafe light turning from orange to green) or the capsule says it's fully charged. They look and move like DynamicNotch: the notch itself grows with its springs and the content blurs in from the notch. Like screen recording and the hotspot, they only show with Build mode off; with Build mode on, low battery shows in the wings with its light, as before.
+- **Screen recording.** While something records or shares your screen (⇧⌘5, QuickTime, OBS, a video call), the notch grows a little with a red dot, alone or with the time it has been recording. It wins over music and agents. Only with Build mode off.
+- **Personal Hotspot.** While your Mac uses your iPhone's hotspot, the notch grows with the hotspot icon, alone, with "On." or with the iPhone's battery, when there's no music or agent to show. Only with Build mode off.
 
 ### Sounds
 - **Mechanical keyboard.** A click for every key you press, in any app, on key down and on key up like a real switch. Five sound packs in the Mechvibes format: Cherry MX Blue, Brown and Red, Creamy and EG Oreo. It needs Input Monitoring; Notchly only listens to which key was pressed, and never records or stores what you type. The sound engine rebuilds itself when the audio output changes (for example, when you put on AirPods).
@@ -73,6 +78,8 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - Press a key or click to shrink it to a mini player and get to the login field. The artwork shrinks into the mini player, and grows back when you click it. With lyrics shown, the artwork, clock and player move to the left to make room for them.
 - The next lock starts the way you left it with a click, full screen or mini player (shrinking it by typing doesn't count). Lyrics are always off until you turn them on.
 - The mini player sits on real Liquid Glass that bends the wallpaper behind it. Pick its style in Settings → Lock Screen: Liquid, Clear, Lens, Frosted, Milky or Smoked.
+- **Face ID.** Set it up in Settings → Lock Screen: your Mac password (checked, then kept in your login keychain) and your face, looking at the camera while you move your head. On the lock screen, a **Face ID** button hangs just below the notch; it never starts on its own. Tap it and the notch shows the scan, like DynamicNotch: it grows down with a big Face ID face (Expanded), or keeps a lock the whole time you're locked that grows a face while it scans (Compact in Lock). The face looks around while it scans, closes into a spinning circle and a check when it recognizes you, or dims and shakes when it doesn't. If the camera sees your face, and you blink (you can turn that off), Notchly types your password. With two faces in front of the camera it recognizes no one, it checks that your Mac is still locked before typing, and three failed tries hide the button until the next lock.
+- This isn't the iPhone's Face ID. Your Mac's camera has no depth sensor, and macOS doesn't give apps secure face recognition, so it compares Vision's image feature prints of your face. Someone who looks a lot like you, or a video of you, might get in. Typing the password needs Accessibility.
 
 ### AI agents
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
@@ -353,13 +360,14 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 
 | Tab | Options |
 |---|---|
-| General | Glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, battery warnings, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
+| General | Glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
+| Activities | Low battery (style, sound, threshold), full battery (style), screen recording (style), Personal Hotspot (style) |
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
 | Clothesline | On/off, style (steel wire or Tendedero), color, what hangs (screenshots, text, links), keep screenshots off the Desktop, clear saved items |
 | Keyboard | Mechanical keyboard sounds, sound pack, Input Monitoring permission |
-| Lock Screen | Artwork on the lock screen, lyrics, animated artwork and its cache, preview, mini player glass style |
+| Lock Screen | Artwork on the lock screen, lyrics, animated artwork and its cache, preview, Face ID (set up, delete, require a blink, style), mini player glass style |
 | Agents | Which events open the notch (finished, needs you, failed), sound, working indicator, light effects, permissions from the notch, usage limit warnings, limits from your account, status line connection |
 | About | Version and credits |
 
@@ -369,6 +377,7 @@ Everything runs on your Mac:
 - **Agent events** stay on a local Unix socket that only your user can access. Nothing is sent anywhere.
 - **Calendar events and reminders** are read with EventKit, after you grant access. They're only changed when you press **+** or complete a reminder.
 - **Keyboard sounds** only listen to which key was pressed to pick its sound. Nothing you type is recorded or stored.
+- **Face ID** (off until you set it up) keeps your password and your face's feature prints in your login keychain, on this Mac only. The camera only turns on while you set it up or after you tap the Face ID button, and no image is saved.
 - **Network requests** happen only for features you can turn off:
   - **High-resolution artwork** sends the song's title and artist to Apple's iTunes Search API (Settings → Music).
   - **Animated artwork** is downloaded from music.apple.com, which tells Apple what album is playing (Settings → Lock Screen).
@@ -405,6 +414,7 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause): now-playing information.
 - [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (MIT): the lock-screen window technique.
 - [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
+- [DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (GPL-3.0, jackson-storm): the battery, screen recording, hotspot and Face ID activities and their styles. Notchly adapts how it detects screen recording (the window server's screen-watcher notifications), the hotspot (CoreWLAN's last tether device and Sharing's hotspot battery) and the Face ID button on the lock screen that types your password. Unlike DynamicNotch, Notchly's Face ID checks that the face is yours, and draws the Face ID animation instead of shipping Apple's videos.
 - [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. The **Tendedero** style is adapted from its line: the rope drawn edge to edge, the glass frames, the aluminium clips, its measurements, and bringing the line down by resting the pointer in the middle of the menu bar, beside the notch. Thanks to Alejandro Buján for making it open source. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
 
 ### Fonts

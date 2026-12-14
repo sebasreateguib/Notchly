@@ -249,13 +249,69 @@ enum NotchSettings {
         UserDefaults.standard.object(forKey: chargeHUDKey) as? Bool ?? chargeHUDDefault
     }
 
-    /// Avisar en el notch cuando la carga baja al 20 % y cuando se activa el modo de bajo consumo.
+    /// Avisar en el notch cuando la carga baja del umbral y cuando se activa el modo de bajo consumo.
     static let batteryAlertsKey = "batteryAlerts"
     static let batteryAlertsDefault = true
 
     static var batteryAlertsEnabled: Bool {
         UserDefaults.standard.object(forKey: batteryAlertsKey) as? Bool ?? batteryAlertsDefault
     }
+
+    /// Cómo se ve el aviso de batería baja: la tarjeta con detalle o la cápsula compacta.
+    static let lowBatteryStyleKey = "lowBatteryStyle"
+    /// Un sonido con el aviso de batería baja.
+    static let lowBatterySoundKey = "lowBatterySound"
+    static let lowBatterySoundDefault = true
+    /// El porcentaje que dispara el aviso de batería baja (5–50).
+    static let lowBatteryThresholdKey = "lowBatteryThreshold"
+    static let lowBatteryThresholdDefault = 20
+    /// Avisar cuando la batería termina de cargar (100 % con el cargador puesto).
+    static let fullBatteryAlertKey = "fullBatteryAlert"
+    static let fullBatteryAlertDefault = true
+    static let fullBatteryStyleKey = "fullBatteryStyle"
+
+    static var lowBatteryStyle: BatteryAlertStyle { style(lowBatteryStyleKey, .standard) }
+    static var fullBatteryStyle: BatteryAlertStyle { style(fullBatteryStyleKey, .standard) }
+    static var lowBatterySound: Bool { bool(lowBatterySoundKey, lowBatterySoundDefault) }
+    static var fullBatteryAlert: Bool { bool(fullBatteryAlertKey, fullBatteryAlertDefault) }
+
+    static var lowBatteryThreshold: Int {
+        let value = UserDefaults.standard.object(forKey: lowBatteryThresholdKey) as? Int ?? lowBatteryThresholdDefault
+        return min(50, max(5, value))
+    }
+
+    /// Mostrar en el notch mientras algo graba la pantalla (ScreenRecordingMonitor).
+    static let screenRecordingKey = "screenRecording"
+    static let screenRecordingDefault = true
+    static let screenRecordingStyleKey = "screenRecordingStyle"
+
+    static var screenRecording: Bool { bool(screenRecordingKey, screenRecordingDefault) }
+    static var screenRecordingStyle: ScreenRecordingStyle { style(screenRecordingStyleKey, .timer) }
+
+    /// Mostrar en el notch mientras estás conectado al hotspot de tu iPhone (HotspotMonitor).
+    static let hotspotKey = "hotspot"
+    static let hotspotDefault = true
+    static let hotspotStyleKey = "hotspotStyle"
+
+    static var hotspot: Bool { bool(hotspotKey, hotspotDefault) }
+    static var hotspotStyle: HotspotStyle { style(hotspotStyleKey, .minimal) }
+
+    /// Face ID en la pantalla bloqueada (FaceIDController): un botón que, al tocarlo, busca tu cara con
+    /// la cámara y escribe tu contraseña. Apagado hasta que lo configuras.
+    static let faceIDKey = "faceID"
+    static let faceIDDefault = false
+    static let faceIDStyleKey = "faceIDStyle"
+    /// Pedir un parpadeo antes de desbloquear: una foto no parpadea.
+    static let faceIDBlinkKey = "faceIDBlink"
+    static let faceIDBlinkDefault = true
+
+    /// Cuándo registraste tu cara (o `nil` si la borraste). Ajustes lo cambia y así FaceIDController se
+    /// entera: la cara y la contraseña están en el llavero, que no avisa.
+    static let faceIDEnrolledAtKey = "faceIDEnrolledAt"
+
+    static var faceID: Bool { bool(faceIDKey, faceIDDefault) }
+    static var faceIDStyle: FaceIDStyle { style(faceIDStyleKey, .expanded) }
+    static var faceIDBlink: Bool { bool(faceIDBlinkKey, faceIDBlinkDefault) }
 
     /// Avisar en el notch cuando el límite de la sesión (5 h) de Claude o Codex llega al 80 %, al 90 % y
     /// cuando se acaba (UsageLimitMonitor).
@@ -324,4 +380,54 @@ enum NotchSettings {
     private static func bool(_ key: String, _ fallback: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
     }
+
+    private static func style<Style: RawRepresentable<String>>(_ key: String, _ fallback: Style) -> Style {
+        UserDefaults.standard.string(forKey: key).flatMap(Style.init) ?? fallback
+    }
+}
+
+// MARK: - Estilos de los avisos
+
+/// El aviso de batería baja o llena: la tarjeta con detalle o la cápsula, como la de cargar.
+enum BatteryAlertStyle: String, CaseIterable, Identifiable {
+    case standard
+    case compact
+
+    var id: String { rawValue }
+    var name: String { self == .standard ? "Standard" : "Compact" }
+}
+
+/// La grabación de pantalla en las alas: solo el punto rojo, o con el tiempo que lleva.
+enum ScreenRecordingStyle: String, CaseIterable, Identifiable {
+    case compact
+    case timer
+
+    var id: String { rawValue }
+    var name: String { self == .compact ? "Compact" : "With Timer" }
+}
+
+/// El hotspot en las alas: solo el icono, con «On.» o con la batería del iPhone.
+enum HotspotStyle: String, CaseIterable, Identifiable {
+    case minimal
+    case detailed
+    case battery
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .minimal: "Minimal"
+        case .detailed: "Detailed"
+        case .battery: "Battery"
+        }
+    }
+}
+
+/// Face ID en el notch: una tarjeta cuadrada con el escaneo, o el candado y la cara en las alas
+/// durante todo el bloqueo.
+enum FaceIDStyle: String, CaseIterable, Identifiable {
+    case expanded
+    case compact
+
+    var id: String { rawValue }
+    var name: String { self == .expanded ? "Expanded" : "Compact in Lock" }
 }

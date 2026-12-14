@@ -9,6 +9,8 @@ struct SettingsView: View {
         TabView {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
+            ActivitySettings()
+                .tabItem { Label("Activities", systemImage: "bolt.circle") }
             MusicSettings()
                 .tabItem { Label("Music", systemImage: "music.note") }
             CalendarSettings()
@@ -40,7 +42,6 @@ private struct GeneralSettings: View {
     @AppStorage(NotchSettings.notchGlassKey) private var notchGlass = NotchSettings.notchGlassDefault
     @AppStorage(NotchSettings.levelHUDKey) private var levelHUD = NotchSettings.levelHUDDefault
     @AppStorage(NotchSettings.chargeHUDKey) private var chargeHUD = NotchSettings.chargeHUDDefault
-    @AppStorage(NotchSettings.batteryAlertsKey) private var batteryAlerts = NotchSettings.batteryAlertsDefault
     @AppStorage(NotchSettings.capsLockHUDKey) private var capsLockHUD = NotchSettings.capsLockHUDDefault
     @AppStorage(NotchSettings.copyHUDKey) private var copyHUD = NotchSettings.copyHUDDefault
     @AppStorage(NotchSettings.pasteHUDKey) private var pasteHUD = NotchSettings.pasteHUDDefault
@@ -100,10 +101,6 @@ private struct GeneralSettings: View {
                 Toggle(isOn: $chargeHUD) {
                     Text("Charging")
                     Text("When you plug in, the notch shows the battery. With Build mode on, a green line fills up to the charge.")
-                }
-                Toggle(isOn: $batteryAlerts) {
-                    Text("Battery warnings")
-                    Text("The notch warns you when the battery drops to 20% and when Low Power Mode turns on.")
                 }
                 Toggle(isOn: $downloads) {
                     Text("Downloads")
@@ -388,6 +385,7 @@ private struct LockScreenSettings: View {
                     Text("Shows the artwork without locking your Mac. Press Esc to close it.")
                 }
             }
+            FaceIDSettingsSection()
             if #available(macOS 26.0, *) {
                 Section {
                     Picker("Style", selection: $glassLook) {

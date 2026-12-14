@@ -783,6 +783,13 @@ final class LockScreenWindowController {
     }
 
     /// `remember`: lo redujiste con un clic, así que el próximo bloqueo también empieza reducido.
+    /// Face ID empezó a escanear: la carátula a pantalla completa se reduce al mini para que se vea
+    /// el notch, igual que con una tecla.
+    func shrinkForFaceID() {
+        guard lockMonitor.isLocked, !isDismissedForCurrentLock else { return }
+        dismissFromUser(remember: false)
+    }
+
     private func dismissFromUser(remember: Bool) {
         if isPreviewing {
             isPreviewing = false

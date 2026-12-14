@@ -31,11 +31,14 @@ targets:
         NSCalendarsFullAccessUsageDescription: "Notchly shows your upcoming events in the notch."
         NSRemindersFullAccessUsageDescription: "Notchly shows your reminders next to your calendar in the notch."
         NSDownloadsFolderUsageDescription: "Notchly shows the files you download in the notch."
+        NSCameraUsageDescription: "Notchly uses the camera to recognize your face when you tap Face ID on the lock screen. Nothing leaves your Mac."
     entitlements:
       path: Notchly/Notchly.entitlements
       properties:
         # Con Hardened Runtime, macOS no pide permiso de Calendario sin este entitlement.
         com.apple.security.personal-information.calendars: true
+        # Face ID: con Hardened Runtime, la cámara también necesita su entitlement.
+        com.apple.security.device.camera: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.notchly.Notchly

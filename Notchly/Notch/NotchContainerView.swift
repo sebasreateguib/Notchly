@@ -8,6 +8,8 @@ struct NotchContainerView: View {
     @AppStorage(NotchSettings.showCalendarKey) private var showCalendar = NotchSettings.showCalendarDefault
     @AppStorage(NotchSettings.hideAllDayEventsKey) private var hideAllDayEvents = NotchSettings.hideAllDayEventsDefault
     @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
+    @AppStorage(NotchSettings.screenRecordingStyleKey) private var recordingStyle = ScreenRecordingStyle.timer.rawValue
+    @AppStorage(NotchSettings.hotspotStyleKey) private var hotspotStyle = HotspotStyle.minimal.rawValue
     /// Hay algo arrastrándose sobre el notch abierto.
     @State private var isDropTargeted = false
     /// Compartido por los dos grupos de iconos: la cápsula del elegido viaja de un lado al otro,
@@ -89,6 +91,9 @@ struct NotchContainerView: View {
                 islandContent
             }
             .overlay(alignment: .top) {
+                dynamicActivity(size: size, radii: radii)
+            }
+            .overlay(alignment: .top) {
                 // Fila de la canción nueva, colgando bajo las alas: «♪ Título — Artista».
                 trackBanner
                     .frame(width: size.width, height: NotchGeometry.trackBannerHeight)
@@ -101,16 +106,22 @@ struct NotchContainerView: View {
                 // El filo gris de la cápsula y la tarjeta (la mitad de afuera la recorta la forma;
                 // la franja de arriba lo tapa en el borde de la pantalla). El notch solo, sin filo:
                 // tiene que fundirse con el físico.
+                // Las actividades de DynamicNotch van sin filo, como allá.
                 NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom)
                     .stroke(.white.opacity(0.11), lineWidth: 2)
-                    .opacity(model.shownIsland == nil ? 0 : 1)
+                    .opacity(model.shownIsland == nil || model.shownIsland?.isDynamicNotch == true ? 0 : 1)
                     .allowsHitTesting(false)
             }
             .frame(width: size.width + 2 * radii.top, height: size.height)
             .clipShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
             .shadow(color: .black.opacity(model.state == .open || model.isSystemHUDShown
-                                          || model.shownIsland != nil ? 0.5 : 0),
+                                          || (model.shownIsland != nil && model.shownIsland?.isDynamicNotch != true)
+                                          ? 0.5 : 0),
                     radius: 8, y: 2)
+            // DynamicNotch: una sombra amplia y suave cuando el notch cuelga bastante.
+            .shadow(color: .black.opacity(model.shownIsland?.isDynamicNotch == true
+                                          && size.height >= model.notchSize.height + 30 ? 0.2 : 0),
+                    radius: 20)
             .overlay(alignment: .topTrailing) {
                 // La bolita, a la derecha del cuerpo (las orejas de arriba no cuentan).
                 agentBubble
@@ -156,6 +167,12 @@ struct NotchContainerView: View {
         .onChange(of: lightMode, initial: true) { _, isOn in
             model.isLightMode = isOn
         }
+        .onChange(of: recordingStyle, initial: true) { _, style in
+            model.recordingStyle = ScreenRecordingStyle(rawValue: style) ?? .timer
+        }
+        .onChange(of: hotspotStyle, initial: true) { _, style in
+            model.hotspotStyle = HotspotStyle(rawValue: style) ?? .minimal
+        }
         .onChange(of: model.state) { _, state in
             if state == .open { model.calendar.selectToday() }
         }
@@ -169,7 +186,8 @@ struct NotchContainerView: View {
     /// alas de los agentes a la vista y varios de un mismo proveedor (con varios proveedores está el anillo).
     private var bubbleCount: Int? {
         guard model.state == .closed, model.isPeekShown, model.isPeekContentVisible, model.visibleLevel == nil,
-              model.island == nil, model.agents.isActive, !model.agents.isMixedTeam else { return nil }
+              model.island == nil, model.agents.isActive, !model.agents.isMixedTeam
+        else { return nil }
         // Cada subagente cuenta: una sesión que lanzó 3 agentes son 3.
         let count = model.agents.activeAgentCount
         return count > 1 ? count : nil
@@ -231,7 +249,7 @@ struct NotchContainerView: View {
     private var islandContent: some View {
         let isVisible = model.state == .closed && model.isPeekContentVisible
         return ZStack(alignment: .top) {
-            if let island = model.island {
+            if let island = model.island, !island.isDynamicNotch {
                 NotchIslandView(island: island, notchSize: model.notchSize,
                                 chargeProgress: model.chargeProgress)
                     .id(island.key)
@@ -241,6 +259,31 @@ struct NotchContainerView: View {
         .animation(NotchAnimation.islandMorph, value: model.island?.key)
         .opacity(isVisible ? 1 : 0)
         .blur(radius: isVisible ? 0 : NotchAnimation.contentBlur)
+        .allowsHitTesting(false)
+    }
+
+    /// Batería, grabación, hotspot y Face ID, como en DynamicNotch (NotchSurfaceContainerView): el
+    /// contenido mide lo que mide la actividad, se estira con el notch mientras cambia de tamaño
+    /// (ResizeAwareBlur), entra y sale con `notchCompact` y va recortado un poco adentro de la forma.
+    private func dynamicActivity(size: CGSize, radii: (top: CGFloat, bottom: CGFloat)) -> some View {
+        let notch = model.notchSize
+        let full = CGSize(width: size.width + 2 * radii.top, height: size.height)
+        return ZStack(alignment: .top) {
+            if let island = model.shownIsland, island.isDynamicNotch {
+                let target = island.dynamicNotchFrame(notch: notch).size
+                DynamicActivityView(island: island)
+                    .frame(width: target.width, height: target.height)
+                    .modifier(ResizeAwareBlur(size: full))
+                    .id(island.key)
+                    .transition(.dynamicNotch(size: target, base: DynamicNotchMetrics.base(notch)))
+            }
+        }
+        .frame(width: full.width, height: full.height, alignment: .top)
+        .mask {
+            NotchShape(topCornerRadius: max(0, radii.top - 2), bottomCornerRadius: max(0, radii.bottom - 2))
+                .padding(.horizontal, 5)
+                .padding(.bottom, 3)
+        }
         .allowsHitTesting(false)
     }
 
