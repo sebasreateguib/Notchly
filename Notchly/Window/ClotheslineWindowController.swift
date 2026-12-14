@@ -193,8 +193,11 @@ final class ClotheslineWindowController {
         }
 
         let pressed = NSEvent.pressedMouseButtons != 0
-        // Con la cuerda, un clic en la barra de menús la guarda (como en Tendedero).
-        if store.style == .rope, pressed, mouse.y >= screen.frame.maxY - menuBarHeight(screen) {
+        // Con la cuerda, un clic en la barra de menús la guarda (como en Tendedero). Arrastrando una
+        // pieza no: el notch está en la barra de menús, y llevarle una pieza guardaba la cuerda a medio
+        // arrastre.
+        if store.style == .rope, pressed, store.draggingID == nil,
+           mouse.y >= screen.frame.maxY - menuBarHeight(screen) {
             hide()
             needsRearm = true
             return

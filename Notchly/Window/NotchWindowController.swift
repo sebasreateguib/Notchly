@@ -338,7 +338,9 @@ final class NotchWindowController {
     /// Arrastrar un archivo cerca del notch lo abre en el shelf (ver FileDragDetector).
     private func startFileDragDetection() {
         fileDrag.zone = { [weak self] in
-            guard let self, let screen = self.panel?.screen ?? NSScreen.main else { return .null }
+            // La misma pantalla donde se pone el notch: `panel.screen` puede ser otra con un monitor
+            // externo (el panel sobresale por arriba de la pantalla).
+            guard let self, let screen = Self.preferredScreen() else { return .null }
             // El notch físico con un margen, para que sea fácil apuntarle con un archivo en la mano.
             let notch = self.model.notchSize
             let margin = CGSize(width: 60, height: 30)
