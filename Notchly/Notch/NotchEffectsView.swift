@@ -139,7 +139,7 @@ struct NotchRipple: Identifiable, Equatable {
 struct NotchEdgeGlow: Equatable {
     let color: Color
     let pulses: Bool
-    /// Es la luz de la mascota (varios proveedores): usa los azules de la luz del volumen, que son los de
+    /// Es la luz de varios proveedores: usa los azules de la luz del volumen, que son los de
     /// su misma familia y tan intensos como las demás. Un azul solo, aunque sea el mismo, se ve menos
     /// vivo que un naranja (pesa menos a la vista), y por eso no sale de `LightFlow.tones`.
     var isMascot = false

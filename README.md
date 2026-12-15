@@ -85,7 +85,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
 
 - **Supported agents:** Claude Code, Codex, Cursor, GitHub Copilot CLI, OpenCode and Oh My Pi (OMP). See each agent's section below for what it can do in the notch: all of them show their steps and tell you when they finish, and the ones whose hooks allow it also ask for permission and show their questions in the notch.
-- **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, Notchly's blue mascot takes the icon's place and a spinning ring takes the indicator's place, with one segment per agent in its color and the count inside. The mascot blinks while it rests, squints and looks around while they work, jumps when one needs you, and shows happy or crossed eyes when they finish or fail.
+- **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, the left wing shows one provider logo at a time and switches to the next every two seconds. If an agent needs you, its logo stays. The right wing shows a spinning ring with colored segments and the session count in the center.
 - **An animated Claude Code character.** It's drawn by hand from its parts (body, eyes, arms, legs) and animated at the display's refresh rate:
 
   | State | Animation |
@@ -110,17 +110,6 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
 - **Permissions from the notch.** When Claude Code asks for permission, the notch shows what it wants to do (the command, file, link or MCP tool) with **Allow**, **Always allow**, **Deny** and **Terminal** buttons. **Always allow** also saves the rule Claude Code suggests. **Terminal** hands the question back to the terminal as usual.
 - **Questions from the notch.** When Claude Code asks you something (its multiple-choice questions), the notch grows into a card with the question and its options. Click one to answer, or **Something else…** to type your own answer right there (↩ sends it, esc goes back). With several questions they come one at a time, and questions that take several answers have checkboxes and a **Submit** button. **Terminal** sends the question back to the terminal.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
-- **The mascot.** Notchly's blue face from the app icon, drawn and animated in code:
-
-  | State | Animation |
-  |---|---|
-  | Idle | breathes slowly and blinks now and then |
-  | Working | looks around, bounces and a highlight runs along its edge; reading, its eyes scan line by line; thinking, they look up |
-  | Needs you | big eyes and little jumps |
-  | Done | happy eyes |
-  | Error | X eyes and a shake |
-
-  It appears in the wings when agents from different providers work at once, and (in monochrome) as Notchly's menu bar icon.
 - **Provider details.** Tap a provider in the limits of the agents area and the open notch grows to show everything about it: the 5-hour and weekly limits with their bars, the last 30 days (tokens, best day, longest conversation and streaks), a chart of tokens per day and which projects they went to today, this week or this month.
 - **Usage limit warnings.** Even with the notch closed, Notchly warns you once per limit window when Claude Code or Codex passes 80% and 90% of its 5-hour limit, and again when it runs out. When a limit that ran out resets, it tells you right away that the agent is back, with a green check. The notch grows into a card with what's left and when it resets; with Build mode on, light in the agent's color runs around it (two alarm flashes when it's out). Turn it off in Settings → Agents → Usage.
 

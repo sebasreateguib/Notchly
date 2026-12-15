@@ -5,7 +5,7 @@ import SwiftUI
 /// | Situación | Izquierda | Derecha |
 /// |---|---|---|
 /// | Solo música | carátula | visualizador |
-/// | Agente trabajando (con o sin música) | icono del agente (con varios proveedores, la mascota azul de Notchly) | indicador animado (con varios proveedores, un anillo con un tramo por agente) |
+/// | Agente trabajando (con o sin música) | icono del agente (con varios proveedores, sus logos se turnan) | indicador animado (con varios proveedores, un anillo con un tramo por agente) |
 /// | Agentes que terminaron, sin abrir todavía | icono del último | cuántos son (verde; rojo si alguno falló) |
 ///
 /// Con un agente trabajando y avisos sin ver, la derecha sigue igual y el aviso es un
@@ -59,11 +59,9 @@ struct NotchPeekView: View {
                     ArtworkView(image: music.artwork, cornerRadius: 5)
                         .frame(width: 20, height: 20)
                 } else if let agent {
-                    // Quieto: lo que se mueve son los puntos de la derecha. Con agentes de varios
-                    // proveedores, la mascota de Notchly en vez del icono de uno solo.
                     Group {
                         if agents.isMixedTeam {
-                            NotchMascot(state: agents.teamState, size: 20)
+                            AgentRelay(sessions: active)
                         } else {
                             AgentGlyph(agent: agent.agent, state: agent.state, size: 18)
                         }
@@ -77,14 +75,8 @@ struct NotchPeekView: View {
                             }
                         }
                 } else if let latest {
-                    Group {
-                        if latest.fromTeam {
-                            NotchMascot(state: latest.failed ? .error : .done, size: 20)
-                        } else {
-                            AgentGlyph(agent: latest.agent, state: latest.failed ? .error : .done, size: 18)
-                        }
-                    }
-                    .frame(width: 20, height: 20)
+                    AgentGlyph(agent: latest.agent, state: latest.failed ? .error : .done, size: 18)
+                        .frame(width: 20, height: 20)
                         .frame(width: 32)
                         .id(latest.sessionID)
                 } else if music.showsLiveActivity {
@@ -150,6 +142,66 @@ struct NotchPeekView: View {
         .animation(.smooth(duration: 0.3), value: finished)
         .animation(.smooth(duration: 0.3), value: active.map(\.id))
         .animation(.smooth(duration: 0.2), value: level)
+    }
+}
+
+/// Agentes de varios proveedores a la vez: un relevo. Se ve un solo logo, casi al tamaño de cuando trabaja
+/// uno solo; cada `period` sube y se va, y el del siguiente proveedor entra desde abajo, en el orden en que
+/// llegaron. Si alguno te espera, se queda ese (si son varios, se turnan solo ellos). Cuántos son lo dice
+/// el anillo de la derecha.
+private struct AgentRelay: View {
+    let sessions: [AgentSession]
+    /// El que tiene el turno; si ya no está entre los que se turnan, se ve el primero.
+    @State private var turn: AgentKind?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Segundos entre un cambio y el siguiente.
+    private static let period = 1.9
+    private static let change = Animation.timingCurve(0.65, 0, 0.35, 1, duration: 0.45)
+
+    /// Los proveedores que se turnan, sin repetir.
+    private var relay: [AgentKind] {
+        let waiting = sessions.filter { $0.state == .waiting }
+        var seen = Set<AgentKind>()
+        return (waiting.isEmpty ? sessions : waiting).map(\.agent).filter { seen.insert($0).inserted }
+    }
+
+    var body: some View {
+        let relay = relay
+        let shown = turn.flatMap { relay.contains($0) ? $0 : nil } ?? relay.first
+        ZStack {
+            if let shown {
+                AgentGlyph(agent: shown, state: state(of: shown), size: 17)
+                    .id(shown)
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: Self.step(9), removal: Self.step(-9)))
+            }
+        }
+        .frame(width: 20, height: 20)
+        .animation(Self.change, value: shown)
+        // Al cambiar quiénes se turnan, la cuenta vuelve a empezar.
+        .task(id: relay) {
+            turn = shown
+            guard relay.count > 1 else { return }
+            while true {
+                try? await Task.sleep(for: .seconds(Self.period))
+                guard !Task.isCancelled else { return }
+                let index = turn.flatMap { relay.firstIndex(of: $0) } ?? 0
+                turn = relay[(index + 1) % relay.count]
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(relay.map(\.displayName).joined(separator: ", "))
+    }
+
+    /// Con varias sesiones del mismo proveedor: la que te espera o, si no, la primera que llegó, para que
+    /// el dibujo no salte de una a otra.
+    private func state(of provider: AgentKind) -> AgentState {
+        let own = sessions.filter { $0.agent == provider }
+        return own.contains { $0.state == .waiting } ? .waiting : own.first?.state ?? .idle
+    }
+
+    private static func step(_ y: CGFloat) -> AnyTransition {
+        .offset(y: y).combined(with: .scale(scale: 0.55)).combined(with: .opacity)
     }
 }
 

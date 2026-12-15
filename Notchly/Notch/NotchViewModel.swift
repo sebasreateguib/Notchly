@@ -152,8 +152,6 @@ struct AgentFinishNotice: Equatable {
     let sessionID: String
     let agent: AgentKind
     let failed: Bool
-    /// Terminó con la mascota de Notchly en las alas: las alas muestran la mascota, no su icono.
-    var fromTeam = false
 }
 
 @MainActor
@@ -990,7 +988,7 @@ final class NotchViewModel {
                 let agent = agents.sessions[alert.sessionID]?.agent ?? .claude
                 finishNotices.removeAll { $0.sessionID == alert.sessionID }
                 finishNotices.append(AgentFinishNotice(sessionID: alert.sessionID, agent: agent,
-                                                       failed: alert.kind == .error, fromTeam: alert.fromTeam))
+                                                       failed: alert.kind == .error))
                 return
             }
             guard let delay else {
@@ -1069,8 +1067,7 @@ final class NotchViewModel {
         // del agente tiene que volver en cuanto la del nivel empieza a irse, no un segundo después.
         guard NotchSettings.edgeGlowEnabled, !isGreeting, state == .closed, !isLevelShown, agents.isActive,
               let session = agents.current else { return nil }
-        // Con agentes de varios proveedores sale la mascota, y la luz parte de su azul, con el mismo estilo que las demás. Si alguno te
-        // espera sigue siendo amarilla y late: eso es lo que no se puede pasar por alto.
+        // Con varios proveedores la luz usa el azul de Notchly. Si alguno te espera, late en amarillo.
         let mixed = agents.isMixedTeam
         if mixed ? agents.teamState == .waiting : session.state == .waiting {
             return NotchEdgeGlow(color: .yellow, pulses: true)
@@ -1079,12 +1076,11 @@ final class NotchViewModel {
         return NotchEdgeGlow(color: session.agent.color, pulses: false, palette: session.agent.lightPalette)
     }
 
-    /// Al terminar una tarea: una onda en el color del agente (o el azul de Notchly, si había mascota). Si falló, en rojo.
+    /// Al terminar una tarea: una onda en el color del agente, o en azul si trabajaban varios proveedores. Si falló, en rojo.
     /// Devuelve si salió una onda (con ajuste apagado o si el agente solo te espera, no sale).
     @discardableResult
     private func rippleIfNeeded(for alert: AgentAlert) -> Bool {
         guard NotchSettings.rippleEnabled, alert.kind != .waiting else { return false }
-        // Con la mascota en las alas, la explosión es de Notchly (su azul), no del agente que terminó.
         let color = alert.kind == .error ? Color.red
             : alert.fromTeam ? NotchMascot.blue
             : (agents.sessions[alert.sessionID]?.agent.burstColor ?? .white)

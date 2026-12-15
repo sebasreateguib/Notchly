@@ -188,8 +188,7 @@ struct AgentAlert: Equatable, Sendable {
 
     let sessionID: String
     let kind: Kind
-    /// Terminó con agentes de varios proveedores a la vez, o sea, con la mascota de Notchly en las alas:
-    /// el aviso es de la mascota, no del agente que terminó primero.
+    /// Terminó mientras trabajaban varios proveedores. La onda de luz usa el azul de Notchly.
     var fromTeam = false
 }
 
@@ -288,8 +287,7 @@ final class AgentSessionStore {
     /// en vez de la bolita con el número.
     var isMixedTeam: Bool { Set(activeSessions.map(\.agent)).count > 1 }
 
-    /// Cómo está el equipo cuando hay varios proveedores (lo que expresa la mascota): si alguno te
-    /// espera, eso; si no, trabajando.
+    /// Estado del equipo mixto: da prioridad al agente que te espera.
     var teamState: AgentState {
         if activeSessions.contains(where: { $0.state == .waiting }) { return .waiting }
         if let state = current?.state, state.isWorking { return state }
