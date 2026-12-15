@@ -24,7 +24,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### Music
 - Shows what's playing in **Apple Music** and **Spotify**. Other sources, such as videos in a browser, are ignored.
 - Album artwork, title, artist, a progress bar you can drag with the time played and left, play/pause, next and previous.
-- The list button shows shuffle, repeat and **Open app**. The device button picks where the sound plays (speakers, headphones, a display).
+- The **···** button shows shuffle, repeat and **Open app**. The device button picks where the sound plays (speakers, headphones, a display).
 - Optional high-resolution artwork (2000 × 2000) from the iTunes Search API, cached on disk.
 - An accent color taken from the artwork tints the visualizer in the wings.
 - **Song changes.** When a new song starts, the notch grows for a moment with its title and artist. With Build mode on, a flash in the album's color crosses the outline from the side where the artwork appears.

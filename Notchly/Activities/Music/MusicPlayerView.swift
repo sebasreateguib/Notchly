@@ -137,9 +137,11 @@ struct MusicPlayerView: View {
     /// Cinco columnas parejas: opciones, anterior, play/pausa, siguiente y salida.
     private func controls(_ nowPlaying: NowPlaying) -> some View {
         HStack(spacing: 0) {
-            ControlButton(symbol: "list.bullet", size: 16, weight: .semibold, dimmed: panel != .options) {
+            ControlButton(symbol: "ellipsis", size: 16, weight: .semibold, dimmed: panel != .options) {
                 show(panel == .options ? nil : .options)
             }
+            .accessibilityLabel("More actions")
+            .help("More actions")
             ControlButton(symbol: "backward.fill", size: 22) { music.previous() }
                 .disabled(!nowPlaying.supports(.previousTrack))
             ControlButton(symbol: nowPlaying.isPlaying ? "pause.fill" : "play.fill", size: 34) {
