@@ -72,7 +72,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - **Quiet when locked.** Nothing plays while your Mac is locked or the display is asleep, and the brightness macOS raises by itself when you open the lid doesn't click.
 
 ### Lock screen
-- While music is playing, locking your Mac shows the artwork full screen with playback controls. The art, animated or static, is shown whole as a square as tall as the screen, with its colors blending out to the sides.
+- While music is playing, locking your Mac shows the artwork full screen with playback controls. The art, animated or static, is shown whole as a square as tall as the screen, and continues to the sides as a mirror image that gets blurrier toward the edges. With animated artwork, the sides move with the video.
 - **Animated artwork.** The looping video Apple Music has for some albums plays on the lock screen (needs high-resolution artwork).
 - **Lyrics.** Synced lyrics in a column on the right, highlighting the line (and word) being sung, like Apple Music. They come from [LRCLIB](https://lrclib.net); not every song has them.
 - Press a key or click to shrink it to a mini player and get to the login field. The artwork shrinks into the mini player, and grows back when you click it. With lyrics shown, the artwork, clock and player move to the left to make room for them.

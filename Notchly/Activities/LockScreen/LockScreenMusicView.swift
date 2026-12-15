@@ -9,8 +9,8 @@ import SwiftUI
 /// más suave: la carátula se despega de la miniatura por encima del reproductor, crece con los bordes
 /// difuminados y el fondo se llena antes que ella, para que no se vea un cuadrado haciendo zoom.
 ///
-/// La carátula, estática o en video, va cuadrada y del alto de la pantalla, con los lados fundidos sobre
-/// un fondo de sus mismos colores. Con la letra a la vista (a la derecha), ella, el reloj y el reproductor
+/// La carátula, estática o en video, va cuadrada y del alto de la pantalla; a los lados sigue en espejo,
+/// cada vez más borrosa (ArtworkSides). Con la letra a la vista (a la derecha), ella, el reloj y el reproductor
 /// se corren a la izquierda.
 struct LockScreenMusicView: View {
     let music: MusicService
@@ -205,7 +205,9 @@ struct LockScreenMusicView: View {
         let videoOpacity = min(1, (1 - clamped) / 0.35)
         let isVideoShown = mountsVideo && videoURL != nil && readyVideoURL == videoURL
         let radius = LockScreenMiniPlayerView.artworkCornerRadius * clamped
-        // Los lados fundidos de la carátula se van cerrando hasta ser un cuadrado nítido.
+        // Los lados en espejo entran al final del crecimiento, cuando la carátula ya casi llena la pantalla.
+        let sides = smoothstep((1 - clamped - 0.55) / 0.45)
+        // Las orillas fundidas de la carátula se van cerrando hasta ser un cuadrado nítido.
         let edge = clamped
         // Pegada a la izquierda, ese lado ya no se funde: ahí termina la pantalla.
         let leadingEdge = min(1, max(clamped, lyricsShift))
@@ -232,8 +234,16 @@ struct LockScreenMusicView: View {
                         .clipped()
                         .opacity(backdrop)
 
+                    ArtworkSidesView(artwork: artwork, frame: artFrame)
+                        .mask {
+                            LinearGradient(stops: SoftEdge.stops(feather), startPoint: .top, endPoint: .bottom)
+                                .frame(height: artFrame.height)
+                                .position(x: size.width / 2, y: artFrame.midY)
+                        }
+                        .opacity(sides)
+
                     // Carátula completa, sin recortar: cuadrada y del alto de la pantalla.
-                    // Los lados se funden con el fondo para que no se vea el borde del cuadrado.
+                    // Las orillas se funden con los lados para que no se vea el borde del cuadrado.
                     Image(nsImage: artwork)
                         .interpolation(.high)
                         .resizable()
@@ -241,12 +251,9 @@ struct LockScreenMusicView: View {
                         .frame(width: artFrame.width, height: artFrame.height)
                         .mask {
                             LinearGradient(
-                                stops: [
-                                    .init(color: .black.opacity(leadingEdge), location: 0),
-                                    .init(color: .black, location: 0.14),
-                                    .init(color: .black, location: 0.86),
-                                    .init(color: .black.opacity(edge), location: 1),
-                                ],
+                                stops: ArtworkSides.blendStops(leading: leadingEdge, trailing: edge).map {
+                                    .init(color: .black.opacity($0.alpha), location: $0.location)
+                                },
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -271,10 +278,11 @@ struct LockScreenMusicView: View {
             }
 
             // Si el álbum tiene carátula animada, el video ocupa el lugar de la estática, con sus mismas
-            // medidas y lados fundidos. Entra encima cuando está listo.
+            // medidas y sus propios lados en espejo, que se mueven con él. Entra encima cuando está listo.
             if mountsVideo, let url = videoURL {
                 LoopingVideoView(url: url, isPlaying: !isScreenAsleep, cornerRadius: radius, feather: feather,
-                                 sideOpacity: (leadingEdge, edge), onReady: { readyVideoURL = url })
+                                 edgeOpacity: (leadingEdge, edge), sidesOpacity: sides,
+                                 onReady: { readyVideoURL = url })
                     .id(url)
                     .frame(width: artFrame.width, height: artFrame.height)
                     .position(x: artFrame.midX, y: artFrame.midY)
