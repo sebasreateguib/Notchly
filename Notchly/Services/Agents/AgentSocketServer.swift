@@ -27,6 +27,8 @@ final class AgentSocketServer: @unchecked Sendable {
     private let onMessage: @Sendable (Data, AgentReply) -> Void
     private let queue = DispatchQueue(label: "com.notchly.agents.socket")
     private var listener: Int32 = -1
+    /// El archivo que creó esta copia de la app (ver `stop`).
+    private var ownInode: ino_t?
     private var acceptSource: DispatchSourceRead?
     private let log = Logger(subsystem: "com.notchly.Notchly", category: "AgentSocket")
 
@@ -45,8 +47,17 @@ final class AgentSocketServer: @unchecked Sendable {
             acceptSource = nil
             if listener >= 0 { close(listener) }
             listener = -1
-            unlink(path)
+            // Al relanzar, la copia nueva puede haber creado ya su socket en esta misma ruta: si se
+            // borrara, se quedaría sin recibir eventos y los agentes parecerían trabajar para siempre.
+            if let ownInode, inode() == ownInode { unlink(path) }
+            ownInode = nil
         }
+    }
+
+    /// El número del archivo que hay ahora en la ruta: cambia si otra copia lo reemplazó.
+    private func inode() -> ino_t? {
+        var info = stat()
+        return lstat(path, &info) == 0 ? info.st_ino : nil
     }
 
     private func open() {
@@ -76,6 +87,7 @@ final class AgentSocketServer: @unchecked Sendable {
         chmod(path, 0o600)
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         listener = fd
+        ownInode = inode()
 
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in self?.acceptClients() }
