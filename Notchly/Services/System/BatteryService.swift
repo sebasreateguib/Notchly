@@ -1,8 +1,8 @@
 import Foundation
 import IOKit.ps
 
-/// Avisa cuando conectas el cargador, cuando la carga baja del umbral (Ajustes, 20 % de fábrica),
-/// cuando termina de cargar y cuando se activa el modo de bajo consumo.
+/// Avisa cuando conectas el cargador, cuando la carga baja del umbral (Ajustes, 20 % de fábrica) y otra
+/// vez al 10 %, cuando termina de cargar y cuando se activa el modo de bajo consumo.
 ///
 /// macOS avisa con `IOPSNotificationCreateRunLoopSource` cada vez que cambia la batería, también el
 /// porcentaje mientras carga. Solo cuenta el paso de batería a corriente: al arrancar, aunque ya
@@ -11,8 +11,8 @@ import IOKit.ps
 final class BatteryService {
     /// Conectaste el cargador. La carga va de 0 a 1.
     var onPluggedIn: ((Float) -> Void)?
-    /// La carga bajó al umbral (`lowThreshold`) sin cargador. Una vez por bajada: no vuelve a avisar
-    /// hasta que la carga suba por encima del umbral. La carga va de 0 a 1.
+    /// La carga bajó al umbral (`lowThreshold`) o al 10 % sin cargador, o ya estaba así al arrancar. Una
+    /// vez por nivel y por bajada (ver `LowBatteryAlerts`). La carga va de 0 a 1.
     var onLowBattery: ((Float) -> Void)?
     /// Se activó el modo de bajo consumo. Recibe la carga actual.
     var onLowPowerEnabled: ((Float) -> Void)?
@@ -26,8 +26,9 @@ final class BatteryService {
     private var source: CFRunLoopSource?
     /// `nil` hasta la primera lectura: esa no cuenta como un cambio.
     private var wasOnAC: Bool?
-    /// Ya se avisó (o ya estaba baja al arrancar) en esta bajada. `nil` hasta la primera lectura.
-    private var lowAlerted: Bool?
+    private var lowAlerts = LowBatteryAlerts()
+    /// El aviso de que ya estaba baja al arrancar, que espera a que el notch esté en su sitio.
+    private var startupAlert: Task<Void, Never>?
     /// Ya se avisó (o ya estaba llena al arrancar) en esta carga. `nil` hasta la primera lectura.
     private var fullAlerted: Bool?
     private var lowPowerObserver: NSObjectProtocol?
@@ -55,7 +56,9 @@ final class BatteryService {
         }
         source = nil
         wasOnAC = nil
-        lowAlerted = nil
+        lowAlerts = LowBatteryAlerts()
+        startupAlert?.cancel()
+        startupAlert = nil
         fullAlerted = nil
         if let lowPowerObserver { NotificationCenter.default.removeObserver(lowPowerObserver) }
         lowPowerObserver = nil
@@ -66,15 +69,12 @@ final class BatteryService {
         let was = wasOnAC
         wasOnAC = reading.onAC
 
-        // Carga baja: se arma al subir del umbral, se dispara al bajar de él sin cargador.
-        let isLow = reading.fraction <= Self.lowThreshold
-        if lowAlerted == nil {
-            lowAlerted = isLow  // al arrancar, aunque ya esté baja, no cuenta
-        } else if !isLow {
-            lowAlerted = false
-        } else if !reading.onAC, lowAlerted == false {
-            lowAlerted = true
-            onLowBattery?(reading.fraction)
+        if lowAlerts.update(fraction: reading.fraction, onAC: reading.onAC, threshold: Self.lowThreshold) {
+            if was == nil {
+                alertAfterLaunch()
+            } else {
+                onLowBattery?(reading.fraction)
+            }
         }
 
         // Carga completa: se arma al desconectar o al bajar del 95 %, se dispara al llegar al 100 %
@@ -90,6 +90,15 @@ final class BatteryService {
 
         guard was == false, reading.onAC else { return }
         onPluggedIn?(reading.fraction)
+    }
+
+    /// Vuelve a leer al terminar la espera: puede que ya hayas conectado el cargador.
+    private func alertAfterLaunch() {
+        startupAlert = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, let reading = Self.read(), !reading.onAC else { return }
+            self.onLowBattery?(reading.fraction)
+        }
     }
 
     private func lowPowerChanged() {
@@ -128,6 +137,25 @@ final class BatteryService {
             return Reading(onAC: onAC, fraction: Float(min(1, max(0, current / maxCapacity))))
         }
         return nil
+    }
+}
+
+/// Cuándo toca avisar de la batería baja: al cruzar el umbral y otra vez al 10 %. Cada nivel avisa una
+/// vez por bajada y se vuelve a armar cuando la carga sube por encima de él.
+struct LowBatteryAlerts {
+    static let critical: Float = 0.10
+    /// Cuántos niveles ya avisaron en esta bajada.
+    private var alerted = 0
+
+    /// `true` si toca avisar. Con el cargador puesto no avisa; si sigue baja al quitarlo, sí.
+    mutating func update(fraction: Float, onAC: Bool, threshold: Float) -> Bool {
+        // Con el umbral en 10 % o menos no hay segundo aviso.
+        let levels = threshold > Self.critical ? [threshold, Self.critical] : [threshold]
+        let reached = levels.count { fraction <= $0 }
+        if reached < alerted { alerted = reached }
+        guard !onAC, reached > alerted else { return false }
+        alerted = reached
+        return true
     }
 }
 

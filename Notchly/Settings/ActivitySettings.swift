@@ -27,7 +27,7 @@ struct ActivitySettings: View {
             Section("Low battery") {
                 Toggle(isOn: $batteryAlerts) {
                     Text("Battery warnings")
-                    Text("The notch warns you when the battery drops below the threshold and when Low Power Mode turns on.")
+                    Text("The notch warns you when the battery drops below the threshold, again at 10 %, and when Low Power Mode turns on.")
                 }
                 StyleTiles(selection: $lowStyle, styles: BatteryAlertStyle.allCases, name: \.name) { style in
                     ActivityNotchPreview(island: .battery(BatteryNotice(kind: .low, fraction: Float(threshold) / 100,
