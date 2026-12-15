@@ -49,7 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let faceID = FaceIDController(
             present: { [weak notch] presentation in notch?.showFaceID(presentation) },
-            onScanStart: { [weak lockScreen] in lockScreen?.shrinkForFaceID() })
+            onScanStart: { [weak lockScreen] in lockScreen?.shrinkForFaceID() },
+            isArtworkExpanded: { [weak lockScreen] in lockScreen?.isArtworkExpanded ?? false },
+            onReadyChanged: { [weak lockScreen] ready in lockScreen?.isFaceIDReady = ready })
+        lockScreen.onFaceID = { [weak faceID] in faceID?.activate() }
         faceID.start()
         faceIDController = faceID
 

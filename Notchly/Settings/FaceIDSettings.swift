@@ -18,7 +18,7 @@ struct FaceIDSettingsSection: View {
         Section {
             Toggle(isOn: $enabled) {
                 Text("Face ID")
-                Text("A Face ID button at the bottom of the lock screen. Tap it and the camera looks for your face; if it's you, Notchly types your password for you. It never starts on its own.")
+                Text("A Face ID button on the lock screen, below the notch or in the corner of the full-screen artwork. Tap it and the camera looks for your face; if it's you, Notchly types your password for you. It never starts on its own.")
             }
             .disabled(!isSetUp)
             LabeledContent {
@@ -231,7 +231,7 @@ private struct FaceIDSetupSheet: View {
                 .foregroundStyle(.green)
             Text("Face ID is ready")
                 .font(.title2.weight(.semibold))
-            Text("Lock your Mac and tap Face ID at the bottom of the screen. If it doesn't recognize you in some light, set it up again there.")
+            Text("Lock your Mac and tap Face ID. If it doesn't recognize you in some light, set it up again there.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

@@ -6,7 +6,8 @@ import os
 // DynamicNotch (GPL-3.0), de jackson-storm: https://github.com/jackson-storm/DynamicNotch. Allí basta
 // con cualquier cara que mire la cámara; aquí tiene que ser la tuya (FaceTemplate).
 
-/// Face ID en la pantalla bloqueada. No se activa solo: colgando del notch hay un botón «Face ID» y, al
+/// Face ID en la pantalla bloqueada. No se activa solo: colgando del notch hay un botón «Face ID» (con la
+/// carátula a pantalla completa, donde taparía el reloj, está en su esquina de abajo a la izquierda) y, al
 /// tocarlo, la cámara busca tu cara. Si es la tuya (y parpadeas, si así lo pediste en Ajustes),
 /// escribe tu contraseña en el campo de macOS y aprieta Return.
 ///
@@ -20,6 +21,10 @@ final class FaceIDController {
     private let present: (FaceIDPresentation?) -> Void
     /// Empieza un escaneo: el reproductor a pantalla completa se reduce, para que se vea el notch.
     private let onScanStart: () -> Void
+    /// La carátula a pantalla completa está a la vista: ella muestra el botón y el del notch se esconde.
+    private let isArtworkExpanded: () -> Bool
+    /// Si se puede empezar un escaneo (para el botón de la carátula).
+    private let onReadyChanged: (Bool) -> Void
 
     private let lockMonitor = ScreenLockMonitor()
     private let scanner = FaceScanner()
@@ -62,9 +67,12 @@ final class FaceIDController {
     /// Entre el notch y el botón.
     private static let buttonGap: CGFloat = 10
 
-    init(present: @escaping (FaceIDPresentation?) -> Void, onScanStart: @escaping () -> Void) {
+    init(present: @escaping (FaceIDPresentation?) -> Void, onScanStart: @escaping () -> Void,
+         isArtworkExpanded: @escaping () -> Bool, onReadyChanged: @escaping (Bool) -> Void) {
         self.present = present
         self.onScanStart = onScanStart
+        self.isArtworkExpanded = isArtworkExpanded
+        self.onReadyChanged = onReadyChanged
     }
 
     func start() {
@@ -138,7 +146,7 @@ final class FaceIDController {
 
     // MARK: - Escaneo
 
-    private func activate() {
+    func activate() {
         guard phase == .locked || phase == .failed, failures < Self.maxFailures, isAvailable,
               lockMonitor.isLocked else { return }
         guard let template = template ?? FaceIDVault.template() else {
@@ -247,8 +255,10 @@ final class FaceIDController {
 
     // MARK: - Botón
 
-    private func setButtonVisible(_ visible: Bool) {
-        if visible {
+    /// `ready`: se puede empezar un escaneo. El botón sale en la carátula o colgando del notch, no en los dos.
+    private func setButtonVisible(_ ready: Bool) {
+        onReadyChanged(ready)
+        if ready, !isArtworkExpanded() {
             let panel = self.panel ?? makePanel()
             guard let screen = Self.screen() else { return }
             let frame = Self.buttonFrame(on: screen)

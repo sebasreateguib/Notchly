@@ -22,9 +22,12 @@ struct LockScreenMusicView: View {
     let miniBottom: CGFloat
     let transition: LockScreenTransition
     let isPreview: Bool
+    /// Face ID está listo para escanear: su botón va encima del de mostrar el login. (Colgando del notch,
+    /// como sin la carátula, taparía el reloj; ver FaceIDController.)
+    let showsFaceID: Bool
+    let onFaceID: () -> Void
     let onDismiss: () -> Void
 
-    @State private var hoveringDismiss = false
     @AppStorage(NotchSettings.motionArtworkKey) private var motionArtwork = NotchSettings.motionArtworkDefault
     @AppStorage(NotchSettings.lockScreenLyricsKey) private var lyricsEnabled = NotchSettings.lockScreenLyricsDefault
     @AppStorage(NotchSettings.lockScreenLyricsShownKey) private var lyricsShown = NotchSettings.lockScreenLyricsShownDefault
@@ -133,10 +136,17 @@ struct LockScreenMusicView: View {
                                opacity: 1 - smoothstep(growth / 0.3))
             }
             .overlay(alignment: .bottomLeading) {
-                dismissButton
-                    .padding(.leading, 32)
-                    .padding(.bottom, 28)
-                    .opacity(chrome)
+                VStack(alignment: .leading, spacing: 12) {
+                    if showsFaceID {
+                        LockCornerButton(symbol: "faceid", label: "Face ID", action: onFaceID)
+                            .transition(.opacity)
+                    }
+                    dismissButton
+                }
+                .animation(.easeInOut(duration: 0.25), value: showsFaceID)
+                .padding(.leading, 32)
+                .padding(.bottom, 28)
+                .opacity(chrome)
             }
             .overlay(alignment: .bottomTrailing) {
                 if hasLyrics {
@@ -413,17 +423,30 @@ struct LockScreenMusicView: View {
     // MARK: - Botón para revelar el login de macOS
 
     private var dismissButton: some View {
-        Button(action: onDismiss) {
+        LockCornerButton(symbol: isPreview ? "xmark" : "laptopcomputer",
+                         label: isPreview ? "Close preview" : "Show login", action: onDismiss)
+    }
+}
+
+/// Un botón redondo de la esquina de abajo a la izquierda; con el puntero encima dice qué hace.
+private struct LockCornerButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: isPreview ? "xmark" : "laptopcomputer")
+                Image(systemName: symbol)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white.opacity(0.92))
                     .frame(width: 40, height: 40)
                     .background(.ultraThinMaterial, in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.24), lineWidth: 0.75))
 
-                if hoveringDismiss {
-                    Text(isPreview ? "Close preview" : "Show login")
+                if isHovering {
+                    Text(label)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white.opacity(0.9))
                         .padding(.horizontal, 10)
@@ -436,8 +459,9 @@ struct LockScreenMusicView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LockPressStyle())
+        .accessibilityLabel(label)
         .onHover { hovering in
-            withAnimation(.smooth(duration: 0.18)) { hoveringDismiss = hovering }
+            withAnimation(.smooth(duration: 0.18)) { isHovering = hovering }
         }
     }
 }

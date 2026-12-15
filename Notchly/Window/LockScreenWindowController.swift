@@ -32,6 +32,15 @@ final class LockScreenWindowController {
     private var levelHideGeneration = 0
     private let onVisibilityChanged: (Bool) -> Void
 
+    /// Tocaron el botón de Face ID de la carátula a pantalla completa.
+    var onFaceID: (() -> Void)?
+    /// Face ID está listo para escanear (lo dice FaceIDController): la carátula muestra su botón.
+    var isFaceIDReady = false {
+        didSet { if isFaceIDReady != oldValue { updateRootView() } }
+    }
+    /// La carátula a pantalla completa está a la vista, o entrando o saliendo.
+    var isArtworkExpanded: Bool { isVisible || mode == .expanded }
+
     private var lockSpace: NotchSpace?
     private var panel: LockScreenPanel?
     private var isVisible = false
@@ -379,10 +388,11 @@ final class LockScreenWindowController {
             mountsVideo: !lockMonitor.isScreenAsleep && (isVisible || mode == .mini),
             miniBottom: Self.miniBottom(),
             transition: transition,
-            isPreview: isPreviewing
-        ) { [weak self] in
-            self?.dismissFromUser(remember: true)
-        }
+            isPreview: isPreviewing,
+            showsFaceID: isFaceIDReady,
+            onFaceID: { [weak self] in self?.onFaceID?() },
+            onDismiss: { [weak self] in self?.dismissFromUser(remember: true) }
+        )
     }
 
     private func updateRootView() {
@@ -782,7 +792,6 @@ final class LockScreenWindowController {
         collapsedWatchTask = nil
     }
 
-    /// `remember`: lo redujiste con un clic, así que el próximo bloqueo también empieza reducido.
     /// Face ID empezó a escanear: la carátula a pantalla completa se reduce al mini para que se vea
     /// el notch, igual que con una tecla.
     func shrinkForFaceID() {
@@ -793,6 +802,7 @@ final class LockScreenWindowController {
     private func dismissFromUser(remember: Bool) {
         if isPreviewing {
             isPreviewing = false
+    /// `remember`: lo redujiste con un clic, así que el próximo bloqueo también empieza reducido.
         } else {
             isDismissedForCurrentLock = true
             if remember { NotchSettings.lockScreenStartsMini = true }
