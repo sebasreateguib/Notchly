@@ -393,7 +393,7 @@ private struct EdgeGlowView: View {
 
     var body: some View {
         let palette = glow.isMascot
-            ? LevelGlowView.palette(.volume, capsOn: false, muted: false)
+            ? LightFlow.teamPalette
             : glow.palette ?? LightFlow.tones(of: glow.color)
         ZStack {
             LevelSmokeView(screenWidth: width, notch: notch, radii: radii, progress: 1, color: palette[1])
@@ -488,6 +488,9 @@ enum LightFlow {
                               startPoint: UnitPoint(x: start, y: 0),
                               endPoint: UnitPoint(x: start + 2 * band, y: 0))
     }
+
+    /// Los azules de Notchly, para agentes de varios proveedores a la vez: los del volumen.
+    static var teamPalette: [Color] { LevelGlowView.palette(.volume, capsOn: false, muted: false) }
 
     /// Los tonos del color de un agente: él mismo y sus vecinos en el círculo cromático, como los
     /// tonos del volumen (celeste, azul, índigo) o del brillo (amarillo, naranja, rosa). Un color sin

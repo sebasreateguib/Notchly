@@ -6,15 +6,12 @@ import SwiftUI
 /// |---|---|---|
 /// | Solo música | carátula | visualizador |
 /// | Agente trabajando (con o sin música) | icono del agente (con varios proveedores, sus logos se turnan) | indicador animado (con varios proveedores, un anillo con un tramo por agente) |
-/// | Agentes que terminaron, sin abrir todavía | icono del último | cuántos son (verde; rojo si alguno falló) |
+/// | Agentes que terminaron, sin abrir todavía | icono del último (la carátula sigue fuera hasta que los veas) | cuántos son (verde; rojo si alguno falló) |
 ///
 /// Con un agente trabajando y avisos sin ver, la derecha sigue igual y el aviso es un
 /// puntito verde en el icono de la izquierda.
 ///
-/// Con un agente trabajando, el agente toma las dos alas aunque suene
-/// música (salvo un momento al cambiar de canción: la carátula y el visualizador toman las dos alas);
-/// cuando termina, vuelven la carátula y el visualizador. Con varios agentes de un mismo
-/// proveedor, cuántos son va en una bolita aparte, fuera del notch (NotchContainerView).
+/// Mientras los agentes ocupan las alas (trabajando o con avisos sin ver), la carátula va fuera a la izquierda (NotchContainerView).
 struct NotchPeekView: View {
     let music: MusicService
     let agents: AgentSessionStore
@@ -26,8 +23,6 @@ struct NotchPeekView: View {
     var wingWidth: CGFloat = NotchGeometry.peekWingWidth
     /// Un aviso con light mode: ocupa las alas con su texto (NoticeWings).
     var showsNotice = false
-    /// Cambió la canción: con un agente en las alas, la carátula ocupa un momento el ala izquierda.
-    var showsTrackArtwork = false
 
     var body: some View {
         ZStack {
@@ -55,9 +50,6 @@ struct NotchPeekView: View {
             Group {
                 if let level {
                     LevelSymbol(level: level)
-                } else if showsTrackArtwork, music.showsLiveActivity, agent != nil || latest != nil {
-                    ArtworkView(image: music.artwork, cornerRadius: 5)
-                        .frame(width: 20, height: 20)
                 } else if let agent {
                     Group {
                         if agents.isMixedTeam {
@@ -75,6 +67,7 @@ struct NotchPeekView: View {
                             }
                         }
                 } else if let latest {
+                    // Aunque suene música: la carátula espera en su islita hasta que veas el aviso.
                     AgentGlyph(agent: latest.agent, state: latest.failed ? .error : .done, size: 18)
                         .frame(width: 20, height: 20)
                         .frame(width: 32)
@@ -114,11 +107,6 @@ struct NotchPeekView: View {
                         .lineLimit(1)
                         .fixedSize()
                         .frame(width: 44)
-                } else if showsTrackArtwork, music.showsLiveActivity, agent != nil || latest != nil {
-                    // Cambió la canción: igual que la carátula toma el ala izquierda, el visualizador toma
-                    // la derecha y el loader del agente se va un momento.
-                    MusicVisualizer(isPlaying: music.nowPlaying?.isPlaying == true, color: music.accentColor)
-                        .frame(width: MusicVisualizer.width, height: 14)
                 } else if agent != nil, agents.isMixedTeam {
                     // Con varios proveedores, el anillo toma el lugar del indicador.
                     AgentRing(sessions: active)
@@ -138,7 +126,6 @@ struct NotchPeekView: View {
         .padding(.horizontal, wide ? 4 : (wingWidth - 20) / 2)
         .animation(.smooth(duration: 0.3), value: agents.isActive)
         .animation(.smooth(duration: 0.3), value: agents.isMixedTeam)
-        .animation(.smooth(duration: 0.3), value: showsTrackArtwork)
         .animation(.smooth(duration: 0.3), value: finished)
         .animation(.smooth(duration: 0.3), value: active.map(\.id))
         .animation(.smooth(duration: 0.2), value: level)

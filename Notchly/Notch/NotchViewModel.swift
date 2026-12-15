@@ -901,6 +901,7 @@ final class NotchViewModel {
             tab = newTab
             if newTab != .agents { agentsExpandedSize = nil }
         }
+        if newTab == .agents, state == .open { markFinishesSeen() }
     }
 
     /// Pasa a la pestaña de al lado (1: siguiente, -1: anterior).
@@ -956,6 +957,12 @@ final class NotchViewModel {
             guard let session = agents.sessions[notice.sessionID] else { return true }
             return !session.state.isWorking && session.state != .waiting
         }
+    }
+
+    /// Estás viendo el área de agentes: se muestra el último que terminó y los avisos ya se vieron.
+    private func markFinishesSeen() {
+        if let latest = unseenFinishes.last, !isOpenedByAlert { agents.focus(latest.sessionID) }
+        finishNotices.removeAll()
     }
 
     /// El notch se abrió solo por un aviso, no porque pasaste el cursor.
@@ -1137,6 +1144,13 @@ final class NotchViewModel {
         hoverChanged(inside)
     }
 
+    /// La carátula abre Música aunque el hover sobre el notch abriría Agentes.
+    func openMusic() {
+        pending?.cancel()
+        select(.music)
+        pending = Task { await open() }
+    }
+
     func hoverChanged(_ hovering: Bool) {
         pending?.cancel()
         if hovering {
@@ -1195,9 +1209,6 @@ final class NotchViewModel {
     func open() async {
         guard state == .closed else { return }
         peekTask?.cancel()
-        // Lo abriste tú con un agente recién terminado: se muestra ese agente y el aviso ya se vio.
-        if let latest = unseenFinishes.last, !isOpenedByAlert { agents.focus(latest.sessionID) }
-        finishNotices.removeAll()
         // La tarjeta de la descarga ya cumplió: al cerrar no vuelve.
         cardTask?.cancel()
         // Pasaste el cursor por la tarjeta del límite: se abre en el área de agentes, con el uso.
@@ -1206,6 +1217,8 @@ final class NotchViewModel {
             tabDirection = tab.rawValue < NotchTab.agents.rawValue ? 1 : -1
             tab = .agents
         }
+        // En otra área (tocaste la carátula, por ejemplo) los avisos siguen sin ver.
+        if tab == .agents { markFinishesSeen() }
         transition += 1
         let current = transition
         // El contenido de las alas se va primero; la forma crece vacía.
