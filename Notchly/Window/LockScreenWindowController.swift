@@ -55,13 +55,9 @@ final class LockScreenWindowController {
     private var morphGeneration = 0
     private let transition = LockScreenTransition()
     private var mode = Mode.hidden
-    /// Para expandir. Arranca despacio y frena largo: moviendo algo tan grande, un resorte se siente como
-    /// un golpe.
-    private static let expandAnimation = Animation.timingCurve(0.42, 0, 0.16, 1, duration: 0.8)
-    private static let expandDuration = Duration.milliseconds(800)
-    /// Para reducir: más rápida y sale casi de inmediato, porque ya quieres llegar al login.
-    private static let collapseAnimation = Animation.timingCurve(0.3, 0, 0.15, 1, duration: 0.45)
-    private static let collapseDuration = Duration.milliseconds(450)
+    /// El mismo ritmo de la carátula en ambos sentidos, sin cambiar el fundido entre ventanas.
+    private static let morphDuration: TimeInterval = 0.45
+    private static let morphAnimation = Animation.timingCurve(0.3, 0, 0.15, 1, duration: morphDuration)
     /// El cruce entre la ventana grande y el mini, cuando se ven iguales.
     private static let handoffDuration: TimeInterval = 0.22
     /// El overlay está reducido al mini en este bloqueo.
@@ -310,11 +306,11 @@ final class LockScreenWindowController {
         let generation = morphGeneration
         removePreviewEscMonitor()
         stopInputWatch()
-        withAnimation(Self.collapseAnimation) {
+        withAnimation(Self.morphAnimation) {
             transition.progress = 1
         }
         Task { [weak self] in
-            try? await Task.sleep(for: Self.collapseDuration)
+            try? await Task.sleep(for: .seconds(Self.morphDuration))
             guard let self, self.morphGeneration == generation else { return }
             self.showMini(duration: Self.handoffDuration) { [weak self] in
                 guard let self, self.morphGeneration == generation else { return }
@@ -358,10 +354,10 @@ final class LockScreenWindowController {
             panel.alphaValue = 1
             self.hideMini(duration: Self.handoffDuration)
             self.updateRootView()
-            withAnimation(Self.expandAnimation) {
+            withAnimation(Self.morphAnimation) {
                 self.transition.progress = 0
             }
-            try? await Task.sleep(for: Self.expandDuration)
+            try? await Task.sleep(for: .seconds(Self.morphDuration))
             guard self.morphGeneration == generation else { return }
             self.morph = .none
         }

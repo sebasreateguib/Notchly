@@ -5,8 +5,8 @@ import SwiftUI
 /// (LockScreenMiniPlayerView), sin su carátula chica (sin robar el foco del teclado).
 ///
 /// Al reducirse (`transition.progress` de 0 a 1) la carátula o el video se encoge hasta la miniatura del
-/// mini reproductor, el reproductor sube a su lugar y lo demás se desvanece. Al expandir, al revés, pero
-/// más suave: la carátula se despega de la miniatura por encima del reproductor, crece con los bordes
+/// mini reproductor, el reproductor sube a su lugar y lo demás se desvanece. Al expandir, al revés:
+/// la carátula se despega de la miniatura por encima del reproductor, crece con los bordes
 /// difuminados y el fondo se llena antes que ella, para que no se vea un cuadrado haciendo zoom.
 ///
 /// La carátula, estática o en video, va cuadrada y del alto de la pantalla; a los lados sigue en espejo,
