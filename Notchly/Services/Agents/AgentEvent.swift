@@ -19,6 +19,7 @@ struct AgentEvent: Decodable, Sendable {
     let cwd: String?
     let transcriptPath: String?
     let toolName: String?
+    let toolCallID: String?
     let toolInput: [String: JSONValue]?
     let toolResponse: JSONValue?
     /// `UserPromptSubmit`: lo que le escribiste.
@@ -53,6 +54,7 @@ struct AgentEvent: Decodable, Sendable {
         case hookEventName = "hook_event_name"
         case cwd
         case transcriptPath = "transcript_path"
+        case toolCallID = "tool_call_id"
         case toolName = "tool_name"
         case toolInput = "tool_input"
         case toolResponse = "tool_response"
@@ -104,6 +106,7 @@ struct AgentEvent: Decodable, Sendable {
         let roots = try? container.decodeIfPresent([String].self, forKey: .workspaceRoots)
         cwd = (try? container.decodeIfPresent(String.self, forKey: .cwd)) ?? roots?.first
         transcriptPath = try? container.decodeIfPresent(String.self, forKey: .transcriptPath)
+        toolCallID = try? container.decodeIfPresent(String.self, forKey: .toolCallID)
         let tool = try? container.decodeIfPresent(String.self, forKey: .toolName)
         var input = try? container.decodeIfPresent([String: JSONValue].self, forKey: .toolInput)
         toolResponse = (try? container.decodeIfPresent(JSONValue.self, forKey: .toolResponse))
@@ -500,6 +503,7 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
     case codex
     case cursor
     case copilot
+    case omp
     case opencode
     case antigravity
 
@@ -509,6 +513,7 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
         case .codex: "Codex"
         case .cursor: "Cursor"
         case .copilot: "Copilot"
+        case .omp: "OMP"
         case .opencode: "OpenCode"
         case .antigravity: "Antigravity"
         }
@@ -520,9 +525,22 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
         case .claude: AgentSession.claudeOrange
         case .codex: Color(red: 0.48, green: 0.62, blue: 1)
         case .cursor, .opencode: Color(white: 0.92)
+        case .omp: Color(red: 0.65, green: 0.37, blue: 0.93)  // el violeta del medio de su logo
         case .copilot: Color(red: 0.72, green: 0.55, blue: 1)
         case .antigravity: Color(red: 0.45, green: 0.65, blue: 1)
         }
+    }
+
+    /// Los colores de su luz en Build mode, si su logo tiene varios; `nil`: los tonos de `color`
+    /// (ver `LightFlow.tones`). El de OMP va de rosa a violeta, azul y celeste, y vuelve por los mismos
+    /// para que el primero y el último sean iguales y la luz fluya sin cortes.
+    var lightPalette: [Color]? {
+        guard self == .omp else { return nil }
+        let pink = Color(red: 0.973, green: 0.31, blue: 0.8)      // #F84FCC
+        let violet = Color(red: 0.616, green: 0.376, blue: 0.941) // #9D60F0
+        let blue = Color(red: 0.357, green: 0.569, blue: 0.933)   // #5B91EE
+        let cyan = Color(red: 0.161, green: 0.729, blue: 0.91)    // #29BAE8
+        return [pink, violet, blue, cyan, blue, violet, pink]
     }
 
     /// El color de la explosión al terminar. El de Claude es más vivo que su color de acento: ese

@@ -143,6 +143,8 @@ struct NotchEdgeGlow: Equatable {
     /// su misma familia y tan intensos como las demás. Un azul solo, aunque sea el mismo, se ve menos
     /// vivo que un naranja (pesa menos a la vista), y por eso no sale de `LightFlow.tones`.
     var isMascot = false
+    /// Los colores del logo del agente, si tiene varios (ver `AgentKind.lightPalette`).
+    var palette: [Color]? = nil
 }
 
 // MARK: - Onda
@@ -392,7 +394,7 @@ private struct EdgeGlowView: View {
     var body: some View {
         let palette = glow.isMascot
             ? LevelGlowView.palette(.volume, capsOn: false, muted: false)
-            : LightFlow.tones(of: glow.color)
+            : glow.palette ?? LightFlow.tones(of: glow.color)
         ZStack {
             LevelSmokeView(screenWidth: width, notch: notch, radii: radii, progress: 1, color: palette[1])
             TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in

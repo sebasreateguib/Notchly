@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 170" width="192" height="170">
+  <!-- La π pixelada de Oh My Pi, con los colores de su terminal. Cada bloque se mete debajo del
+       siguiente, para que no queden rendijas entre ellos al achicarla. -->
+  <rect x="48" y="30" width="32" height="42" fill="#C359E1"/>
+  <rect x="64" y="30" width="16" height="42" fill="#BA5BE5"/>
+  <rect x="48" y="68" width="32" height="38" fill="#AA5EEB"/>
+  <rect x="64" y="68" width="16" height="38" fill="#A15FEF"/>
+  <rect x="48" y="102" width="32" height="34" fill="#5D4897"/>
+  <rect x="64" y="102" width="16" height="34" fill="#574E96"/>
+  <rect x="112" y="30" width="32" height="42" fill="#9E60EF"/>
+  <rect x="128" y="30" width="16" height="42" fill="#9562F3"/>
+  <rect x="112" y="68" width="32" height="38" fill="#7F71F2"/>
+  <rect x="128" y="68" width="16" height="38" fill="#727EF0"/>
+  <rect x="112" y="102" width="32" height="38" fill="#5B91EE"/>
+  <rect x="128" y="102" width="16" height="38" fill="#4D9CEC"/>
+  <rect x="112" y="136" width="32" height="34" fill="#34AFEA"/>
+  <rect x="128" y="136" width="16" height="34" fill="#29BAE8"/>
+  <rect x="0" y="0" width="192" height="34" fill="#F84FCC"/>
+  <rect x="16" y="0" width="176" height="34" fill="#EF50D0"/>
+  <rect x="32" y="0" width="160" height="34" fill="#E652D3"/>
+  <rect x="48" y="0" width="144" height="34" fill="#DC54D7"/>
+  <rect x="64" y="0" width="128" height="34" fill="#D356DB"/>
+  <rect x="80" y="0" width="112" height="34" fill="#CA58DE"/>
+  <rect x="96" y="0" width="96" height="34" fill="#C159E2"/>
+  <rect x="112" y="0" width="80" height="34" fill="#B85BE5"/>
+  <rect x="128" y="0" width="64" height="34" fill="#AF5DE9"/>
+  <rect x="144" y="0" width="48" height="34" fill="#A55FED"/>
+  <rect x="160" y="0" width="32" height="34" fill="#9D60F0"/>
+  <rect x="176" y="0" width="16" height="34" fill="#9362F4"/>
+</svg>

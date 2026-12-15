@@ -1076,7 +1076,7 @@ final class NotchViewModel {
             return NotchEdgeGlow(color: .yellow, pulses: true)
         }
         if mixed { return NotchEdgeGlow(color: NotchMascot.blue, pulses: false, isMascot: true) }
-        return NotchEdgeGlow(color: session.agent.color, pulses: false)
+        return NotchEdgeGlow(color: session.agent.color, pulses: false, palette: session.agent.lightPalette)
     }
 
     /// Al terminar una tarea: una onda en el color del agente (o el azul de Notchly, si había mascota). Si falló, en rojo.

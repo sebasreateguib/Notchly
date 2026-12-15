@@ -200,7 +200,7 @@ struct NotchContainerView: View {
         let count = bubbleCount
         let waits = model.agents.activeSessions.contains { $0.state == .waiting }
         // La bolita solo sale con un proveedor, así que todos comparten color.
-        let agentColor = (model.agents.activeSessions.first?.agent ?? .claude).color
+        let agent = model.agents.activeSessions.first?.agent ?? .claude
         return ZStack {
             if let count {
                 Text("\(min(count, 99))")
@@ -212,9 +212,9 @@ struct NotchContainerView: View {
                     .overlay {
                         // Con light mode, la luz del notch; sin él, un anillo plano, como la Dynamic Island.
                         if lightMode {
-                            BubbleRing(size: bubbleSize, color: agentColor)
+                            BubbleRing(size: bubbleSize, palette: agent.lightPalette ?? LightFlow.tones(of: agent.color))
                         } else {
-                            BubbleFlatRing(size: bubbleSize, color: agentColor)
+                            BubbleFlatRing(size: bubbleSize, color: agent.color)
                         }
                     }
                     .transition(.offset(x: -(bubbleSize + Self.bubbleGap))
@@ -420,7 +420,8 @@ private struct NotchTabBar: View {
 /// número quede sobre negro limpio.
 private struct BubbleRing: View {
     let size: CGFloat
-    let color: Color
+    /// El primer y el último color son iguales.
+    let palette: [Color]
 
     /// Cuánto se achica la línea del notch (su tubo mide 3,2 pt) para una bolita de ~23 pt.
     private static let scale: CGFloat = 0.5
@@ -430,7 +431,6 @@ private struct BubbleRing: View {
     private static let brightness: Double = 0.78
 
     var body: some View {
-        let palette = LightFlow.tones(of: color)
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             let turn = (time / LightFlow.period).truncatingRemainder(dividingBy: 1)

@@ -62,6 +62,7 @@ struct AgentStep: Identifiable, Equatable, Sendable {
     let tool: String
     let title: String
     var status: Status
+    var toolCallID: String? = nil
 }
 
 /// El archivo que está tocando, con las líneas agregadas y quitadas en esta tarea.
@@ -576,9 +577,11 @@ final class AgentSessionStore {
         case "PreToolUse" where event.toolName == "AskUserQuestion" && questions[event.sessionID] != nil:
             // Te espera en el notch. El mismo paso llega dos veces (el hook de siempre y el que espera,
             // en cualquier orden): se anota una vez, y avisa solo el que espera.
-            if !session.steps.contains(where: { $0.tool == "AskUserQuestion" && $0.status == .running }) {
-                appendStep(AgentStep(tool: "AskUserQuestion", title: Self.title(for: event), status: .running),
-                           to: &session)
+            if !session.steps.contains(where: {
+                $0.tool == "AskUserQuestion" && $0.status == .running && $0.toolCallID == event.toolCallID
+            }) {
+                appendStep(AgentStep(tool: "AskUserQuestion", title: Self.title(for: event),
+                                     status: .running, toolCallID: event.toolCallID), to: &session)
             }
             session.state = .waiting
             session.lastMessage = questions[event.sessionID]?.summary
@@ -587,9 +590,11 @@ final class AgentSessionStore {
         case "PreToolUse" where event.toolName == "AskUserQuestion" && event.agent != .claude:
             // Grok, Cursor, Codex y Copilot no avisan de que te preguntan (o solo a veces): el paso
             // mismo es el aviso. Si la pregunta también espera en el notch, ya está en `questions`.
-            if !session.steps.contains(where: { $0.tool == "AskUserQuestion" && $0.status == .running }) {
-                appendStep(AgentStep(tool: "AskUserQuestion", title: Self.title(for: event), status: .running),
-                           to: &session)
+            if !session.steps.contains(where: {
+                $0.tool == "AskUserQuestion" && $0.status == .running && $0.toolCallID == event.toolCallID
+            }) {
+                appendStep(AgentStep(tool: "AskUserQuestion", title: Self.title(for: event),
+                                     status: .running, toolCallID: event.toolCallID), to: &session)
             }
             session.state = .waiting
             session.lastMessage = event.toolInput?["questions"]?.array?.first?["question"]?.string
@@ -603,15 +608,21 @@ final class AgentSessionStore {
                 session.pendingSubagentTitles = session.pendingSubagentTitles.suffix(10)
             }
             session.state = Self.state(for: tool)
-            appendStep(AgentStep(tool: tool, title: Self.title(for: event), status: .running), to: &session)
+            appendStep(AgentStep(tool: tool, title: Self.title(for: event), status: .running,
+                                 toolCallID: event.toolCallID), to: &session)
             Self.trackFile(event, in: &session)
 
         case "PostToolUse", "PostToolUseFailure":
             let tool = event.toolName ?? "Tool"
             let failed = event.hookEventName == "PostToolUseFailure" || Self.failed(event)
             var next = AgentState.thinking
-            if let index = session.steps.lastIndex(where: { $0.tool == tool && $0.status == .running }) {
+            if let index = session.steps.lastIndex(where: { step in
+                step.tool == tool && step.status == .running && step.toolCallID == event.toolCallID
+            }) {
                 session.steps[index].status = failed ? .failed : .done
+                if event.toolCallID != nil, let active = session.steps.last(where: { $0.status == .running }) {
+                    next = active.tool == "AskUserQuestion" ? .waiting : Self.state(for: active.tool)
+                }
             } else {
                 // Cursor no avisa antes de usar una herramienta: el paso llega ya terminado, y el
                 // estado queda en lo que estaba haciendo (leyendo, ejecutando…) hasta el próximo.

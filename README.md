@@ -84,7 +84,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### AI agents
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
 
-- **Supported agents:** Claude Code, Codex, Cursor and GitHub Copilot CLI. The icons for OpenCode and Antigravity are already included for later. See each agent's section below for what it can do in the notch: all of them show their steps and tell you when they finish, and the ones whose hooks allow it also ask for permission and show their questions in the notch.
+- **Supported agents:** Claude Code, Codex, Cursor, GitHub Copilot CLI, OpenCode and Oh My Pi (OMP). See each agent's section below for what it can do in the notch: all of them show their steps and tell you when they finish, and the ones whose hooks allow it also ask for permission and show their questions in the notch.
 - **In the wings:** the agent's icon and three bouncing dots while it works. With several agents from the same provider, a small bubble beside the notch shows how many (yellow if one needs you). With agents from different providers, Notchly's blue mascot takes the icon's place and a spinning ring takes the indicator's place, with one segment per agent in its color and the count inside. The mascot blinks while it rests, squints and looks around while they work, jumps when one needs you, and shows happy or crossed eyes when they finish or fail.
 - **An animated Claude Code character.** It's drawn by hand from its parts (body, eyes, arms, legs) and animated at the display's refresh rate:
 
@@ -145,7 +145,7 @@ Notchly lives in the menu bar (the mascot icon), not in the Dock. Use it to open
 
 ## Connecting your agents
 
-Agents talk to Notchly through their hooks. Each hook runs a tiny helper, `notchly-hook`, which forwards the event to Notchly over a local socket. The helper is built with the app and copied to a fixed path every time Notchly starts:
+Agents talk to Notchly through their hooks. The command hooks run a tiny helper, `notchly-hook`, which forwards the event to Notchly over a local socket. The helper is built with the app and copied to a fixed path every time Notchly starts:
 
 ```
 ~/Library/Application Support/com.notchly.Notchly/bin/notchly-hook
@@ -320,6 +320,28 @@ Codex has hooks with the same events and fields as Claude Code. Add this to `~/.
 - **Trust.** Codex only runs hooks you have reviewed: open `/hooks` in the CLI and trust the new ones. If you edit them later, you must trust them again.
 - File edits arrive as `apply_patch`; Notchly shows the file and the lines the patch adds and removes.
 - Codex doesn't announce a "waiting for you" without a permission or a question, so those two are what turn the notch yellow.
+
+### OpenCode
+
+Copy the [local plugin](https://opencode.ai/docs/plugins/) from the repository root or from `Notchly.app/Contents/Resources/assets/`:
+
+```sh
+mkdir -p ~/.config/opencode/plugins
+cp assets/notchly-opencode.js ~/.config/opencode/plugins/
+```
+
+With Notchly running, start OpenCode and ask it to read a file. The notch shows OpenCode working, the current step and the result. Cancelling returns the indicator to idle. Answer questions and permission requests in OpenCode. The plugin sends activity directly to Notchly’s local socket, without changing `opencode.json`. To disconnect, remove `notchly-opencode.js` from the plugins folder and restart OpenCode.
+
+### Oh My Pi (OMP)
+
+With Notchly running, copy the bundled extension into OMP’s extensions directory. From the repository root, run:
+
+```sh
+mkdir -p ~/.omp/agent/extensions
+cp assets/notchly-omp.ts ~/.omp/agent/extensions/
+```
+
+Start a new `omp` session and ask it to read a file. The notch shows OMP thinking, the file it reads and the end of the task. Cancelling a response returns the indicator to idle. Questions and approvals are answered in OMP. The extension sends activity directly to Notchly’s local socket and also ships in `Notchly.app/Contents/Resources/assets/`.
 
 ### Usage of your AI providers
 
