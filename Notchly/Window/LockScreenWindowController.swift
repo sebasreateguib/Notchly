@@ -371,9 +371,7 @@ final class LockScreenWindowController {
         guard let screen = Self.preferredScreen() else { return }
         let panel = LockScreenPanel(contentRect: screen.frame)
         panel.alphaValue = 0
-        let hosting = NSHostingView(rootView: makeRootView(screen: screen))
-        hosting.frame = NSRect(origin: .zero, size: screen.frame.size)
-        panel.contentView = hosting
+        panel.contentView = FixedSizeHost(size: screen.frame.size, rootView: makeRootView(screen: screen))
         self.panel = panel
         lockSpace = NotchSpace(level: NotchSpace.lockScreenLevel)
     }
@@ -396,8 +394,8 @@ final class LockScreenWindowController {
 
     private func updateRootView() {
         guard let panel, let screen = Self.preferredScreen(),
-              let hosting = panel.contentView as? NSHostingView<LockScreenMusicView> else { return }
-        hosting.rootView = makeRootView(screen: screen)
+              let host = panel.contentView as? FixedSizeHost<LockScreenMusicView> else { return }
+        host.hosting.rootView = makeRootView(screen: screen)
     }
 
     private func showPanel() {
@@ -480,11 +478,9 @@ final class LockScreenWindowController {
         panel.alphaValue = 0
         // Encima de la ventana grande: al animar, se cruzan una sobre la otra.
         panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
-        let hosting = NSHostingView(rootView: LockScreenMiniPlayerView(music: music) { [weak self] in
+        panel.contentView = FixedSizeHost(size: panel.frame.size, rootView: LockScreenMiniPlayerView(music: music) { [weak self] in
             self?.expandFromMini()
         })
-        hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
-        panel.contentView = hosting
         miniPanel = panel
     }
 
@@ -604,13 +600,11 @@ final class LockScreenWindowController {
         let panel = LockScreenPanel(contentRect: Self.levelFrame(on: screen))
         // Encima del mini y de la ventana grande.
         panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 2)
-        let hosting = NSHostingView(rootView: LockScreenLevelPill(
+        panel.contentView = FixedSizeHost(size: panel.frame.size, rootView: LockScreenLevelPill(
             model: levelModel,
             onSet: { [weak self] value in self?.setLevel(value) },
             onTouch: { [weak self] in self?.scheduleLevelHide() }
         ))
-        hosting.frame = NSRect(origin: .zero, size: panel.frame.size)
-        panel.contentView = hosting
         levelPanel = panel
     }
 
@@ -835,9 +829,7 @@ final class LockScreenWindowController {
         }
         guard isVisible, let panel, let screen = Self.preferredScreen() else { return }
         panel.setFrame(screen.frame, display: true)
-        if let hosting = panel.contentView as? NSHostingView<LockScreenMusicView> {
-            hosting.frame = NSRect(origin: .zero, size: screen.frame.size)
-        }
+        panel.contentView?.frame = NSRect(origin: .zero, size: screen.frame.size)
     }
 
     /// La pantalla con notch si hay una; si no, la principal.

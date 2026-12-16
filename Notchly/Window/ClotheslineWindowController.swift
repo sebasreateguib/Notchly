@@ -54,8 +54,7 @@ final class ClotheslineWindowController {
 
     func start() {
         let panel = ClotheslinePanel()
-        let hosting = NSHostingView(rootView: ClotheslineView(store: store))
-        panel.contentView = hosting
+        panel.contentView = FixedSizeHost(rootView: ClotheslineView(store: store))
         self.panel = panel
         store.style = NotchSettings.clotheslineStyle
         reposition()

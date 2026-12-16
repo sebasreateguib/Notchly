@@ -279,9 +279,8 @@ final class FaceIDController {
         let panel = LockScreenPanel(contentRect: NSRect(origin: .zero, size: Self.buttonSize))
         // Encima del reproductor a pantalla completa y de su mini.
         panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 2)
-        let hosting = NSHostingView(rootView: FaceIDLockButton { [weak self] in self?.activate() })
-        hosting.frame = NSRect(origin: .zero, size: Self.buttonSize)
-        panel.contentView = hosting
+        panel.contentView = FixedSizeHost(size: Self.buttonSize,
+                                          rootView: FaceIDLockButton { [weak self] in self?.activate() })
         self.panel = panel
         return panel
     }

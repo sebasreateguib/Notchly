@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Ventana transparente, fija y siempre encima de la barra de menú.
 /// Nunca se anima su frame: lo que se anima es la forma de SwiftUI que vive adentro.
@@ -57,4 +58,34 @@ final class NotchPanel: NSPanel {
         onResignKey?()
     }
     override var canBecomeMain: Bool { false }
+}
+
+/// El contenido de una ventana cuyo tamaño lo pone Notchly: la vista de SwiftUI va adentro y lo llena.
+///
+/// Si la vista de SwiftUI es directamente el `contentView`, también puede cambiar el tamaño de la ventana.
+/// Al volver de un monitor externo a la pantalla de la Mac, eso entraba en un bucle (la ventana crecía en
+/// cada paso la diferencia entre las dos pantallas) hasta que AppKit lanzaba una excepción y cerraba la app.
+final class FixedSizeHost<Content: View>: NSView {
+    let hosting: NSHostingView<Content>
+
+    init(size: CGSize = .zero, rootView: Content) {
+        hosting = NSHostingView(rootView: rootView)
+        hosting.sizingOptions = []
+        super.init(frame: NSRect(origin: .zero, size: size))
+        hosting.frame = bounds
+        addSubview(hosting)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) no se usa") }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        hosting.frame = bounds
+    }
+
+    /// Donde SwiftUI no tiene nada que tocar, el contenedor tampoco recibe el clic.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
 }

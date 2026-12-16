@@ -183,14 +183,13 @@ final class NotchWindowController {
 
     func show() {
         let panel = NotchPanel(contentRect: NSRect(origin: .zero, size: Self.windowSize))
-        let hosting = NSHostingView(rootView: NotchContainerView(model: model))
-        hosting.frame = NSRect(origin: .zero, size: Self.windowSize)
-        panel.contentView = hosting
-        panel.onScroll = { [weak self, weak hosting] event in
-            guard let self, let hosting else { return }
+        let host = FixedSizeHost(size: Self.windowSize, rootView: NotchContainerView(model: model))
+        panel.contentView = host
+        panel.onScroll = { [weak self, weak host] event in
+            guard let self, let host else { return }
             // AppKit mide desde abajo; SwiftUI (.global), desde arriba.
             let point = event.locationInWindow
-            self.swipe.handle(event, at: CGPoint(x: point.x, y: hosting.bounds.height - point.y), model: self.model)
+            self.swipe.handle(event, at: CGPoint(x: point.x, y: host.bounds.height - point.y), model: self.model)
         }
         self.panel = panel
         // Escribir una respuesta en el notch: el panel toma el teclado solo mientras tanto.
@@ -201,7 +200,7 @@ final class NotchWindowController {
         let effects = NotchPanel(contentRect: .zero)
         effects.ignoresMouseEvents = true
         effects.level = NSWindow.Level(rawValue: panel.level.rawValue - 1)
-        effects.contentView = NSHostingView(rootView: NotchEffectsView(model: model))
+        effects.contentView = FixedSizeHost(rootView: NotchEffectsView(model: model))
         effectsPanel = effects
 
         reposition()
