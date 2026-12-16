@@ -381,7 +381,7 @@ private struct AgentGlowLayer: View {
     }
 }
 
-private struct EdgeGlowView: View {
+struct EdgeGlowView: View {
     let glow: NotchEdgeGlow
     /// El cuerpo del notch cerrado (con sus alas, si están): la línea rodea esa forma.
     let notch: CGSize
@@ -391,37 +391,71 @@ private struct EdgeGlowView: View {
     /// Con qué movimiento cambia el contorno: el mismo que está usando la forma negra.
     let resize: Animation
 
+    /// La luz que ya está quieta: esa la anima macOS (`AgentLightLayer`).
+    @State private var settled: AgentLightLayer.Config?
+    /// Lo que espera desde el último cambio: más que el movimiento más largo de la forma.
+    private static let settleDelay: Duration = .milliseconds(1200)
+
     var body: some View {
         let palette = glow.isMascot
             ? LightFlow.teamPalette
             : glow.palette ?? LightFlow.tones(of: glow.color)
+        let config = AgentLightLayer.Config(palette: palette, pulses: glow.pulses,
+                                            brightness: glow.pulses ? 1 : Self.workingBrightness,
+                                            notch: notch, radii: radii,
+                                            size: CGSize(width: width, height: notch.height + 90))
+        let isSettled = settled == config
+        ZStack(alignment: .top) {
+            // Sigue montada (en pausa y sin verse) para que, al cambiar el notch, parta de la forma de antes.
+            live(palette, paused: isSettled)
+                .opacity(isSettled ? 0 : 1)
+            if isSettled {
+                AgentLightLayer(config: config)
+                    .frame(width: config.size.width, height: config.size.height)
+                    .transition(.identity)
+            }
+        }
+        // El cambio entre las dos es en un solo cuadro.
+        .transaction { $0.animation = nil }
+        .task(id: config) {
+            try? await Task.sleep(for: Self.settleDelay)
+            if !Task.isCancelled { settled = config }
+        }
+    }
+
+    /// La luz dibujada cuadro a cuadro: mientras el notch cambia de forma o de color.
+    private func live(_ palette: [Color], paused: Bool) -> some View {
         ZStack {
-            LevelSmokeView(screenWidth: width, notch: notch, radii: radii, progress: 1, color: palette[1])
-            TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
+            // La luz y su humo, con el mismo reloj: con uno cada uno, la ventana se redibujaba el doble.
+            // Superpuestos a propósito: sueltos en el TimelineView, SwiftUI los apila uno debajo del otro.
+            TimelineView(.animation(minimumInterval: LightFlow.frameInterval, paused: paused)) { context in
                 let time = context.date.timeIntervalSinceReferenceDate
                 // Si te necesita, la luz late.
                 let pulse = glow.pulses ? 0.45 + 0.55 * (sin(time * 4) + 1) / 2 : 1
                 let colors = LightFlow.gradient(palette, notch: notch, width: width, at: time)
                 ZStack {
-                    // La luz que se derrama por la pantalla, ancha y suave.
-                    LitLine(screenWidth: width, notch: notch, radii: radii, progress: 1)
-                        .stroke(colors.opacity(0.35),
-                                style: StrokeStyle(lineWidth: 44, lineCap: .round, lineJoin: .round))
-                        .blur(radius: 26)
-                        .blendMode(.plusLighter)
-                    ForEach(NeonLine.layers) { layer in
+                    SmokeCanvas(screenWidth: width, notch: notch, radii: radii, progress: 1, color: palette[1], time: time)
+                    ZStack {
+                        // La luz que se derrama por la pantalla, ancha y suave.
                         LitLine(screenWidth: width, notch: notch, radii: radii, progress: 1)
-                            .stroke(layer.white ? AnyShapeStyle(Color.white.opacity(layer.opacity))
-                                                : AnyShapeStyle(colors.opacity(layer.opacity)),
-                                    style: StrokeStyle(lineWidth: layer.width, lineCap: .round, lineJoin: .round))
-                            .blur(radius: layer.blur)
+                            .stroke(colors.opacity(0.35),
+                                    style: StrokeStyle(lineWidth: 44, lineCap: .round, lineJoin: .round))
+                            .blur(radius: 26)
                             .blendMode(.plusLighter)
+                        ForEach(NeonLine.layers) { layer in
+                            LitLine(screenWidth: width, notch: notch, radii: radii, progress: 1)
+                                .stroke(layer.white ? AnyShapeStyle(Color.white.opacity(layer.opacity))
+                                                    : AnyShapeStyle(colors.opacity(layer.opacity)),
+                                        style: StrokeStyle(lineWidth: layer.width, lineCap: .round, lineJoin: .round))
+                                .blur(radius: layer.blur)
+                                .blendMode(.plusLighter)
+                        }
                     }
+                    // En la GPU: pintados por CPU, estos trazos con degradado y desenfoque ocupaban la mitad
+                    // del hilo principal y entrecortaban todo lo demás (por ejemplo, arrastrar una tarjeta).
+                    .drawingGroup()
+                    .opacity(pulse)
                 }
-                // En la GPU: pintados por CPU, estos trazos con degradado y desenfoque ocupaban la mitad
-                // del hilo principal y entrecortaban todo lo demás (por ejemplo, arrastrar una tarjeta).
-                .drawingGroup()
-                .opacity(pulse)
             }
         }
         .compositingGroup()
@@ -469,6 +503,9 @@ private struct EdgeGlowView: View {
 /// Lo que comparten la luz del nivel (volumen, brillo, carga) y la del agente: varios tonos que se
 /// deslizan despacio a lo largo de la línea.
 enum LightFlow {
+    /// Lo que la franja de colores sobresale del notch, sumando los dos lados.
+    static let bandMargin: CGFloat = 360
+
     /// Cuánto tardan los colores en recorrer una vuelta.
     static let period: TimeInterval = 6
 
@@ -481,7 +518,7 @@ enum LightFlow {
     /// desliza hacia la derecha. Mide dos vueltas de la paleta, así la franja siempre queda cubierta.
     /// El primer y el último color de `palette` son iguales, para que se repita sin cortes.
     static func gradient(_ palette: [Color], notch: CGSize, width: CGFloat, at time: TimeInterval) -> LinearGradient {
-        let band = (notch.width + 360) / width
+        let band = (notch.width + bandMargin) / width
         let phase = (time / period).truncatingRemainder(dividingBy: 1)
         let start = 0.5 - band / 2 - band * phase
         return LinearGradient(colors: palette + palette.dropFirst(),
@@ -651,13 +688,29 @@ private struct TravelingLevelGlow: View, Animatable {
 /// Humo tenue que sale del tramo encendido: volutas que nacen sobre la luz (más seguido cerca de la
 /// punta), se alejan del borde ondulando, crecen y se apagan. No guarda estado: cada voluta se
 /// calcula a partir del tiempo, y renace en otro punto al terminar su vida.
-private struct LevelSmokeView: View, Animatable {
+private struct LevelSmokeView: View {
     let screenWidth: CGFloat
-    var notch: CGSize
-    var radii = GlowRadii(NotchGeometry.closedRadii)
+    let notch: CGSize
     /// Ya viene interpolado desde `TravelingLevelGlow`: si también se animara aquí, iría retrasado.
     let progress: Double
     let color: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
+            SmokeCanvas(screenWidth: screenWidth, notch: notch, progress: progress, color: color,
+                        time: context.date.timeIntervalSinceReferenceDate)
+        }
+    }
+}
+
+/// El humo en un instante (ver `LevelSmokeView`).
+private struct SmokeCanvas: View, Animatable {
+    let screenWidth: CGFloat
+    var notch: CGSize
+    var radii = GlowRadii(NotchGeometry.closedRadii)
+    let progress: Double
+    let color: Color
+    let time: TimeInterval
 
     nonisolated var animatableData: AnimatablePair<CGSize.AnimatableData, GlowRadii.AnimatableData> {
         get { AnimatablePair(notch.animatableData, radii.animatableData) }
@@ -667,37 +720,50 @@ private struct LevelSmokeView: View, Animatable {
         }
     }
 
-    private static let count = 28
-    private static let lifetime: Double = 2.4
-
     var body: some View {
         let line = EdgeGlowView.outline(width: screenWidth, notch: notch, radii: radii)
-        let progress = progress
-        TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            Canvas { graphics, _ in
-                guard progress > 0.01 else { return }
-                graphics.addFilter(.blur(radius: 3))
-                graphics.blendMode = .plusLighter
-                for index in 0..<Self.count {
-                    let age = time / Self.lifetime + Self.random(index, 0)
-                    let cycle = floor(age)
-                    let phase = age - cycle
-                    let seed = Int(cycle) &* 31 &+ index
-                    // La raíz cuadrada carga las volutas hacia la punta de la luz.
-                    let along = progress * Self.random(seed, 1).squareRoot()
-                    guard let birth = line.trimmedPath(from: 0, to: max(0.001, along)).currentPoint else { continue }
-                    let sway = sin(time * 1.7 + Self.random(seed, 2) * 2 * .pi) * 3 * phase
-                    let drift = (Self.random(seed, 3) - 0.5) * 10 * phase
-                    let rise = (6 + 10 * Self.random(seed, 4)) * phase
-                    let size = 3 + 9 * phase
-                    let puff = CGRect(x: birth.x + sway + drift - size / 2, y: birth.y + rise - size / 2,
-                                      width: size, height: size)
-                    graphics.fill(Path(ellipseIn: puff), with: .color(color.opacity(sin(.pi * phase) * 0.22)))
-                }
+        Canvas { graphics, _ in
+            guard progress > 0.01 else { return }
+            graphics.addFilter(.blur(radius: Smoke.blur))
+            graphics.blendMode = .plusLighter
+            for index in 0..<Smoke.count {
+                let age = Smoke.age(index, at: time)
+                let cycle = floor(age)
+                guard let puff = Smoke.puff(index, cycle: cycle, phase: age - cycle, time: time,
+                                            along: line, progress: progress) else { continue }
+                let rect = CGRect(x: puff.center.x - puff.size / 2, y: puff.center.y - puff.size / 2,
+                                  width: puff.size, height: puff.size)
+                graphics.fill(Path(ellipseIn: rect), with: .color(color.opacity(puff.opacity)))
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Dónde está cada voluta del humo en cada momento. Lo usan `SmokeCanvas` y `AgentLightLayer`.
+enum Smoke {
+    static let count = 28
+    static let lifetime: Double = 2.4
+    static let blur: CGFloat = 3
+
+    /// Cuántas vidas lleva la voluta: la parte entera es en cuál va, y el resto, cuánto de ella pasó.
+    static func age(_ index: Int, at time: TimeInterval) -> Double { time / lifetime + random(index, 0) }
+
+    /// Cuándo empieza una vida de la voluta.
+    static func start(_ index: Int, cycle: Double) -> TimeInterval { (cycle - random(index, 0)) * lifetime }
+
+    static func size(at phase: Double) -> CGFloat { 3 + 9 * phase }
+
+    static func puff(_ index: Int, cycle: Double, phase: Double, time: TimeInterval, along line: Path,
+                     progress: Double) -> (center: CGPoint, size: CGFloat, opacity: Double)? {
+        let seed = Int(cycle) &* 31 &+ index
+        // La raíz cuadrada carga las volutas hacia la punta de la luz.
+        let along = progress * random(seed, 1).squareRoot()
+        guard let birth = line.trimmedPath(from: 0, to: max(0.001, along)).currentPoint else { return nil }
+        let sway = sin(time * 1.7 + random(seed, 2) * 2 * .pi) * 3 * phase
+        let drift = (random(seed, 3) - 0.5) * 10 * phase
+        let rise = (6 + 10 * random(seed, 4)) * phase
+        return (CGPoint(x: birth.x + sway + drift, y: birth.y + rise), size(at: phase), sin(.pi * phase) * 0.22)
     }
 
     /// Un número entre 0 y 1, siempre el mismo para el mismo par.
@@ -708,6 +774,7 @@ private struct LevelSmokeView: View, Animatable {
         hash ^= hash >> 29
         return Double(hash % 10_000) / 10_000
     }
+
 }
 
 /// Las esquinas del contorno de luz: la oreja de arriba y la esquina de abajo, animables junto con el
