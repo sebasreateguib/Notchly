@@ -2,7 +2,7 @@ import SwiftUI
 
 /// El personaje de Claude Code dibujado a mano por partes (cuerpo, ojos, brazos y patas), para
 /// animar cada una por separado, como hace el CLI con sus poses. A diferencia de la terminal, que
-/// salta de pose en pose, aquí se pasa de una a otra suavemente, a la frecuencia de la pantalla.
+/// salta de pose en pose, aquí se pasa de una a otra suavemente, a 60 cuadros por segundo.
 ///
 /// Las medidas salen de `assets/claude.svg` (una grilla de 24 × 24): cuerpo de 18 × 12, ojos de
 /// 1,5 × 2,85 recortados en el cuerpo, un brazo de 3 a cada lado y cuatro patas de 1,5 × 2,9.
@@ -34,11 +34,13 @@ struct ClaudeCritter: View {
     /// Para que cada personaje haga sus gestos a su ritmo.
     @State private var seed = Int.random(in: 0..<10_000)
     private static let blendDuration = 0.3
+    /// A 120 (lo que da la pantalla) gasta más y en un dibujo de este tamaño no se nota.
+    private static let fps: Double = 60
     /// Lugar extra alrededor del icono para dibujar (fracción del tamaño, por lado).
     private static let margin: CGFloat = 0.4
 
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / Self.fps)) { context in
             let now = context.date
             // El lienzo es más grande que el icono, para que al caminar o levantar los brazos no
             // se corte; ocupa en la pantalla solo `size`.

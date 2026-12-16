@@ -87,8 +87,10 @@ final class KeyboardBacklightService {
     }
 
     private func poll() {
+        // Casi siempre sigue igual: lo demás se pregunta al sistema solo si cambió.
+        guard let current, current != level else { return }
         // Atenuada por inactividad: se recuerda el nivel de antes, así al volver no avisa.
-        guard !check(Self.isDimmed), !check(Self.isSuppressed), let current else { return }
+        guard !check(Self.isDimmed), !check(Self.isSuppressed) else { return }
         defer { level = current }
         guard !check(Self.isAutomatic), let level, abs(current - level) > 0.01 else { return }
         onChange?(current)
