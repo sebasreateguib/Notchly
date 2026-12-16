@@ -544,9 +544,9 @@ final class AgentSessionStore {
         case "SessionStart":
             session.state = .idle
 
-        case "UserPromptSubmit" where event.prompt?.hasPrefix("<task-notification") == true:
+        case "UserPromptSubmit" where Self.isAutomatic(event.prompt):
             // No lo escribiste tú: Claude Code le avisa que terminó algo en segundo plano (un subagente,
-            // un comando) y sigue con la misma tarea.
+            // un comando) o le entrega el informe de un subagente, y sigue con la misma tarea.
             session.state = .thinking
             session.taskEndedAt = nil
             if let id = Self.taskID(in: event.prompt),
@@ -630,6 +630,13 @@ final class AgentSessionStore {
             }
             session.currentFile?.isWriting = false
             session.state = next
+            // Volvió con el resultado de un subagente: ya terminó, aunque no haya llegado su `SubagentStop`.
+            if tool == "Agent" || tool == "Task", event.toolResponse?["status"]?.string == "completed",
+               let id = event.toolResponse?["agentId"]?.string,
+               let index = session.subagents.firstIndex(where: { $0.id == id && $0.isWorking }) {
+                session.subagents[index].endedAt = Date()
+                session.subagents[index].state = .done
+            }
 
         case "PermissionRequest":
             // Solo si se contesta desde el notch; si no, llega el aviso de siempre (Notification).
@@ -759,9 +766,11 @@ final class AgentSessionStore {
             subagent.state = .thinking
             return true
 
-        case "SubagentStop":
+        case "SubagentStop",
+             "PreToolUse" where Self.endsSubagent(event),
+             "PostToolUse" where Self.endsSubagent(event):
             subagent.state = .done
-            subagent.endedAt = Date()
+            subagent.endedAt = subagent.endedAt ?? Date()
             if session.waitsForSubagents, session.workingSubagents.allSatisfy({ $0.id == id }) {
                 finishAfterSubagents(session.id)
             }
@@ -770,7 +779,10 @@ final class AgentSessionStore {
         case "PreToolUse", "PostToolUse", "PostToolUseFailure":
             let tool = event.toolName ?? "Tool"
             let isPre = event.hookEventName == "PreToolUse"
-            // Volvió a trabajar (seguía en segundo plano después de que lo detuviste).
+            // Los hooks corren en paralelo y pueden llegar desordenados: el final de una herramienta
+            // después de que terminó no lo revive. Empezar otra, sí (seguía en segundo plano después de
+            // que lo detuviste, o la sesión le escribió de nuevo).
+            guard isPre || subagent.isWorking else { return true }
             subagent.endedAt = nil
             subagent.state = isPre ? Self.state(for: tool) : .thinking
             if isPre { subagent.step = Self.title(for: event) }
@@ -805,6 +817,18 @@ final class AgentSessionStore {
             self.resolveDisplayed()
             self.onAlert?(AgentAlert(sessionID: id, kind: .done, fromTeam: self.isMixedTeam))
         }
+    }
+
+    /// El subagente entrega su informe: es lo último que hace. Algunos (`web-fetch`) no mandan
+    /// `SubagentStop`, y sin esto parecerían seguir trabajando hasta que `removeStaleSessions` los quita.
+    private static func endsSubagent(_ event: AgentEvent) -> Bool {
+        event.toolName == "SubagentHandback"
+    }
+
+    /// Un mensaje que Claude Code le manda solo a la sesión, no uno tuyo.
+    private static func isAutomatic(_ prompt: String?) -> Bool {
+        guard let prompt else { return false }
+        return prompt.hasPrefix("<task-notification") || prompt.hasPrefix("<agent-message")
     }
 
     /// `<task-id>…</task-id>` de un `<task-notification>`: el `agent_id` del subagente que terminó.
