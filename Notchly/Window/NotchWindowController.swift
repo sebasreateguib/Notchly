@@ -504,6 +504,9 @@ final class NotchWindowController {
             let thumbnail = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: nil) ?? NSImage()
             model.showCopied(.image(thumbnail))
         case "welcome": model.showWelcome()
+        case "settings":  // el valor es el número de la sección, desde 0
+            let panes = SettingsPane.allCases
+            SettingsWindowController.shared.show(pane: panes[min(max(Int(value ?? 0), 0), panes.count - 1)])
         case "track": model.simulateTrackChange()
         case "download": simulateDownload()
         case "agentdone": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .done))

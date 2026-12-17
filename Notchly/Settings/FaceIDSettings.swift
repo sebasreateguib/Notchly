@@ -65,6 +65,7 @@ struct FaceIDSettingsSection: View {
                 }
                 isSetUp = FaceIDVault.isSetUp
             }
+            .buttonStyle(.automatic)  // los de la hoja son los de macOS, no los del panel
         }
         .onReceive(recheck) { _ in hasAccessibility = AXIsProcessTrusted() }
 

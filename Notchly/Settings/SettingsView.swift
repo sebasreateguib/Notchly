@@ -2,39 +2,233 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Ventana de ajustes (⌘, o "Ajustes…" en el icono de la barra de menú).
-/// Una pestaña por función, con todo lo que se puede prender o apagar.
+/// Ajustes ("Settings…" en el icono de la barra de menú): una barra lateral con las secciones y, al lado,
+/// la elegida. El armazón es el de Codenotch (ver SettingsWindowController y SettingsChrome).
 struct SettingsView: View {
+    static let width: CGFloat = 860
+    static let height: CGFloat = 600
+    /// La franja de arriba, donde va el semáforo.
+    static let headerHeight: CGFloat = 52
+    static let sidebarCollapsedKey = "settingsSidebarCollapsed"
+    private static let sidebarWidth: CGFloat = 220
+    private static let miniSidebarWidth: CGFloat = 68
+    private static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+    @State private var pane: SettingsPane
+    @AppStorage(SettingsView.sidebarCollapsedKey) private var isCollapsed = false
+    @Namespace private var selectionSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let sidebarToggled: () -> Void
+
+    init(pane: SettingsPane, sidebarToggled: @escaping () -> Void) {
+        _pane = State(initialValue: pane)
+        self.sidebarToggled = sidebarToggled
+    }
+
     var body: some View {
-        TabView {
-            GeneralSettings()
-                .tabItem { Label("General", systemImage: "gearshape") }
-            ActivitySettings()
-                .tabItem { Label("Activities", systemImage: "bolt.circle") }
-            MusicSettings()
-                .tabItem { Label("Music", systemImage: "music.note") }
-            CalendarSettings()
-                .tabItem { Label("Calendar", systemImage: "calendar") }
-            ShelfSettings()
-                .tabItem { Label("Shelf", systemImage: "tray.full") }
-            ClotheslineSettings()
-                .tabItem { Label("Clothesline", systemImage: "photo.on.rectangle.angled") }
-            KeyboardSettings()
-                .tabItem { Label("Keyboard", systemImage: "keyboard") }
-            LockScreenSettings()
-                .tabItem { Label("Lock Screen", systemImage: "lock") }
-            AgentSettings()
-                .tabItem { Label("Agents", systemImage: "brain") }
-            AboutSettings()
-                .tabItem { Label("About", systemImage: "info.circle") }
+        HStack(spacing: 0) {
+            sidebar
+            // Apiladas, para que la que sale y la que entra se crucen en el mismo lugar.
+            ZStack {
+                detail(pane)
+                    .id(pane)
+                    .transition(reduceMotion ? .opacity : .settingsBlurFade)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.24), value: pane)
+            .clipped()
         }
-        // Lo bastante ancha para el selector de seis estilos de cristal: si no cabe, empuja todo el
-        // formulario y se corta por los dos lados.
-        .frame(width: 580)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SettingsPalette.window)
+        .clipShape(Self.panel)
+        .overlay { Self.panel.strokeBorder(SettingsPalette.edge, lineWidth: 1) }
+        // Siempre oscuro, como el notch que configura.
+        .environment(\.colorScheme, .dark)
+        .ignoresSafeArea()
+    }
+
+    // MARK: - Barra lateral
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: Self.headerHeight)
+
+            if isCollapsed {
+                toggleButton("Show Sidebar", size: 13)
+                    .padding(.bottom, 14)
+            } else {
+                HStack(spacing: 10) {
+                    Image(nsImage: settingsAppIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                    Text(verbatim: "Notchly")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    toggleButton("Hide Sidebar", size: 12)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
+            }
+
+            ScrollView {
+                VStack(spacing: isCollapsed ? 6 : 2) {
+                    ForEach(SettingsPane.allCases, id: \.self) { item in
+                        SettingsSidebarRow(pane: item, isSelected: item == pane, selectionSpace: selectionSpace,
+                                           isMini: isCollapsed) { select(item) }
+                    }
+                }
+                .padding(.horizontal, isCollapsed ? (Self.miniSidebarWidth - 44) / 2 : 10)
+            }
+            .scrollIndicators(.never)
+
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsQuitRow(isMini: isCollapsed)
+                if !isCollapsed {
+                    Text("Notchly \(appVersion)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.32))
+                        .padding(.horizontal, 10)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 16)
+        }
+        .frame(width: isCollapsed ? Self.miniSidebarWidth : Self.sidebarWidth)
+        .frame(maxHeight: .infinity)
+        .background(SettingsPalette.sidebar)
+        .overlay(alignment: .trailing) { SettingsPalette.hairline.frame(width: 1) }
+    }
+
+    private func toggleButton(_ help: LocalizedStringKey, size: CGFloat) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { isCollapsed.toggle() }
+            sidebarToggled()
+        } label: {
+            Image(systemName: "sidebar.left")
+                .font(.system(size: size))
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(SettingsPressStyle())
+        .help(help)
+        .accessibilityLabel(Text(help))
+        .keyboardShortcut("s", modifiers: [.control, .command])
+    }
+
+    /// La pastilla se desliza con un resorte; la sección se cruza por su cuenta.
+    private func select(_ item: SettingsPane) {
+        guard item != pane else { return }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { pane = item }
+    }
+
+    // MARK: - Sección
+
+    private func detail(_ pane: SettingsPane) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pane.title)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                Text(pane.subtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            SettingsPalette.hairline.frame(height: 1)
+
+            content(pane)
+                // El fondo es el del panel; las secciones del formulario quedan como tarjetas.
+                .scrollContentBackground(.hidden)
+                .buttonStyle(SettingsButtonStyle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ pane: SettingsPane) -> some View {
+        switch pane {
+        case .general: GeneralSettings()
+        case .activities: ActivitySettings()
+        case .music: MusicSettings()
+        case .calendar: CalendarSettings()
+        case .shelf: ShelfSettings()
+        case .clothesline: ClotheslineSettings()
+        case .keyboard: KeyboardSettings()
+        case .lockScreen: LockScreenSettings()
+        case .agents: AgentSettings()
+        case .about: AboutSettings()
+        }
     }
 }
 
-// MARK: - Pestañas
+enum SettingsPane: CaseIterable, Hashable {
+    case general, activities, music, calendar, shelf, clothesline, keyboard, lockScreen, agents, about
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .general: "General"
+        case .activities: "Activities"
+        case .music: "Music"
+        case .calendar: "Calendar"
+        case .shelf: "Shelf"
+        case .clothesline: "Clothesline"
+        case .keyboard: "Keyboard"
+        case .lockScreen: "Lock Screen"
+        case .agents: "Agents"
+        case .about: "About"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .activities: "bolt.fill"
+        case .music: "music.note"
+        case .calendar: "calendar"
+        case .shelf: "tray.full.fill"
+        case .clothesline: "photo.fill.on.rectangle.fill"
+        case .keyboard: "keyboard.fill"
+        case .lockScreen: "lock.fill"
+        case .agents: "brain.fill"
+        case .about: "info.circle.fill"
+        }
+    }
+
+    var subtitle: LocalizedStringKey {
+        switch self {
+        case .general: "Customize the notch, its alerts, and Build mode."
+        case .activities: "Configure battery, screen recording, and hotspot indicators."
+        case .music: "Manage artwork quality and the artwork cache."
+        case .calendar: "Choose which events appear in the notch."
+        case .shelf: "Manage what you keep in the notch shelf."
+        case .clothesline: "Set how screenshots, notes, and links hang on the line."
+        case .keyboard: "Pick a keyboard sound pack and adjust its volume."
+        case .lockScreen: "Configure the player, lyrics, and Face ID."
+        case .agents: "Manage agent alerts, indicators, and usage settings."
+        case .about: "Version, source code, and credits."
+        }
+    }
+}
+
+@MainActor
+private var settingsAppIcon: NSImage {
+    // Usar el icono de este .app: la caché de macOS puede tener el de otro build.
+    Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage
+}
+
+private var appVersion: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+}
+
+// MARK: - Paneles
 
 private struct GeneralSettings: View {
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
@@ -56,11 +250,42 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Notch") {
+            Section("Appearance") {
                 Toggle(isOn: $glassBottom) {
                     Text("Glass bottom")
                     Text("Clear Liquid Glass at the bottom of the open notch. macOS 26 or later only.")
                 }
+            }
+            if #available(macOS 26.0, *), glassBottom {
+                Section {
+                    Picker("Style", selection: $notchGlass) {
+                        ForEach(LockScreenGlass.Look.allCases) { look in
+                            Text(look.name).tag(look.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    GlassPreview(look: LockScreenGlass.Look(rawValue: notchGlass) ?? .liquid, kind: .notch)
+                } header: {
+                    Text("Notch glass")
+                } footer: {
+                    Text("Liquid bends what's behind it, like the original Liquid Glass. Clear is almost invisible; Smoked is the darkest.")
+                }
+            }
+            Section("Feedback") {
+                Toggle(isOn: $haptics) {
+                    Text("Haptic feedback")
+                    Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
+                }
+                Toggle(isOn: $welcome) {
+                    Text("Welcome animation")
+                    Text("A handwritten \"hello\" grows out of the notch the first time Notchly opens, before anything else shows. Turn it off and on again to see it once more.")
+                }
+                .onChange(of: welcome) { _, isOn in
+                    if isOn { UserDefaults.standard.set(false, forKey: NotchSettings.welcomeShownKey) }
+                }
+            }
+            Section("Notch alerts") {
                 Toggle(isOn: $levelHUD) {
                     Text("Volume and brightness")
                     Text("When you change them, the notch shows the icon and the level. With Build mode off, it grows down with a bar like macOS's, also for the keyboard light.")
@@ -107,17 +332,6 @@ private struct GeneralSettings: View {
                     Text("With Build mode off, the notch shows the progress of what you download to your Downloads folder, and the file when it's done. macOS asks for access to that folder.")
                 }
                 .disabled(lightMode)
-                Toggle(isOn: $welcome) {
-                    Text("Welcome animation")
-                    Text("A handwritten \"hello\" grows out of the notch the first time Notchly opens, before anything else shows. Turn it off and on again to see it once more.")
-                }
-                .onChange(of: welcome) { _, isOn in
-                    if isOn { UserDefaults.standard.set(false, forKey: NotchSettings.welcomeShownKey) }
-                }
-                Toggle(isOn: $haptics) {
-                    Text("Haptic feedback")
-                    Text("A tap on the trackpad (Force Touch) when the pointer reaches the notch or you drag a file to it.")
-                }
             }
             Section {
                 Toggle(isOn: $lightMode) {
@@ -128,24 +342,10 @@ private struct GeneralSettings: View {
                     Text("Click")
                     Text("A click each time the volume or brightness light moves.")
                 }
+            } header: {
+                Text("Visual effects")
             } footer: {
                 Text("Off, the notch shows everything without lights.")
-            }
-            if #available(macOS 26.0, *), glassBottom {
-                Section {
-                    Picker("Style", selection: $notchGlass) {
-                        ForEach(LockScreenGlass.Look.allCases) { look in
-                            Text(look.name).tag(look.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    GlassPreview(look: LockScreenGlass.Look(rawValue: notchGlass) ?? .liquid, kind: .notch)
-                } header: {
-                    Text("Notch glass")
-                } footer: {
-                    Text("Liquid bends what's behind it, like the original Liquid Glass. Clear is almost invisible; Smoked is the darkest.")
-                }
             }
         }
         .formStyle(.grouped)
@@ -758,27 +958,21 @@ private struct AgentSettings: View {
 }
 
 private struct AboutSettings: View {
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-    }
-
     var body: some View {
         VStack(spacing: 10) {
-            // El ícono de este mismo .app, no el que macOS tiene en caché: con varias copias de Notchly
-            // (builds viejos) el sistema puede devolver el logo antiguo.
-            Image(nsImage: Bundle.main.image(forResource: "AppIcon") ?? NSApp.applicationIconImage)
+            Image(nsImage: settingsAppIcon)
                 .resizable()
                 .frame(width: 96, height: 96)
             Text("Notchly")
                 .font(.title2.bold())
-            Text("Version \(version)")
+            Text("Version \(appVersion)")
                 .foregroundStyle(.secondary)
-            Text("Your notch was dead space. Now it plays music.")
+            Text("Your notch was dead space. Now it does a bunch of random, (maybe) useful stuff.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Link("github.com/sebasreateguib/Notchly", destination: URL(string: "https://github.com/sebasreateguib/Notchly")!)
                 .font(.callout)
-            Text("Open source, GPL-3.0 license. Uses code from boring.notch, mediaremote-adapter and Tendedero (MIT, © Alejandro Buján).")
+            Text("Open source, GPL-3.0 license. Uses code from boring.notch, mediaremote-adapter, Tendedero (MIT, © Alejandro Buján) and Codenotch (MIT, © Vinz).")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

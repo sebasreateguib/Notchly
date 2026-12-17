@@ -370,7 +370,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 
 ## Settings
 
-| Tab | Options |
+| Section | Options |
 |---|---|
 | General | Glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
 | Activities | Low battery (style, sound, threshold), full battery (style), screen recording (style), Personal Hotspot (style) |
@@ -428,6 +428,7 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
 - [DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (GPL-3.0, jackson-storm): the battery, screen recording, hotspot and Face ID activities and their styles. Notchly adapts how it detects screen recording (the window server's screen-watcher notifications), the hotspot (CoreWLAN's last tether device and Sharing's hotspot battery) and the Face ID button on the lock screen that types your password. Unlike DynamicNotch, Notchly's Face ID checks that the face is yours, and draws the Face ID animation instead of shipping Apple's videos.
 - [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. The **Tendedero** style is adapted from its line: the rope drawn edge to edge, the glass frames, the aluminium clips, its measurements, and bringing the line down by resting the pointer in the middle of the menu bar, beside the notch. Thanks to Alejandro Buján for making it open source. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
+- [Codenotch](https://github.com/vinzdg/codenotch) (MIT, © 2026 Vinz): the Settings window, adapted from its own: the dark panel, the sidebar, its measurements, colors, buttons and transitions. License in [ThirdPartyLicenses/Codenotch-MIT.txt](ThirdPartyLicenses/Codenotch-MIT.txt).
 
 ### Fonts
 
