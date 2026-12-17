@@ -1,16 +1,19 @@
 import AppKit
 import OpenDirectory
 import Security
+import os
 
 /// Lo que Face ID guarda, en tu llavero de inicio de sesión (solo Notchly lo puede leer sin preguntarte):
 /// - tu contraseña de macOS, para escribirla en la pantalla bloqueada cuando te reconoce;
 /// - las huellas de tu cara (FaceTemplate).
 ///
-/// Nada sale de la Mac.
+/// Las dos van cifradas con una clave del Secure Enclave de esta Mac (EnclaveSeal), así que una copia del
+/// llavero no sirve en otra. Nada sale de la Mac.
 enum FaceIDVault {
     private static let service = "com.notchly.faceid"
     private static let passwordAccount = "password"
     private static let templateAccount = "face"
+    private static let log = Logger(subsystem: "com.notchly.Notchly", category: "FaceID")
 
     /// Ya registraste tu cara y tu contraseña.
     static var isSetUp: Bool { hasItem(passwordAccount) && hasItem(templateAccount) }
@@ -44,6 +47,21 @@ enum FaceIDVault {
         }
     }
 
+    /// Cifra con el Secure Enclave lo que guardó una versión anterior, sin tener que registrarse otra vez.
+    /// Si algo falla, lo guardado queda como estaba.
+    static func sealIfNeeded() {
+        guard EnclaveSeal.isAvailable else { return }
+        for account in [passwordAccount, templateAccount] {
+            guard let data = readRaw(account), !EnclaveSeal.isSealed(data) else { continue }
+            let sealed = EnclaveSeal.seal(data, context: account).map { write($0, account: account) } ?? false
+            if sealed {
+                log.notice("\(account, privacy: .public): cifrado con el Secure Enclave")
+            } else {
+                log.error("\(account, privacy: .public): no se pudo cifrar con el Secure Enclave")
+            }
+        }
+    }
+
     // MARK: - Llavero
 
     private static func query(_ account: String) -> [String: Any] {
@@ -53,16 +71,27 @@ enum FaceIDVault {
     }
 
     private static func store(_ data: Data, account: String) -> Bool {
-        SecItemDelete(query(account) as CFDictionary)
+        guard EnclaveSeal.isAvailable else { return write(data, account: account) }
+        guard let sealed = EnclaveSeal.seal(data, context: account) else { return false }
+        return write(sealed, account: account)
+    }
+
+    /// Cambia el dato en su lugar si ya existe: nunca se queda a medias, sin el viejo ni el nuevo.
+    private static func write(_ data: Data, account: String) -> Bool {
+        let status = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
         var item = query(account)
         item[kSecValueData as String] = data
         item[kSecAttrLabel as String] = "Notchly Face ID"
-        // Solo en esta Mac: no viaja con iCloud ni con una copia del llavero.
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
     private static func read(_ account: String) -> Data? {
+        guard let data = readRaw(account) else { return nil }
+        return EnclaveSeal.isSealed(data) ? EnclaveSeal.open(data, context: account) : data
+    }
+
+    private static func readRaw(_ account: String) -> Data? {
         var request = query(account)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne

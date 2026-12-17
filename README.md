@@ -389,7 +389,7 @@ Everything runs on your Mac:
 - **Agent events** stay on a local Unix socket that only your user can access. Nothing is sent anywhere.
 - **Calendar events and reminders** are read with EventKit, after you grant access. They're only changed when you press **+** or complete a reminder.
 - **Keyboard sounds** only listen to which key was pressed to pick its sound. Nothing you type is recorded or stored.
-- **Face ID** (off until you set it up) keeps your password and your face's feature prints in your login keychain, on this Mac only. The camera only turns on while you set it up or after you tap the Face ID button, and no image is saved.
+- **Face ID** (off until you set it up) keeps your password and your face's feature prints in your login keychain, encrypted with a key that never leaves this Mac's Secure Enclave, so a copy of the keychain is useless on another Mac. (Intel Macs without a T2 chip have no Secure Enclave: there, only the keychain's own encryption protects them.) The camera only turns on while you set it up or after you tap the Face ID button, and no image is saved.
 - **Network requests** happen only for features you can turn off:
   - **High-resolution artwork** sends the song's title and artist to Apple's iTunes Search API (Settings → Music).
   - **Animated artwork** is downloaded from music.apple.com, which tells Apple what album is playing (Settings → Lock Screen).

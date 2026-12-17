@@ -76,6 +76,7 @@ final class FaceIDController {
     }
 
     func start() {
+        Task.detached(priority: .utility) { FaceIDVault.sealIfNeeded() }
         lockMonitor.start()
         scanner.onSample = { [weak self] sample in self?.handle(sample) }
         defaultsObserver = NotificationCenter.default.addObserver(
