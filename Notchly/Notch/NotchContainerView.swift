@@ -130,6 +130,16 @@ struct NotchContainerView: View {
                     .offset(x: bubbleOffset.width, y: bubbleOffset.height)
             }
             .contentShape(NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom))
+            // Clic derecho en cualquier parte del notch: para llegar a los Ajustes aunque el icono de la barra
+            // de menús esté oculto. Lo que tiene su propio menú (los archivos del shelf) conserva el suyo. En
+            // la pantalla bloqueada no sale: cualquiera podría cerrar Notchly.
+            .contextMenu {
+                if !model.isOnLockScreen {
+                    Button("Settings…") { SettingsWindowController.shared.show() }
+                    Divider()
+                    Button("Quit Notchly") { NSApp.terminate(nil) }
+                }
+            }
             // Soltar en cualquier parte del notch (abierto o todavía abriéndose, sobre el contenido o
             // sobre los iconos) lo guarda en el shelf.
             .onDrop(of: [.fileURL, .url, .plainText], isTargeted: $isDropTargeted) { providers in

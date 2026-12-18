@@ -137,7 +137,7 @@ open Notchly.xcodeproj            # then ⌘R
 
 `Notchly.xcodeproj` is not in the repo; `project.yml` is the source. Run `xcodegen` again after adding files.
 
-Notchly lives in the menu bar (the mascot icon), not in the Dock. Use it to open **Settings…** (⌘,) or **Quit Notchly** (⌘Q).
+Notchly lives in the menu bar (the mascot icon), not in the Dock. Use it to open **Settings…** (⌘,) or **Quit Notchly** (⌘Q). You can hide the icon in Settings → General → **Show in menu bar**; right-click the notch for the same two options, or open Notchly again while it's running to get back to Settings.
 
 ## Connecting your agents
 
@@ -378,7 +378,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 
 | Section | Options |
 |---|---|
-| General | Glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
+| General | Show in menu bar, glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
 | Activities | Low battery (style, sound, threshold), full battery (style), screen recording (style), Personal Hotspot (style) |
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |

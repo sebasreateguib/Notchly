@@ -22,7 +22,9 @@ final class NotchWindowController {
     /// Mientras Face ID se ve, el notch vive en el Space de la pantalla bloqueada (nivel 400): en el suyo
     /// macOS no lo muestra con la Mac bloqueada.
     private var lockSpace: NotchSpace?
-    private var isOnLockScreen = false
+    private var isOnLockScreen = false {
+        didSet { model.isOnLockScreen = isOnLockScreen }
+    }
     /// El reproductor de la pantalla bloqueada lo tiene oculto (`setHidden`).
     private var isHiddenByOverlay = false
     private var lockScreenReturn: Task<Void, Never>?

@@ -5,6 +5,10 @@ enum NotchSettings {
     /// Desde Ajustes → Shelf → Vaciar.
     static let clearShelfNotification = Notification.Name("com.notchly.clearShelf")
 
+    /// El icono de Notchly en la barra de menús.
+    static let showMenuBarIconKey = "showMenuBarIcon"
+    static let showMenuBarIconDefault = true
+
     /// Parte de abajo del notch abierto en Liquid Glass transparente (solo macOS 26+).
     static let glassBottomKey = "glassBottom"
     static let glassBottomDefault = true

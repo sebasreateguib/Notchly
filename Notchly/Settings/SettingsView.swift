@@ -235,6 +235,7 @@ private var appVersion: String {
 // MARK: - Paneles
 
 private struct GeneralSettings: View {
+    @AppStorage(NotchSettings.showMenuBarIconKey) private var showMenuBarIcon = NotchSettings.showMenuBarIconDefault
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.hapticsKey) private var haptics = NotchSettings.hapticsDefault
     @AppStorage(NotchSettings.notchGlassKey) private var notchGlass = NotchSettings.notchGlassDefault
@@ -255,6 +256,10 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section("Appearance") {
+                Toggle(isOn: $showMenuBarIcon) {
+                    Text("Show in menu bar")
+                    Text("When it's hidden, right-click the notch to open Settings or quit.")
+                }
                 Toggle(isOn: $glassBottom) {
                     Text("Glass bottom")
                     Text("Clear Liquid Glass at the bottom of the open notch. macOS 26 or later only.")

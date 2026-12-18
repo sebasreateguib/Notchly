@@ -63,6 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keySounds.start()
     }
 
+    /// Abriste Notchly cuando ya estaba corriendo: muestra los Ajustes. Es la forma de llegar a ellos con el
+    /// icono de la barra de menús oculto.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        SettingsWindowController.shared.show()
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         keySounds.stop()
         clotheslineController?.tearDown()

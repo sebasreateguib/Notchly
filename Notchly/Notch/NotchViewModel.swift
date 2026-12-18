@@ -442,6 +442,8 @@ final class NotchViewModel {
     private(set) var hotspot: HotspotActivity?
     /// Face ID en la pantalla bloqueada (FaceIDController).
     private(set) var faceID: FaceIDPresentation?
+    /// La ventana del notch está sobre la pantalla bloqueada (lo pone NotchWindowController).
+    var isOnLockScreen = false
     /// Los estilos de Ajustes; NotchContainerView los mantiene al día.
     var recordingStyle = NotchSettings.screenRecordingStyle
     var hotspotStyle = NotchSettings.hotspotStyle
