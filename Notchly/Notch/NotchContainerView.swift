@@ -333,7 +333,9 @@ struct NotchContainerView: View {
                 let target = island.dynamicNotchFrame(notch: notch).size
                 DynamicActivityView(island: island)
                     .frame(width: target.width, height: target.height)
-                    .modifier(ResizeAwareBlur(size: full))
+                    // Con la medida de la actividad y no la del notch: este también se ensancha al llegar el
+                    // cursor, y el contenido se desenfocaba y volvía justo antes de abrirse (parpadeaba).
+                    .modifier(ResizeAwareBlur(size: target))
                     .id(island.key)
                     .transition(.dynamicNotch(size: target, base: DynamicNotchMetrics.base(notch)))
             }
