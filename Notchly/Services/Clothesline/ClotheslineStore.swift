@@ -18,6 +18,10 @@ final class ClotheslineStore {
     /// Las que se quitaron a mano y van cayendo. No se vacía: si saliera de aquí mientras la vista
     /// todavía se está yendo, la tarjeta volvería de un salto a su lugar.
     private(set) var fallingIDs: Set<UUID> = []
+    /// Si alguna está cayendo ahora mismo. `fallingIDs` también guarda las que ya cayeron: preguntarle si
+    /// está vacía dejaba la ventana de la cuerda a pantalla completa desde la primera que se quitaba, y
+    /// tapaba las apps a las que se arrastra una pieza.
+    var isAnyFalling: Bool { items.contains { fallingIDs.contains($0.id) } }
     /// Lo que tarda en caer una tarjeta.
     static let fallDuration: TimeInterval = 0.85
     /// Lo que ocupa cada tarjeta en la ventana (origen arriba a la izquierda): fuera de ahí, los

@@ -203,18 +203,16 @@ final class ClotheslineWindowController {
         }
         if !pressed, store.draggingID != nil { store.draggingID = nil }
         if store.style == .rope, store.draggingID == nil {
-            let target = ropeFrame(on: screen, falling: !store.fallingIDs.isEmpty)
+            let target = ropeFrame(on: screen, falling: store.isAnyFalling)
             if panel.frame != target { panel.setFrame(target, display: true) }
         }
 
         // Los clics solo los toma la ventana encima de una tarjeta; el resto pasa a las apps de abajo.
-        // Mientras se arrastra una tarjeta no se toca: la ventana es la que lleva el arrastre. Y solo
-        // se asigna si cambia, para no llamar al servidor de ventanas 30 veces por segundo.
-        if store.draggingID == nil {
-            let local = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
-            let ignores = !store.hitRects.values.contains { $0.contains(local) }
-            if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
-        }
+        // Mientras se arrastra una tarjeta no toma nada: si no, taparía lo que tiene debajo y no se podría
+        // soltar ahí. Solo se asigna si cambia, para no llamar al servidor de ventanas 30 veces por segundo.
+        let local = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
+        let ignores = store.draggingID != nil || !store.hitRects.values.contains { $0.contains(local) }
+        if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
 
         let peeking = (peekUntil.map { now < $0 } ?? false) || pendingHangs > 0
         // Arrastrando una tarjeta o con su menú abierto, el puntero puede salir sin querer esconderlo.
@@ -365,7 +363,7 @@ final class ClotheslineWindowController {
         guard let panel, let screen = Self.preferredScreen() else { return }
         let frame = screen.frame
         if store.style == .rope {
-            panel.setFrame(ropeFrame(on: screen, falling: !store.fallingIDs.isEmpty), display: false)
+            panel.setFrame(ropeFrame(on: screen, falling: store.isAnyFalling), display: false)
             store.columnCapacity = RopeLayout.capacity(width: frame.width)
             return
         }
