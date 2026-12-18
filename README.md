@@ -41,6 +41,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### GitHub
 - Your contribution graph for the last year, with the total and how many you've made today.
 - Hover over a day to see its date and count, and click it to open that day on GitHub.
+- Below it, the repositories with the latest pushes (yours, your organizations' and the ones you collaborate on): the last commit, how long ago it was and, only when there's something to show, its checks, open issues, pull requests, stars and latest release. Click a row to open the repository, or a badge to go straight to it.
 - It uses the [GitHub CLI](https://cli.github.com) (`gh`) and the account you're signed in to there. The area is on by default only if `gh` is installed.
 
 ### Shelf
@@ -400,7 +401,7 @@ Everything runs on your Mac:
   - **High-resolution artwork** sends the song's title and artist to Apple's iTunes Search API (Settings → Music).
   - **Animated artwork** is downloaded from music.apple.com, which tells Apple what album is playing (Settings → Lock Screen).
   - **Lyrics** send the title, artist, album and length of the song to lrclib.net (Settings → Lock Screen).
-  - **GitHub contributions** are requested by the GitHub CLI with your own session, only when you open that area and at most every 15 minutes. Notchly never sees your token; it keeps the last graph in its cache folder (Settings → GitHub).
+  - **GitHub contributions and repositories** are requested by the GitHub CLI with your own session, only when you open that area and at most every 15 minutes. Notchly never sees your token; it keeps the last answer in its cache folder, readable only by your user (Settings → GitHub).
   - **Limits from your account** (off by default) ask Anthropic or ChatGPT how much you've used, at most every 5 minutes (Settings → Agents → Usage).
 
 ## How it works

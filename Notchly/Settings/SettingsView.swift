@@ -216,7 +216,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .keyboard: "Pick a keyboard sound pack and adjust its volume."
         case .lockScreen: "Configure the player, lyrics, and Face ID."
         case .agents: "Manage agent alerts, indicators, and usage settings."
-        case .github: "Show your contribution activity in the notch."
+        case .github: "Show your contributions and repositories in the notch."
         case .about: "Version, source code, and credits."
         }
     }
@@ -421,7 +421,7 @@ private struct GitHubSettings: View {
             Section {
                 Toggle(isOn: $showGitHub) {
                     Text("Show GitHub")
-                    Text("Your contributions of the last year, in their own area of the open notch.")
+                    Text("Your contributions of the last year and your latest repositories, in their own area of the open notch.")
                 }
                 LabeledContent {
                     Button(github.isLoading ? "Checking…" : "Refresh") { github.refresh() }

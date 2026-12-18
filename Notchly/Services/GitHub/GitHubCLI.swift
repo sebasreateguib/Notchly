@@ -52,7 +52,14 @@ enum GitHubCLI {
 
         // `gh` sale con 4 cuando falta iniciar sesión; con un token vencido, GitHub responde 401.
         if process.terminationStatus == 4 || message.contains("HTTP 401") { throw Failure.notSignedIn }
-        guard process.terminationStatus == 0 else { throw Failure.failed(message) }
+        guard process.terminationStatus == 0 || hasAnswer(data) else { throw Failure.failed(message) }
         return data
+    }
+
+    /// GitHub puede responder casi todo y avisar de un error en una parte (un repo que no puedes leer): `gh`
+    /// sale con error, pero lo demás sirve.
+    private static func hasAnswer(_ data: Data) -> Bool {
+        let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return answer?["data"] is [String: Any]
     }
 }

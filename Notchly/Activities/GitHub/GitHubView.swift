@@ -1,30 +1,50 @@
 import AppKit
 import SwiftUI
 
-/// El área de GitHub del notch abierto: el cuadro de contribuciones del último año, como en tu perfil.
-/// Al pasar el cursor por un día dice cuántas hiciste; con un clic abre ese día en GitHub.
+/// El área de GitHub del notch abierto: el cuadro de contribuciones del último año, como en tu perfil, y
+/// debajo tus repos (RepositoryList). Al pasar el cursor por un día dice cuántas hiciste; con un clic abre
+/// ese día en GitHub.
 struct GitHubView: View {
     let github: GitHubService
     /// Se está viendo (el notch abierto, en esta área): solo entonces se consulta.
     let isVisible: Bool
 
-    static let size = CGSize(width: ContributionGrid.labelWidth + ContributionGrid.width, height: 124)
+    static let size = CGSize(width: ContributionGrid.labelWidth + ContributionGrid.width,
+                             height: yearHeight + listGap + RepositoryList.height)
+    private static let yearHeight: CGFloat = 124
+    /// Entre el cuadro y los repos, con una línea en el medio.
+    private static let listGap: CGFloat = 15
 
     @State private var hovered: ContributionGrid.Cell?
 
     var body: some View {
         Group {
             if let contributions = github.contributions {
-                year(contributions)
+                content(contributions)
             } else if let problem = github.problem {
                 GitHubPrompt(problem: problem, isLoading: github.isLoading) { github.refresh() }
             } else {
-                year(nil)
+                content(nil)
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .onChange(of: isVisible, initial: true) { _, visible in
             if visible { github.refreshIfNeeded() } else { hovered = nil }
+        }
+    }
+
+    private func content(_ contributions: GitHubContributions?) -> some View {
+        VStack(spacing: 0) {
+            year(contributions)
+                .frame(height: Self.yearHeight)
+            Rectangle()
+                .fill(.white.opacity(0.1))
+                .frame(height: 0.5)
+                .frame(height: Self.listGap)
+            RepositoryList(repositories: github.repositories, login: contributions?.login,
+                           failed: github.repositoriesFailed)
+                // El realce de las filas sobresale un poco, para que el texto quede alineado con el cuadro.
+                .padding(.horizontal, -6)
         }
     }
 
