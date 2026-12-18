@@ -164,13 +164,14 @@ struct SettingsView: View {
         case .keyboard: KeyboardSettings()
         case .lockScreen: LockScreenSettings()
         case .agents: AgentSettings()
+        case .github: GitHubSettings()
         case .about: AboutSettings()
         }
     }
 }
 
 enum SettingsPane: CaseIterable, Hashable {
-    case general, activities, music, calendar, shelf, clothesline, keyboard, lockScreen, agents, about
+    case general, activities, music, calendar, shelf, clothesline, keyboard, lockScreen, agents, github, about
 
     var title: LocalizedStringKey {
         switch self {
@@ -183,6 +184,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .keyboard: "Keyboard"
         case .lockScreen: "Lock Screen"
         case .agents: "Agents"
+        case .github: "GitHub"
         case .about: "About"
         }
     }
@@ -198,6 +200,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .keyboard: "keyboard.fill"
         case .lockScreen: "lock.fill"
         case .agents: "brain.fill"
+        case .github: "square.grid.3x3.fill"
         case .about: "info.circle.fill"
         }
     }
@@ -213,6 +216,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .keyboard: "Pick a keyboard sound pack and adjust its volume."
         case .lockScreen: "Configure the player, lyrics, and Face ID."
         case .agents: "Manage agent alerts, indicators, and usage settings."
+        case .github: "Show your contribution activity in the notch."
         case .about: "Version, source code, and credits."
         }
     }
@@ -405,6 +409,43 @@ private struct CalendarSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct GitHubSettings: View {
+    @AppStorage(NotchSettings.showGitHubKey) private var showGitHub = NotchSettings.showGitHubDefault
+    private let github = GitHubService.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $showGitHub) {
+                    Text("Show GitHub")
+                    Text("Your contributions of the last year, in their own area of the open notch.")
+                }
+                LabeledContent {
+                    Button(github.isLoading ? "Checking…" : "Refresh") { github.refresh() }
+                        .disabled(github.isLoading)
+                } label: {
+                    Text("Account")
+                    Text(account)
+                }
+                .disabled(!showGitHub)
+            } footer: {
+                Text("Notchly asks GitHub through the GitHub CLI (gh), with the account you're signed in to there. It never sees or stores your token, and checks at most every 15 minutes, only when you open the area.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var account: String {
+        if let login = github.contributions?.login { return "@\(login)" }
+        return switch github.problem {
+        case .notInstalled: "The GitHub CLI isn't installed. Get it at cli.github.com."
+        case .notSignedIn: "Not signed in. Run gh auth login in Terminal."
+        case .failed: "Couldn't reach GitHub."
+        case nil: "Not checked yet"
+        }
     }
 }
 

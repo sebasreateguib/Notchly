@@ -6,6 +6,7 @@ struct NotchContainerView: View {
     let model: NotchViewModel
     @AppStorage(NotchSettings.glassBottomKey) private var glassBottom = NotchSettings.glassBottomDefault
     @AppStorage(NotchSettings.showCalendarKey) private var showCalendar = NotchSettings.showCalendarDefault
+    @AppStorage(NotchSettings.showGitHubKey) private var showGitHub = NotchSettings.showGitHubDefault
     @AppStorage(NotchSettings.hideAllDayEventsKey) private var hideAllDayEvents = NotchSettings.hideAllDayEventsDefault
     @AppStorage(NotchSettings.lightModeKey) private var lightMode = NotchSettings.lightModeDefault
     @AppStorage(NotchSettings.screenRecordingStyleKey) private var recordingStyle = ScreenRecordingStyle.timer.rawValue
@@ -169,6 +170,9 @@ struct NotchContainerView: View {
         }
         .onChange(of: showCalendar, initial: true) { _, shows in
             model.showsCalendar = shows
+        }
+        .onChange(of: showGitHub, initial: true) { _, shows in
+            model.showsGitHub = shows
         }
         .onChange(of: lightMode, initial: true) { _, isOn in
             model.isLightMode = isOn
@@ -369,7 +373,10 @@ struct NotchContainerView: View {
     private func tabBar(_ side: NotchTab.Side) -> some View {
         let tabs = model.tabs(on: side)
         if model.tabs.count > 1, !tabs.isEmpty {
-            NotchTabBar(tabs: tabs, selected: model.tab, namespace: tabNamespace) { model.select($0) }
+            let iconWidth = NotchGeometry.tabIconWidth(count: tabs.count, bodyWidth: model.openBodyWidth,
+                                                       notchWidth: model.notchSize.width,
+                                                       inset: NotchGeometry.tabInset(for: model.tab))
+            NotchTabBar(tabs: tabs, selected: model.tab, iconWidth: iconWidth, namespace: tabNamespace) { model.select($0) }
                 .frame(height: model.notchSize.height)
                 .opacity(model.isContentVisible ? 1 : 0)
                 .blur(radius: model.isContentVisible ? 0 : NotchAnimation.contentBlur)
@@ -419,6 +426,9 @@ struct NotchContainerView: View {
                 }
                 .frame(width: model.agentsSize?.width ?? NotchGeometry.playerWidth, alignment: .top)
                 .transition(Self.tabTransition(slide))
+            case .github:
+                GitHubView(github: .shared, isVisible: model.isContentVisible)
+                    .transition(Self.tabTransition(slide))
             }
         }
     }
@@ -448,17 +458,18 @@ private struct TabSlide: ViewModifier {
 private struct NotchTabBar: View {
     let tabs: [NotchTab]
     let selected: NotchTab
+    let iconWidth: CGFloat
     let namespace: Namespace.ID
     let onSelect: (NotchTab) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NotchGeometry.tabIconSpacing) {
             ForEach(tabs) { tab in
                 Button { onSelect(tab) } label: {
                     Image(systemName: tab.symbol)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(tab == selected ? 1 : 0.45))
-                        .frame(width: 30, height: 22)
+                        .frame(width: iconWidth, height: 22)
                         .background {
                             if tab == selected {
                                 Capsule()

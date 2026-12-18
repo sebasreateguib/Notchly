@@ -91,13 +91,24 @@ enum NotchGeometry {
         switch tab {
         case .music: musicPadding
         case .calendar: calendarPadding
-        case .shelf, .agents: openPadding
+        case .shelf, .agents, .github: openPadding
         }
     }
 
     /// Margen de los iconos de las áreas respecto a la orilla.
     static func tabInset(for tab: NotchTab) -> CGFloat {
         tab == .music ? musicTabInset : openPadding.leading
+    }
+
+    static let tabIconMaxWidth: CGFloat = 30
+    static let tabIconSpacing: CGFloat = 2
+
+    /// El ancho de cada icono de un lado: 30 pt o, si no caben todos entre la orilla y el notch físico (tres en
+    /// Música, que es angosta), lo que haya.
+    static func tabIconWidth(count: Int, bodyWidth: CGFloat, notchWidth: CGFloat, inset: CGFloat) -> CGFloat {
+        guard count > 0 else { return tabIconMaxWidth }
+        let room = (bodyWidth - notchWidth) / 2 - inset - CGFloat(count - 1) * tabIconSpacing
+        return min(tabIconMaxWidth, max(18, (room / CGFloat(count) * 2).rounded(.down) / 2))
     }
 
     /// Agentes con el detalle de un proveedor abierto (ProviderDetailView): mucho más ancho y alto, para
@@ -128,6 +139,7 @@ enum NotchGeometry {
         case .calendar: CalendarView.size
         case .agents: agentsSize ?? CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
         case .shelf: CGSize(width: playerWidth, height: MusicPlayerView.artworkSize)
+        case .github: GitHubView.size
         }
         return CGSize(width: padding.leading + content.width + padding.trailing,
                       height: notchHeight + padding.top + content.height + padding.bottom)

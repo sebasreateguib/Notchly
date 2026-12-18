@@ -74,6 +74,10 @@ enum NotchSettings {
     static let hideAllDayEventsKey = "hideAllDayEvents"
     static let hideAllDayEventsDefault = false
 
+    /// El área de GitHub en el notch abierto. De fábrica, solo si `gh` está instalado: sin él no hay qué mostrar.
+    static let showGitHubKey = "showGitHub"
+    static let showGitHubDefault = GitHubCLI.executable != nil
+
     /// Avisos de agentes: el notch se abre solo cuando el agente termina, falla o te necesita.
     static let agentAlertDoneKey = "agentAlertDone"
     static let agentAlertErrorKey = "agentAlertError"

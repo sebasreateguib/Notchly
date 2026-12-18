@@ -13,7 +13,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 ### The notch
 - **Smooth open and close.** Hover over the notch and it swells, then opens into a panel. The spring timings were measured frame by frame from reference videos. Content fades out before the shape moves and fades back in as it settles.
 - **Live activity wings.** While music plays or an agent works, small "wings" appear on both sides of the closed notch.
-- **Areas.** The open notch has separate areas for Music, Calendar, Shelf and Agents. Switch between them with the icons on either side of the notch, or swipe sideways with two fingers.
+- **Areas.** The open notch has separate areas for Music, Calendar, Shelf, Agents and GitHub. Switch between them with the icons on either side of the notch, or swipe sideways with two fingers.
 - **Opens where the action is.** Hovering opens the area of whatever is live in the wings: the agent while it works, otherwise the music, otherwise the last area you picked.
 - **Stays put.** The notch stays fixed over the physical notch when you switch desktops, enter full screen, or lock and unlock your Mac.
 - **Glass bottom.** On macOS 26 the bottom of the open notch can use clear Liquid Glass.
@@ -37,6 +37,11 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - A **Join** button for Zoom, Google Meet, Microsoft Teams, Webex and FaceTime links.
 - Check a reminder's circle to complete it. macOS asks for access to Reminders the first time you see the calendar.
 - Option to hide all-day events.
+
+### GitHub
+- Your contribution graph for the last year, with the total and how many you've made today.
+- Hover over a day to see its date and count, and click it to open that day on GitHub.
+- It uses the [GitHub CLI](https://cli.github.com) (`gh`) and the account you're signed in to there. The area is on by default only if `gh` is installed.
 
 ### Shelf
 - Drag files, links or text to the notch to keep them for later.
@@ -381,6 +386,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 | Keyboard | Mechanical keyboard sounds, sound pack, Input Monitoring permission |
 | Lock Screen | Artwork on the lock screen, lyrics, animated artwork and its cache, preview, Face ID (set up, delete, require a blink, style), mini player glass style |
 | Agents | Which events open the notch (finished, needs you, failed), sound, working indicator, light effects, permissions from the notch, usage limit warnings, limits from your account, status line connection |
+| GitHub | Show GitHub, account and **Refresh** |
 | About | Version and credits |
 
 ## Privacy
@@ -394,6 +400,7 @@ Everything runs on your Mac:
   - **High-resolution artwork** sends the song's title and artist to Apple's iTunes Search API (Settings → Music).
   - **Animated artwork** is downloaded from music.apple.com, which tells Apple what album is playing (Settings → Lock Screen).
   - **Lyrics** send the title, artist, album and length of the song to lrclib.net (Settings → Lock Screen).
+  - **GitHub contributions** are requested by the GitHub CLI with your own session, only when you open that area and at most every 15 minutes. Notchly never sees your token; it keeps the last graph in its cache folder (Settings → GitHub).
   - **Limits from your account** (off by default) ask Anthropic or ChatGPT how much you've used, at most every 5 minutes (Settings → Agents → Usage).
 
 ## How it works
@@ -409,8 +416,8 @@ Notchly/
 ├── App/          app entry point and menu bar item
 ├── Window/       notch panel, private Spaces, lock-screen window
 ├── Notch/        shape, animations, view model, wings
-├── Activities/   Music, Calendar, Shelf, Clothesline, Lock Screen and Agents views
-├── Services/     now playing, calendar, shelf and clothesline storage, agent socket and sessions, usage, keyboard sounds
+├── Activities/   Music, Calendar, Shelf, Clothesline, Lock Screen, Agents and GitHub views
+├── Services/     now playing, calendar, shelf and clothesline storage, GitHub, agent socket and sessions, usage, keyboard sounds
 └── Settings/     settings window and preference keys
 assets/           app icon, agent icons, fonts and sounds (copied into the app at build time)
 tools/            hook helper, build scripts and the agent simulator

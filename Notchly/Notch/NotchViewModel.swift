@@ -16,6 +16,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
     case calendar
     case shelf
     case agents
+    case github
 
     var id: Int { rawValue }
 
@@ -25,6 +26,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
         case .calendar: "calendar"
         case .shelf: "tray.full"
         case .agents: "brain"
+        case .github: "square.grid.3x3.fill"
         }
     }
 
@@ -33,7 +35,7 @@ enum NotchTab: Int, CaseIterable, Identifiable {
     var side: Side {
         switch self {
         case .music, .calendar: .left
-        case .shelf, .agents: .right
+        case .shelf, .agents, .github: .right
         }
     }
 }
@@ -171,6 +173,10 @@ final class NotchViewModel {
     /// Pestaña de calendario (preferencia del menú).
     var showsCalendar = NotchSettings.showCalendarDefault {
         didSet { if !showsCalendar, tab == .calendar { tab = .music } }
+    }
+    /// Área de GitHub (Ajustes → GitHub).
+    var showsGitHub = NotchSettings.showGitHubDefault {
+        didSet { if !showsGitHub, tab == .github { tab = .music } }
     }
     /// Área que se ve con el notch abierto.
     private(set) var tab: NotchTab = .music
@@ -817,6 +823,11 @@ final class NotchViewModel {
         }
     }
 
+    /// El ancho del cuerpo abierto en el área de ahora, aunque el notch esté cerrado.
+    var openBodyWidth: CGFloat {
+        NotchGeometry.openSize(notchHeight: notchSize.height, tab: tab, agentsSize: agentsSize).width
+    }
+
     var radii: (top: CGFloat, bottom: CGFloat) {
         if state == .open {
             return tab == .music || tab == .calendar ? NotchGeometry.roundRadii : NotchGeometry.openRadii
@@ -836,6 +847,7 @@ final class NotchViewModel {
             switch tab {
             case .music, .shelf, .agents: true
             case .calendar: showsCalendar
+            case .github: showsGitHub
             }
         }
     }
@@ -860,12 +872,13 @@ final class NotchViewModel {
     }
 
     /// El contenido más angosto que deja lugar, a cada lado del notch físico, a los iconos de las
-    /// áreas (30 pt cada uno, ver NotchTabBar) con su margen y un respiro.
+    /// áreas (30 pt cada uno, ver NotchTabBar) con su margen y un respiro. Con tres de un lado alcanza el
+    /// lugar de dos: se angostan (`NotchGeometry.tabIconWidth`).
     private var minimumOpenContentWidth: CGFloat {
         let padding = NotchGeometry.openPadding(for: .agents)
         let side = { (side: NotchTab.Side) -> CGFloat in
-            let count = CGFloat(self.tabs(on: side).count)
-            return count * 30 + max(0, count - 1) * 2 + NotchGeometry.tabInset(for: .agents) + 10
+            let count = CGFloat(min(2, self.tabs(on: side).count))
+            return count * NotchGeometry.tabIconMaxWidth + max(0, count - 1) * 2 + NotchGeometry.tabInset(for: .agents) + 10
         }
         return notchSize.width + side(.left) + side(.right) - padding.leading - padding.trailing
     }
@@ -1145,9 +1158,11 @@ final class NotchViewModel {
     }
 
     /// La carátula abre Música aunque el hover sobre el notch abriría Agentes.
-    func openMusic() {
+    func openMusic() { open(.music) }
+
+    func open(_ tab: NotchTab) {
         pending?.cancel()
-        select(.music)
+        select(tab)
         pending = Task { await open() }
     }
 

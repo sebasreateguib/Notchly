@@ -507,6 +507,9 @@ final class NotchWindowController {
         case "settings":  // el valor es el número de la sección, desde 0
             let panes = SettingsPane.allCases
             SettingsWindowController.shared.show(pane: panes[min(max(Int(value ?? 0), 0), panes.count - 1)])
+        case "open":  // el valor es el número del área, desde 0
+            model.open(NotchTab(rawValue: Int(value ?? 0)) ?? .music)
+        case "close": Task { await model.close() }
         case "track": model.simulateTrackChange()
         case "download": simulateDownload()
         case "agentdone": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .done))
