@@ -516,8 +516,8 @@ private struct BubbleRing: View {
     private static let brightness: Double = 0.78
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
+        AwakeTimeline(minimumInterval: 1.0 / 30) { date in
+            let time = date.timeIntervalSinceReferenceDate
             let turn = (time / LightFlow.period).truncatingRemainder(dividingBy: 1)
             Canvas { graphics, canvas in
                 let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)

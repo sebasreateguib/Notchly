@@ -24,8 +24,8 @@ struct NotchMascot: View {
     @State private var seed = Double.random(in: 0..<40)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate + seed
+        AwakeTimeline(minimumInterval: 1.0 / 30) { date in
+            let time = date.timeIntervalSinceReferenceDate + seed
             Canvas { graphics, canvas in
                 // La cara ocupa `box` de la grilla: se centra y deja margen para los saltos.
                 let scale = min(canvas.width / Self.box.width, canvas.height / Self.box.height) * 0.84

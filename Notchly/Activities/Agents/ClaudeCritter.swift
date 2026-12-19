@@ -40,8 +40,7 @@ struct ClaudeCritter: View {
     private static let margin: CGFloat = 0.4
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / Self.fps)) { context in
-            let now = context.date
+        AwakeTimeline(minimumInterval: 1.0 / Self.fps) { now in
             // El lienzo es más grande que el icono, para que al caminar o levantar los brazos no
             // se corte; ocupa en la pantalla solo `size`.
             Canvas { graphics, _ in

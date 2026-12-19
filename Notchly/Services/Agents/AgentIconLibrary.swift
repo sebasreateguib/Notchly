@@ -77,8 +77,8 @@ struct AnimatedAgentIcon: View {
 
     var body: some View {
         if animated {
-            TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
-                icon(Self.motion(for: state, at: context.date.timeIntervalSinceReferenceDate, size: size))
+            AwakeTimeline(minimumInterval: 1.0 / 60) { date in
+                icon(Self.motion(for: state, at: date.timeIntervalSinceReferenceDate, size: size))
             }
         } else {
             icon(Motion())

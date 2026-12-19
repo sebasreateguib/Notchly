@@ -39,8 +39,8 @@ struct AgentGlyph: View {
 
     private var mascot: some View {
         let cell = size / CGFloat(PixelSprite.rows)
-        return TimelineView(.periodic(from: .now, by: 1.0 / PixelSprite.fps)) { context in
-            let frame = PixelSprite.frame(for: state, at: context.date.timeIntervalSinceReferenceDate)
+        return AwakeTimeline(minimumInterval: 1.0 / PixelSprite.fps) { date in
+            let frame = PixelSprite.frame(for: state, at: date.timeIntervalSinceReferenceDate)
             Canvas { graphics, _ in
                 for pixel in frame.pixels {
                     let rect = CGRect(x: CGFloat(pixel.x + frame.offset.x) * cell,
@@ -257,8 +257,8 @@ struct AgentActivityIndicator: View {
     private static let delays = [0.0, 0.15, 0.3]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !state.isWorking && state != .waiting)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
+        AwakeTimeline(minimumInterval: 1.0 / 60, paused: !state.isWorking && state != .waiting) { date in
+            let time = date.timeIntervalSinceReferenceDate
             switch style {
             case .dots: dots(at: time)
             case .pixels: pixels(at: time)

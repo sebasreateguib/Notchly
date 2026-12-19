@@ -252,8 +252,8 @@ private struct AgentRing: View {
     var body: some View {
         let segments = segments
         ZStack {
-            TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
-                let time = context.date.timeIntervalSinceReferenceDate
+            AwakeTimeline(minimumInterval: 1.0 / 60) { date in
+                let time = date.timeIntervalSinceReferenceDate
                 let turn = time.truncatingRemainder(dividingBy: Self.period) / Self.period
                 // Entre 0,35 y 1, una vez por segundo.
                 let beat = 0.675 + 0.325 * cos(time * 2 * .pi)

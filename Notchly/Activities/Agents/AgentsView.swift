@@ -555,8 +555,8 @@ private struct WorkingBar: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-            let phase = (sin(context.date.timeIntervalSinceReferenceDate * 2.4) + 1) / 2
+        AwakeTimeline(minimumInterval: 1.0 / 30) { date in
+            let phase = (sin(date.timeIntervalSinceReferenceDate * 2.4) + 1) / 2
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.12))

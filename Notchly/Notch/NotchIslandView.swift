@@ -205,9 +205,9 @@ private struct IslandRing: View {
                 arc(min(1, max(0, fraction)))
                     .rotationEffect(.degrees(-90))
             } else {
-                TimelineView(.animation) { context in
+                AwakeTimeline { date in
                     arc(0.25)
-                        .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate * 360))
+                        .rotationEffect(.degrees(date.timeIntervalSinceReferenceDate * 360))
                 }
             }
         }

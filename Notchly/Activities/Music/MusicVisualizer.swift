@@ -21,7 +21,7 @@ struct MusicVisualizer: View {
     var body: some View {
         Rectangle()
             .fill(color.gradient)
-            .mask { AudioSpectrumView(isPlaying: isPlaying, barCount: barCount) }
+            .mask { AudioSpectrumView(isPlaying: isPlaying && !ScreenSleep.shared.isAsleep, barCount: barCount) }
     }
 }
 

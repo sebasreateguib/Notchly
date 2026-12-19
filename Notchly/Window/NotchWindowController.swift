@@ -505,6 +505,11 @@ final class NotchWindowController {
         case "copyimage":
             let thumbnail = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: nil) ?? NSImage()
             model.showCopied(.image(thumbnail))
+        case "screensleep", "screenwake":  // los mismos avisos que manda macOS, sin apagar la pantalla
+            NSWorkspace.shared.notificationCenter.post(
+                name: event == "screensleep" ? NSWorkspace.screensDidSleepNotification
+                                             : NSWorkspace.screensDidWakeNotification,
+                object: NSWorkspace.shared)
         case "welcome": model.showWelcome()
         case "settings":  // el valor es el número de la sección, desde 0
             let panes = SettingsPane.allCases

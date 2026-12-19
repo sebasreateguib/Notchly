@@ -28,7 +28,12 @@ final class ScreenLockMonitor {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isLocked = false; SoundSilence.update(locked: false) }
+                MainActor.assumeIsolated {
+                    self?.isLocked = false
+                    SoundSilence.update(locked: false)
+                    // Por si se perdió el aviso de que la pantalla encendió: nada se queda congelado.
+                    ScreenSleep.shared.update(false)
+                }
             },
         ]
 
@@ -39,14 +44,22 @@ final class ScreenLockMonitor {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isScreenAsleep = true; SoundSilence.update(asleep: true) }
+                MainActor.assumeIsolated {
+                    self?.isScreenAsleep = true
+                    SoundSilence.update(asleep: true)
+                    ScreenSleep.shared.update(true)
+                }
             },
             workspace.addObserver(
                 forName: NSWorkspace.screensDidWakeNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.isScreenAsleep = false; SoundSilence.update(asleep: false, woke: Date()) }
+                MainActor.assumeIsolated {
+                    self?.isScreenAsleep = false
+                    SoundSilence.update(asleep: false, woke: Date())
+                    ScreenSleep.shared.update(false)
+                }
             },
         ]
     }

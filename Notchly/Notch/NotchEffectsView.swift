@@ -428,8 +428,8 @@ struct EdgeGlowView: View {
         ZStack {
             // La luz y su humo, con el mismo reloj: con uno cada uno, la ventana se redibujaba el doble.
             // Superpuestos a propósito: sueltos en el TimelineView, SwiftUI los apila uno debajo del otro.
-            TimelineView(.animation(minimumInterval: LightFlow.frameInterval, paused: paused)) { context in
-                let time = context.date.timeIntervalSinceReferenceDate
+            AwakeTimeline(minimumInterval: LightFlow.frameInterval, paused: paused) { date in
+                let time = date.timeIntervalSinceReferenceDate
                 // Si te necesita, la luz late.
                 let pulse = glow.pulses ? 0.45 + 0.55 * (sin(time * 4) + 1) / 2 : 1
                 let colors = LightFlow.gradient(palette, notch: notch, width: width, at: time)
@@ -656,8 +656,8 @@ private struct TravelingLevelGlow: View, Animatable {
             LevelSmokeView(screenWidth: width, notch: notch, progress: level, color: palette[1])
             LitLine(screenWidth: width, notch: notch, progress: 1)
                 .stroke(.white.opacity(0.1), lineWidth: 1.5)
-            TimelineView(.animation) { context in
-                let colors = flowingGradient(at: context.date.timeIntervalSinceReferenceDate)
+            AwakeTimeline { date in
+                let colors = flowingGradient(at: date.timeIntervalSinceReferenceDate)
                 ZStack {
                     // La luz que se derrama por la pantalla, ancha y suave.
                     LitLine(screenWidth: width, notch: notch, progress: level)
@@ -696,9 +696,9 @@ private struct LevelSmokeView: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: LightFlow.frameInterval)) { context in
+        AwakeTimeline(minimumInterval: LightFlow.frameInterval) { date in
             SmokeCanvas(screenWidth: screenWidth, notch: notch, progress: progress, color: color,
-                        time: context.date.timeIntervalSinceReferenceDate)
+                        time: date.timeIntervalSinceReferenceDate)
         }
     }
 }
