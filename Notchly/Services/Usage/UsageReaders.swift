@@ -275,6 +275,7 @@ actor ClaudeTranscriptIndex {
     private var offsets: [String: UInt64] = [:]
     private var seen: Set<String> = []
     private var tokensByDay: [Date: Int] = [:]
+    private var cacheReadsByDay: [Date: Int] = [:]
     private var sessionsByDay: [Date: Set<String>] = [:]
     private var projectsByDay: [Date: [String: Int]] = [:]
     /// Por conversación (archivo): cuánto se trabajó en ella y cuándo fue su último mensaje.
@@ -311,10 +312,12 @@ actor ClaudeTranscriptIndex {
         }
         // Días que ya salieron de los 30: se sueltan.
         tokensByDay = tokensByDay.filter { $0.key >= monthStart }
+        cacheReadsByDay = cacheReadsByDay.filter { $0.key >= monthStart }
         sessionsByDay = sessionsByDay.filter { $0.key >= monthStart }
         projectsByDay = projectsByDay.filter { $0.key >= monthStart }
         let insights = UsageInsights.make(tokensByDay: tokensByDay, projectsByDay: projectsByDay,
-                                          longestChat: activeSeconds.values.max(), now: now)
+                                          longestChat: activeSeconds.values.max(),
+                                          cacheReads: cacheReadsByDay.values.reduce(0, +), now: now)
         return Snapshot(today: total(from: todayStart), week: total(from: weekStart), insights: insights)
     }
 
@@ -348,7 +351,7 @@ actor ClaudeTranscriptIndex {
             let request = object["requestId"] as? String ?? ""
             guard seen.insert("\(id)|\(request)").inserted else { return }
         }
-        // Lo que se leyó de la caché no se cuenta: es lo que más pesa y casi no cuesta.
+        // Lo que se leyó de la caché se cuenta aparte: es lo que más pesa y casi no cuesta.
         let tokens = (usage["input_tokens"] as? Int ?? 0)
             + (usage["output_tokens"] as? Int ?? 0)
             + (usage["cache_creation_input_tokens"] as? Int ?? 0)
@@ -356,6 +359,7 @@ actor ClaudeTranscriptIndex {
         guard tokens > 0 else { return }
         let day = Calendar.current.startOfDay(for: date)
         tokensByDay[day, default: 0] += tokens
+        cacheReadsByDay[day, default: 0] += usage["cache_read_input_tokens"] as? Int ?? 0
         sessionsByDay[day, default: []].insert(file)
 
         let project = (object["cwd"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""

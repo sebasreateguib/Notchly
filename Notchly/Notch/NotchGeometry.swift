@@ -113,7 +113,7 @@ enum NotchGeometry {
 
     /// Agentes con el detalle de un proveedor abierto (ProviderDetailView): mucho más ancho y alto, para
     /// que quepan los límites, las estadísticas, la gráfica de 30 días y los proyectos.
-    static let agentsExpandedSize = CGSize(width: 520, height: 236)
+    static let agentsExpandedSize = CGSize(width: 520, height: 253)
 
     /// Una pregunta del agente (QuestionCard): ancho fijo; el alto lo mide la tarjeta, según cuántas
     /// opciones tenga, hasta `maxOpenHeight`.

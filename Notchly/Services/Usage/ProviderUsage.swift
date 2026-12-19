@@ -79,13 +79,17 @@ struct UsageInsights: Sendable, Equatable {
     let days: [Day]
     /// La conversación en la que más tiempo se trabajó (sin contar las pausas largas).
     let longestChat: TimeInterval?
+    /// Tokens releídos de la caché en los 30 días. Van aparte de los demás: son casi todo lo que se procesa y
+    /// cuestan mucho menos. `nil`: no se cuentan para ese proveedor.
+    let cacheReads: Int?
     private let shares: [Period: [Share]]
 
     static let length = 30
 
-    init(days: [Day], longestChat: TimeInterval?, shares: [Period: [Share]]) {
+    init(days: [Day], longestChat: TimeInterval?, cacheReads: Int? = nil, shares: [Period: [Share]]) {
         self.days = days
         self.longestChat = longestChat
+        self.cacheReads = cacheReads
         self.shares = shares
     }
 
@@ -117,7 +121,7 @@ struct UsageInsights: Sendable, Equatable {
     ///   - tokensByDay: tokens por día (la clave es el inicio del día).
     ///   - projectsByDay: tokens por proyecto y día.
     static func make(tokensByDay: [Date: Int], projectsByDay: [Date: [String: Int]], longestChat: TimeInterval?,
-                     now: Date = .now, calendar: Calendar = .current) -> UsageInsights {
+                     cacheReads: Int? = nil, now: Date = .now, calendar: Calendar = .current) -> UsageInsights {
         let today = calendar.startOfDay(for: now)
         let days = (0..<length).reversed().compactMap { offset -> Day? in
             calendar.date(byAdding: .day, value: -offset, to: today).map { Day(date: $0, tokens: tokensByDay[$0] ?? 0) }
@@ -134,6 +138,7 @@ struct UsageInsights: Sendable, Equatable {
         let week = calendar.date(byAdding: .day, value: -6, to: today) ?? today
         let month = days.first?.date ?? today
         return UsageInsights(days: days, longestChat: longestChat.flatMap { $0 > 0 ? $0 : nil },
+                             cacheReads: cacheReads,
                              shares: [.today: shares(since: today), .week: shares(since: week),
                                       .month: shares(since: month)])
     }

@@ -3,7 +3,7 @@ import SwiftUI
 /// Todo lo de un proveedor de IA, al tocarlo en los límites de la vista general de agentes. El notch
 /// abierto crece para que quepa (`NotchGeometry.agentsExpandedSize`).
 /// - Izquierda: los límites (la sesión de 5 horas y la semanal, con su barra) y las estadísticas de los
-///   últimos 30 días: tokens, el mejor día, la conversación más larga y las rachas.
+///   últimos 30 días: tokens, lo releído de la caché, el mejor día, la conversación más larga y las rachas.
 /// - Derecha: los tokens de cada día en una gráfica y, por hoy, la semana o el mes, en qué proyectos se
 ///   fueron.
 /// Todo sale de archivos del disco (ver `UsageReaders`): lo que un proveedor no guarda, no se muestra.
@@ -132,11 +132,10 @@ struct ProviderDetailView: View {
 
     private var statRows: [(title: String, value: String)] {
         guard let insights = provider.insights else { return [] }
-        var rows = [
-            ("30-day tokens", LimitFormat.compact(insights.total)),
-            ("Today", LimitFormat.compact(insights.today)),
-            ("Peak day", LimitFormat.compact(insights.peakDay)),
-        ]
+        var rows = [("30-day tokens", LimitFormat.compact(insights.total))]
+        if let reads = insights.cacheReads { rows.append(("Cache reads", LimitFormat.compact(reads))) }
+        rows.append(("Today", LimitFormat.compact(insights.today)))
+        rows.append(("Peak day", LimitFormat.compact(insights.peakDay)))
         if let longest = insights.longestChat { rows.append(("Longest chat", LimitFormat.duration(longest))) }
         rows.append(("Current streak", "\(insights.currentStreak)d"))
         rows.append(("Longest streak", "\(insights.longestStreak)d"))
