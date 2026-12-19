@@ -225,8 +225,9 @@ struct NotchContainerView: View {
                         .frame(width: bubbleSize, height: bubbleSize)
                         .background(.black, in: RoundedRectangle(cornerRadius: Self.artworkRadius, style: .continuous))
                         .overlay {
-                            // Solo mientras trabajan: con un aviso sin ver, la carátula queda sin luz.
-                            if model.agents.isActive {
+                            // Solo con light mode y mientras trabajan: sin él, o con un aviso sin ver, la
+                            // carátula va sola, sin borde.
+                            if lightMode, model.agents.isActive {
                                 bubbleLight(cornerRadius: Self.artworkRadius)
                                     .allowsHitTesting(false)
                                     .transition(.opacity)
@@ -251,8 +252,8 @@ struct NotchContainerView: View {
     private static let artworkRadius: CGFloat = 8
 
     /// El borde de una islita mientras trabajan los agentes: con light mode, la luz del notch; sin él, un
-    /// anillo plano, como la Dynamic Island. En el color del agente o, con varios proveedores, en el azul
-    /// de Notchly, como la luz del notch.
+    /// anillo plano, como la Dynamic Island (solo la bolita: la carátula va sin borde). En el color del
+    /// agente o, con varios proveedores, en el azul de Notchly, como la luz del notch.
     @ViewBuilder
     private func bubbleLight(cornerRadius: CGFloat) -> some View {
         let agent = model.agents.activeSessions.first?.agent ?? .claude
@@ -262,7 +263,7 @@ struct NotchContainerView: View {
             BubbleRing(size: bubbleSize, cornerRadius: cornerRadius,
                        palette: mixed ? LightFlow.teamPalette : agent.lightPalette ?? LightFlow.tones(of: color))
         } else {
-            BubbleFlatRing(size: bubbleSize, cornerRadius: cornerRadius, color: color)
+            BubbleFlatRing(size: bubbleSize, color: color)
         }
     }
 
@@ -556,27 +557,16 @@ private struct BubbleRing: View {
     }
 }
 
-/// El borde de las islitas sin light mode: una línea sólida del color del agente, sin brillo ni
-/// movimiento (como los círculos de la Dynamic Island). En la bolita va separada del borde por un margen
-/// negro; en la carátula, casi en el borde, para no taparla.
+/// El borde de la bolita sin light mode: una línea sólida del color del agente, sin brillo ni movimiento
+/// (como los círculos de la Dynamic Island), separada del borde por un margen negro.
 private struct BubbleFlatRing: View {
     let size: CGFloat
-    /// La mitad de `size`: un círculo.
-    let cornerRadius: CGFloat
     let color: Color
 
     var body: some View {
-        Group {
-            if cornerRadius < size / 2 {
-                RoundedRectangle(cornerRadius: cornerRadius - 0.5, style: .continuous)
-                    .strokeBorder(color, lineWidth: 1.5)
-                    .padding(0.5)
-            } else {
-                Circle()
-                    .strokeBorder(color, lineWidth: max(1.5, size * 0.075))
-                    .padding(size * 0.09)
-            }
-        }
-        .frame(width: size, height: size)
+        Circle()
+            .strokeBorder(color, lineWidth: max(1.5, size * 0.075))
+            .padding(size * 0.09)
+            .frame(width: size, height: size)
     }
 }
