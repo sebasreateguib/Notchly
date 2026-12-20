@@ -207,7 +207,7 @@ enum SettingsPane: CaseIterable, Hashable {
 
     var subtitle: LocalizedStringKey {
         switch self {
-        case .general: "Customize the notch, its alerts, and Build mode."
+        case .general: "Customize the notch, its alerts, and LARP mode."
         case .activities: "Configure battery, screen recording, and hotspot indicators."
         case .music: "Manage artwork quality and the artwork cache."
         case .calendar: "Choose which events appear in the notch."
@@ -297,7 +297,7 @@ private struct GeneralSettings: View {
             Section("Notch alerts") {
                 Toggle(isOn: $levelHUD) {
                     Text("Volume and brightness")
-                    Text("When you change them, the notch shows the icon and the level. With Build mode off, it grows down with a bar like macOS's, also for the keyboard light.")
+                    Text("When you change them, the notch shows the icon and the level. With LARP mode off, it grows down with a bar like macOS's, also for the keyboard light.")
                 }
                 if levelHUD {
                     LabeledContent {
@@ -334,18 +334,18 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $chargeHUD) {
                     Text("Charging")
-                    Text("When you plug in, the notch shows the battery. With Build mode on, a green line fills up to the charge.")
+                    Text("When you plug in, the notch shows the battery. With LARP mode on, a green line fills up to the charge.")
                 }
                 Toggle(isOn: $downloads) {
                     Text("Downloads")
-                    Text("With Build mode off, the notch shows the progress of what you download to your Downloads folder, and the file when it's done. macOS asks for access to that folder.")
+                    Text("With LARP mode off, the notch shows the progress of what you download to your Downloads folder, and the file when it's done. macOS asks for access to that folder.")
                 }
                 .disabled(lightMode)
             }
             Section {
                 Toggle(isOn: $lightMode) {
-                    Text("Build mode")
-                    Text("For when you work with agents. Lights around the notch: a line of colored light for volume, brightness, charging, Caps Lock and copy, and the agents' light effects (choose which ones in Agents).")
+                    Text("LARP mode")
+                    Text("Look like a 10x dev while your agents do the work. Notices, levels and agent activity are drawn with lines of light around the notch. Choose the agents' light effects in Agents.")
                 }
                 Toggle(isOn: $levelClick) {
                     Text("Click")
@@ -899,7 +899,7 @@ private struct AgentSettings: View {
                 Text("Light effects")
             } footer: {
                 if !lightMode {
-                    Text("Turn on Build mode in General to use them.")
+                    Text("Turn on LARP mode in General to use them.")
                 }
             }
             .disabled(!lightMode)

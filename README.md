@@ -19,16 +19,16 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - **Glass bottom.** On macOS 26 the bottom of the open notch can use clear Liquid Glass.
 - **Haptics.** A light trackpad tap when the pointer reaches the notch or you drag a file to it.
 - **Welcome.** The first time Notchly opens, the notch grows into a card, a flash of light runs around its outline and "hello" writes itself from left to right in handwriting, with a pastel gradient. It plays alone: music, agents and notices wait until it folds back, and then they come in. It never repeats on later launches; turn it off, or off and on again to see it once more, in Settings → General.
-- **Build mode.** For when you work with agents: notices, levels and agent activity are drawn with lines of light around the notch. Off, the notch shows everything Dynamic Island–style, without lights. It's in Settings → General.
+- **LARP mode.** Look like a 10x dev while your agents do the work: notices, levels and agent activity are drawn with lines of light around the notch. Off, the notch shows everything Dynamic Island–style, without lights. It's in Settings → General.
 
 ### Music
 - Shows what's playing in **Apple Music** and **Spotify**. Other sources, such as videos in a browser, are ignored.
 - Album artwork, title, artist, a progress bar you can drag with the time played and left, play/pause, next and previous.
 - The **···** button shows shuffle, repeat and **Open app**. The device button picks where the sound plays (speakers, headphones, a display).
 - Optional high-resolution artwork (2000 × 2000) from the iTunes Search API, cached on disk.
-- The album cover sits in the left wing. If an agent is active while music plays, the cover moves to a separate bubble on the left, and stays there after it finishes until you open the notch to see it. In Build mode, while the agent works, the same light as the notch goes around the bubble. Click the bubble to open Music.
+- The album cover sits in the left wing. If an agent is active while music plays, the cover moves to a separate bubble on the left, and stays there after it finishes until you open the notch to see it. In LARP mode, while the agent works, the same light as the notch goes around the bubble. Click the bubble to open Music.
 - An accent color taken from the artwork tints the visualizer in the wings.
-- **Song changes.** When a new song starts, the notch grows for a moment with its title and artist. With Build mode on, a flash in the album's color crosses the outline from the side where the artwork appears.
+- **Song changes.** When a new song starts, the notch grows for a moment with its title and artist. With LARP mode on, a flash in the album's color crosses the outline from the side where the artwork appears.
 
 ### Calendar
 - The selected day on the left (weekday, date and week number) with its events as colored cards and its reminders, and the month grid on the right.
@@ -57,25 +57,25 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - Optionally keeps screenshots off the Desktop: they're saved in Notchly's folder without the floating thumbnail, and macOS goes back to its old location when you turn it off or quit Notchly.
 - Passwords and text from other devices are left out. Pick what hangs, and clear saved text, in Settings → Clothesline.
 
-### Notices (Build mode on)
+### Notices (LARP mode on)
 - Caps Lock, copy, paste (⌘V), a tap on Shift and mute show an icon and one word beside the notch. Both are made of the same light that runs along its outline, and each side lights up as the flash passes it: a sweep and back for copy (the other way for paste), a split from the center for Shift, two flashes for Caps Lock, and for mute the bottom edge lights up and gathers to the center until it goes out. A copied or pasted image shows its thumbnail.
 - Volume, brightness and charging draw a line of colored light along the notch; with charging, a green line fills up to the charge.
 - Typing capitals doesn't count as a Shift tap. Paste and Shift need Accessibility; each notice has its switch in Settings → General.
 
-### Notices and downloads (Build mode off)
+### Notices and downloads (LARP mode off)
 - Charging, Low Power Mode, Caps Lock and copy widen the notch slightly into a compact capsule: an icon on one side and a ring, On/Off or a check on the other. Volume, brightness and the keyboard light grow it down with a bar like macOS's.
 - While something downloads to your **Downloads** folder, the capsule shows an arrow and a progress ring. When it's done, it grows into a card with the file's thumbnail, name and size.
 - The progress comes from the same system progress Finder shows, which browsers publish for their downloads. macOS asks for access to the Downloads folder to recognize the finished file. Turn it off in Settings → General.
 - With **Replace the macOS popup** (needs Accessibility), Notchly handles the volume and brightness keys itself, so macOS doesn't show its own popup on top.
 
 ### Activities
-- **Battery.** When the battery drops below your threshold (20 % by default, 5–50 % in Settings → Activities), the notch grows into a card ("Battery Low 20 %", with a pulsing battery) or a compact capsule ("Low Battery · 20 %"), with an optional sound. It warns you again at 10 %, and also if the battery is already low when Notchly opens. When your Mac reaches 100 % on the charger, a card (the battery, then a MagSafe light turning from orange to green) or the capsule says it's fully charged. They look and move like DynamicNotch: the notch itself grows with its springs and the content blurs in from the notch. Like screen recording and the hotspot, they only show with Build mode off; with Build mode on, low battery shows in the wings with its light, as before.
-- **Screen recording.** While something records or shares your screen (⇧⌘5, QuickTime, OBS, a video call), the notch grows a little with a red dot, alone or with the time it has been recording. It wins over music and agents. Only with Build mode off.
-- **Personal Hotspot.** While your Mac uses your iPhone's hotspot, the notch grows with the hotspot icon, alone, with "On." or with the iPhone's battery, when there's no music or agent to show. Only with Build mode off.
+- **Battery.** When the battery drops below your threshold (20 % by default, 5–50 % in Settings → Activities), the notch grows into a card ("Battery Low 20 %", with a pulsing battery) or a compact capsule ("Low Battery · 20 %"), with an optional sound. It warns you again at 10 %, and also if the battery is already low when Notchly opens. When your Mac reaches 100 % on the charger, a card (the battery, then a MagSafe light turning from orange to green) or the capsule says it's fully charged. They look and move like DynamicNotch: the notch itself grows with its springs and the content blurs in from the notch. Like screen recording and the hotspot, they only show with LARP mode off; with LARP mode on, low battery shows in the wings with its light, as before.
+- **Screen recording.** While something records or shares your screen (⇧⌘5, QuickTime, OBS, a video call), the notch grows a little with a red dot, alone or with the time it has been recording. It wins over music and agents. Only with LARP mode off.
+- **Personal Hotspot.** While your Mac uses your iPhone's hotspot, the notch grows with the hotspot icon, alone, with "On." or with the iPhone's battery, when there's no music or agent to show. Only with LARP mode off.
 
 ### Sounds
 - **Mechanical keyboard.** A click for every key you press, in any app, on key down and on key up like a real switch. Five sound packs in the Mechvibes format: Cherry MX Blue, Brown and Red, Creamy and EG Oreo. It needs Input Monitoring; Notchly only listens to which key was pressed, and never records or stores what you type. The sound engine rebuilds itself when the audio output changes (for example, when you put on AirPods).
-- **Level click.** A soft notch, like a lamp dimmer, each time the volume or brightness light moves (Build mode).
+- **Level click.** A soft notch, like a lamp dimmer, each time the volume or brightness light moves (LARP mode).
 - **Quiet when locked.** Nothing plays while your Mac is locked or the display is asleep, and the brightness macOS raises by itself when you open the lid doesn't click.
 
 ### Lock screen
@@ -118,7 +118,7 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
 - **Questions from the notch.** When Claude Code asks you something (its multiple-choice questions), the notch grows into a card with the question and its options. Click one to answer, or **Something else…** to type your own answer right there (↩ sends it, esc goes back). With several questions they come one at a time, and questions that take several answers have checkboxes and a **Submit** button. **Terminal** sends the question back to the terminal.
 - **Several sessions.** The notch sticks with the agent it's showing while it keeps working, and switches when another one needs you. Tap the **+N** badge to see every session and pick one.
 - **Provider details.** Tap a provider in the limits of the agents area and the open notch grows to show everything about it: the 5-hour and weekly limits with their bars, the last 30 days (tokens, cache reads counted apart, best day, longest conversation and streaks), a chart of tokens per day and which projects they went to today, this week or this month.
-- **Usage limit warnings.** Even with the notch closed, Notchly warns you once per limit window when Claude Code or Codex passes 80% and 90% of its 5-hour limit, and again when it runs out. When a limit that ran out resets, it tells you right away that the agent is back, with a green check. The notch grows into a card with what's left and when it resets; with Build mode on, light in the agent's color runs around it (two alarm flashes when it's out). Turn it off in Settings → Agents → Usage.
+- **Usage limit warnings.** Even with the notch closed, Notchly warns you once per limit window when Claude Code or Codex passes 80% and 90% of its 5-hour limit, and again when it runs out. When a limit that ran out resets, it tells you right away that the agent is back, with a green check. The notch grows into a card with what's left and when it resets; with LARP mode on, light in the agent's color runs around it (two alarm flashes when it's out). Turn it off in Settings → Agents → Usage.
 
 ## Requirements
 
@@ -378,7 +378,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 
 | Section | Options |
 |---|---|
-| General | Show in menu bar, glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, Build mode and its click, notch glass style |
+| General | Show in menu bar, glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, LARP mode and its click, notch glass style |
 | Activities | Low battery (style, sound, threshold), full battery (style), screen recording (style), Personal Hotspot (style) |
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |

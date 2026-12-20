@@ -13,13 +13,13 @@ struct ActivitySettings: View {
     @AppStorage(NotchSettings.hotspotKey) private var hotspot = NotchSettings.hotspotDefault
     @AppStorage(NotchSettings.hotspotStyleKey) private var hotspotStyle = HotspotStyle.minimal.rawValue
 
-    @AppStorage(NotchSettings.lightModeKey) private var buildMode = NotchSettings.lightModeDefault
+    @AppStorage(NotchSettings.lightModeKey) private var larpMode = NotchSettings.lightModeDefault
 
     var body: some View {
         Form {
-            if buildMode {
+            if larpMode {
                 Section {
-                    Label("These activities only show with Build mode off. Build mode already shows the battery with its wings and light.",
+                    Label("These activities only show with LARP mode off. LARP mode already shows the battery with its wings and light.",
                           systemImage: "info.circle")
                         .foregroundStyle(.secondary)
                 }

@@ -224,8 +224,8 @@ final class NotchViewModel {
 
     // MARK: - Sin light mode: la cápsula y la tarjeta (NotchIslandView)
 
-    /// Build mode (se llamó «light mode»; el nombre interno y la clave de Ajustes se quedaron). La vista lo
-    /// mantiene al día con Ajustes.
+    /// LARP mode (se llamó «light mode» y «Build mode»; el nombre interno y la clave de Ajustes se
+    /// quedaron). La vista lo mantiene al día con Ajustes.
     var isLightMode = NotchSettings.lightMode
     /// La descarga en curso.
     private(set) var download: DownloadActivity?
@@ -233,7 +233,7 @@ final class NotchViewModel {
     private(set) var downloadCard: FinishedDownload?
     /// La tarjeta del límite de uso de un agente.
     private(set) var usageCard: UsageLimitNotice?
-    /// La última tarjeta del límite y cuándo salió: su luz (Build mode) se apaga sola con el tiempo,
+    /// La última tarjeta del límite y cuándo salió: su luz (LARP mode) se apaga sola con el tiempo,
     /// y no se borra al irse la tarjeta para que no se corte de golpe mientras se recoge.
     private(set) var usageGlow: UsageLimitNotice?
     private(set) var usageGlowStart = Date.distantPast
@@ -254,7 +254,7 @@ final class NotchViewModel {
         if let faceID, faceID.isShown { return .faceID(faceID) }
         // La bienvenida sale en los dos modos.
         if showsWelcome { return .welcome }
-        // Batería baja o llena (DynamicNotch): solo sin Build mode, que ya avisa con sus alas y su luz.
+        // Batería baja o llena (DynamicNotch): solo sin LARP mode, que ya avisa con sus alas y su luz.
         if let batteryNotice, !isLightMode { return .battery(batteryNotice) }
         // El límite de uso también sale en los dos modos: es para leerlo, no un destello.
         if let usageCard { return .usageLimit(usageCard) }
@@ -262,7 +262,7 @@ final class NotchViewModel {
         if let level = visibleLevel { return level.isAdjustable ? nil : .level(level) }
         if let downloadCard { return .downloaded(downloadCard) }
         if let download { return .downloading(download) }
-        // La grabación y el hotspot, como en DynamicNotch, solo sin Build mode. La grabación gana a la
+        // La grabación y el hotspot, como en DynamicNotch, solo sin LARP mode. La grabación gana a la
         // música y a los agentes; el hotspot, que puede durar horas, solo sale si no hay nada más.
         guard !isGreeting else { return nil }
         if let recordingSince { return .recording(since: recordingSince, style: recordingStyle) }
@@ -476,7 +476,7 @@ final class NotchViewModel {
 
     func recordingChanged(_ since: Date?) {
         if isLightMode {
-            recordingSince = since  // con Build mode no se muestra; queda por si lo apagas
+            recordingSince = since  // con LARP mode no se muestra; queda por si lo apagas
         } else if since != nil {
             presentActivity { recordingSince = since }
         } else {
@@ -486,7 +486,7 @@ final class NotchViewModel {
 
     func hotspotChanged(_ activity: HotspotActivity?) {
         if isLightMode || (hotspot != nil && activity != nil) {
-            // Con Build mode no se muestra; o solo cambió la batería del iPhone.
+            // Con LARP mode no se muestra; o solo cambió la batería del iPhone.
             hotspot = activity
         } else if activity != nil {
             presentActivity { hotspot = activity }
@@ -567,7 +567,7 @@ final class NotchViewModel {
     private(set) var isTrackBannerTextVisible = false
     private(set) var trackBannerText = ""
     private var trackBannerTask: Task<Void, Never>?
-    /// Cuándo cambió la canción por última vez: arranca la luz del contorno (Build mode).
+    /// Cuándo cambió la canción por última vez: arranca la luz del contorno (LARP mode).
     private(set) var trackLightStart = Date.distantPast
 
     /// Lo llama la vista cuando cambia la canción (al retroceder, avanzar o empezar una nueva).
@@ -718,7 +718,7 @@ final class NotchViewModel {
     /// tarjeta o la cápsula de BatteryNoticeView; el modo de bajo consumo, en las alas.
     func showBatteryAlert(_ kind: NotchLevel.Kind, _ fraction: Float) {
         guard NotchSettings.batteryAlertsEnabled, kind == .lowBattery || kind == .lowPower else { return }
-        // Con Build mode, la batería baja sale en las alas con su luz, como siempre.
+        // Con LARP mode, la batería baja sale en las alas con su luz, como siempre.
         if kind == .lowBattery, !isLightMode {
             showBatteryNotice(BatteryNotice(kind: .low, fraction: fraction, style: NotchSettings.lowBatteryStyle))
             return
@@ -728,7 +728,7 @@ final class NotchViewModel {
 
     /// Terminó de cargar.
     func showFullBattery(_ fraction: Float) {
-        // Solo sin Build mode: con él ya está el aviso de carga.
+        // Solo sin LARP mode: con él ya está el aviso de carga.
         guard NotchSettings.fullBatteryAlert, !isLightMode else { return }
         showBatteryNotice(BatteryNotice(kind: .full, fraction: fraction, style: NotchSettings.fullBatteryStyle))
     }

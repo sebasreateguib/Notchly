@@ -531,7 +531,7 @@ enum AgentKind: String, Codable, Sendable, CaseIterable {
         }
     }
 
-    /// Los colores de su luz en Build mode, si su logo tiene varios; `nil`: los tonos de `color`
+    /// Los colores de su luz en LARP mode, si su logo tiene varios; `nil`: los tonos de `color`
     /// (ver `LightFlow.tones`). El de OMP va de rosa a violeta, azul y celeste, y vuelve por los mismos
     /// para que el primero y el último sean iguales y la luz fluya sin cortes.
     var lightPalette: [Color]? {
