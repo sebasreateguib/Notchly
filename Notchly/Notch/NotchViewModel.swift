@@ -256,6 +256,8 @@ final class NotchViewModel {
         if showsWelcome { return .welcome }
         // Batería baja o llena (DynamicNotch): solo sin LARP mode, que ya avisa con sus alas y su luz.
         if let batteryNotice, !isLightMode { return .battery(batteryNotice) }
+        // Los audífonos que se conectan salen en los dos modos: es un aviso corto, como la batería.
+        if let headphonesNotice { return .headphones(headphonesNotice) }
         // El límite de uso también sale en los dos modos: es para leerlo, no un destello.
         if let usageCard { return .usageLimit(usageCard) }
         guard !isLightMode else { return nil }
@@ -282,7 +284,7 @@ final class NotchViewModel {
     /// `hasLiveActivity` seguía en `true`, no volvían a salir cuando el agente retomaba el trabajo.
     private var keepsPeek: Bool {
         music.showsLiveActivity || agents.isActive || hasDownloadActivity || usageCard != nil || !unseenFinishes.isEmpty
-            || hasSystemActivity || (batteryNotice != nil && !isLightMode)
+            || hasSystemActivity || (batteryNotice != nil && !isLightMode) || headphonesNotice != nil
     }
 
     func downloadChanged(_ activity: DownloadActivity?) {
@@ -471,6 +473,23 @@ final class NotchViewModel {
             try? await Task.sleep(for: DynamicNotchMetrics.batteryHold)
             guard !Task.isCancelled else { return }
             self?.dismissActivity { self?.batteryNotice = nil }
+        }
+    }
+
+    /// Se conectaron unos audífonos (HeadphonesMonitor): salen unos segundos y se van.
+    private(set) var headphonesNotice: HeadphonesNotice?
+    private var headphonesTask: Task<Void, Never>?
+
+    func showHeadphones(_ device: HeadphonesActivity) {
+        guard state == .closed, !isFileDragActive, !isGreeting else { return }
+        let notice = HeadphonesNotice(device: device, style: NotchSettings.headphonesStyle,
+                                      batteryStyle: NotchSettings.headphonesBatteryStyle)
+        headphonesTask?.cancel()
+        presentActivity { headphonesNotice = notice }
+        headphonesTask = Task { [weak self] in
+            try? await Task.sleep(for: DynamicNotchMetrics.headphonesHold)
+            guard !Task.isCancelled else { return }
+            self?.dismissActivity { self?.headphonesNotice = nil }
         }
     }
 

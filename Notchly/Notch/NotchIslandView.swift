@@ -19,7 +19,9 @@ enum NotchIsland: Equatable {
     case recording(since: Date, style: ScreenRecordingStyle)
     /// Conectada al hotspot de un iPhone; sale en los dos modos.
     case hotspot(style: HotspotStyle, battery: Int?)
-    // Las cuatro de arriba vienen de DynamicNotch y se dibujan como allá (SystemActivityViews.swift).
+    /// Se conectaron unos audífonos Bluetooth; sale en los dos modos.
+    case headphones(HeadphonesNotice)
+    // Las cinco de arriba vienen de DynamicNotch y se dibujan como allá (SystemActivityViews.swift).
 
     /// Cambia cuando cambia el tipo de contenido: ahí el viejo se desvanece y entra el nuevo. Dentro
     /// del mismo tipo, solo cambian los números y la barra.
@@ -34,6 +36,8 @@ enum NotchIsland: Equatable {
         case .faceID(let face): "faceID-\(face.style.rawValue)"
         case .recording(_, let style): "recording-\(style.rawValue)"
         case .hotspot(let style, _): "hotspot-\(style.rawValue)"
+        case .headphones(let notice):
+            "headphones-\(notice.device.name)-\(notice.style.rawValue)-\(notice.batteryStyle.rawValue)"
         }
     }
 
@@ -51,7 +55,7 @@ enum NotchIsland: Equatable {
             NotchGeometry.welcomeCardSize(notch: notch)
         case .usageLimit:
             NotchGeometry.usageCardSize(notch: notch)
-        case .battery, .faceID, .recording, .hotspot:
+        case .battery, .faceID, .recording, .hotspot, .headphones:
             dynamicNotchBodySize(notch: notch)
         case .downloaded:
             NotchGeometry.islandCardSize(notch: notch)
@@ -85,7 +89,7 @@ struct NotchIslandView: View {
                 .frame(width: NotchGeometry.usageCardSize(notch: notchSize).width,
                        height: NotchGeometry.islandCardHeight)
                 .padding(.top, notchSize.height - 4)
-        case .battery, .faceID, .recording, .hotspot:
+        case .battery, .faceID, .recording, .hotspot, .headphones:
             // Van en su propia capa, con la transición de DynamicNotch (NotchContainerView).
             EmptyView()
         case .downloaded(let file):
