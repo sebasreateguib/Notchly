@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Ajustes → Activities: la batería baja y llena, la grabación de pantalla y el hotspot.
+/// Ajustes → Activities: la batería baja y llena, la grabación de pantalla, el hotspot y los audífonos.
 struct ActivitySettings: View {
     @AppStorage(NotchSettings.batteryAlertsKey) private var batteryAlerts = NotchSettings.batteryAlertsDefault
     @AppStorage(NotchSettings.lowBatteryStyleKey) private var lowStyle = BatteryAlertStyle.standard.rawValue
@@ -12,6 +12,9 @@ struct ActivitySettings: View {
     @AppStorage(NotchSettings.screenRecordingStyleKey) private var recordingStyle = ScreenRecordingStyle.timer.rawValue
     @AppStorage(NotchSettings.hotspotKey) private var hotspot = NotchSettings.hotspotDefault
     @AppStorage(NotchSettings.hotspotStyleKey) private var hotspotStyle = HotspotStyle.minimal.rawValue
+    @AppStorage(NotchSettings.headphonesKey) private var headphones = NotchSettings.headphonesDefault
+    @AppStorage(NotchSettings.headphonesStyleKey) private var headphonesStyle = HeadphonesStyle.compact.rawValue
+    @AppStorage(NotchSettings.headphonesBatteryStyleKey) private var headphonesBattery = HeadphonesBatteryStyle.percent.rawValue
 
     @AppStorage(NotchSettings.lightModeKey) private var larpMode = NotchSettings.lightModeDefault
 
@@ -84,8 +87,34 @@ struct ActivitySettings: View {
                 }
                 .disabled(!hotspot)
             }
+            Section("Headphones") {
+                Toggle(isOn: $headphones) {
+                    Text("Headphones")
+                    Text("When AirPods, Beats or other Bluetooth headphones connect, the notch shows them with their battery. AirPods and Beats show the picture macOS has of your model.")
+                }
+                StyleTiles(selection: $headphonesStyle, styles: HeadphonesStyle.allCases, name: \.name) { style in
+                    ActivityNotchPreview(island: .headphones(Self.sampleHeadphones(style: style, battery: batteryStyle)))
+                }
+                .disabled(!headphones)
+                Picker(selection: $headphonesBattery) {
+                    ForEach(HeadphonesBatteryStyle.allCases) { Text($0.name).tag($0.rawValue) }
+                } label: {
+                    Text("Battery")
+                    Text("How the compact style shows the battery.")
+                }
+                .disabled(!headphones || headphonesStyle != HeadphonesStyle.compact.rawValue)
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private var batteryStyle: HeadphonesBatteryStyle {
+        HeadphonesBatteryStyle(rawValue: headphonesBattery) ?? .percent
+    }
+
+    private static func sampleHeadphones(style: HeadphonesStyle, battery: HeadphonesBatteryStyle) -> HeadphonesNotice {
+        HeadphonesNotice(device: HeadphonesActivity(name: "AirPods Pro", productID: 0x2027, battery: 82, kind: .airpodsPro),
+                         style: style, batteryStyle: battery)
     }
 }
 

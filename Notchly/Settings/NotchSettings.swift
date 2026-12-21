@@ -304,6 +304,17 @@ enum NotchSettings {
     static var hotspot: Bool { bool(hotspotKey, hotspotDefault) }
     static var hotspotStyle: HotspotStyle { style(hotspotStyleKey, .minimal) }
 
+    /// Mostrar en el notch cuando se conectan unos audífonos Bluetooth (HeadphonesMonitor). La primera
+    /// vez, macOS pide permiso de Bluetooth.
+    static let headphonesKey = "headphones"
+    static let headphonesDefault = true
+    static let headphonesStyleKey = "headphonesStyle"
+    static let headphonesBatteryStyleKey = "headphonesBatteryStyle"
+
+    static var headphones: Bool { bool(headphonesKey, headphonesDefault) }
+    static var headphonesStyle: HeadphonesStyle { style(headphonesStyleKey, .compact) }
+    static var headphonesBatteryStyle: HeadphonesBatteryStyle { style(headphonesBatteryStyleKey, .percent) }
+
     /// Face ID en la pantalla bloqueada (FaceIDController): un botón que, al tocarlo, busca tu cara con
     /// la cámara y escribe tu contraseña. Apagado hasta que lo configuras.
     static let faceIDKey = "faceID"
@@ -428,6 +439,25 @@ enum HotspotStyle: String, CaseIterable, Identifiable {
         case .battery: "Battery"
         }
     }
+}
+
+/// Los audífonos que se conectan (DynamicNotch: `BluetoothAppearanceStyle`): en las alas, o una tarjeta
+/// con el nombre y un anillo de batería.
+enum HeadphonesStyle: String, CaseIterable, Identifiable {
+    case compact
+    case detailed
+
+    var id: String { rawValue }
+    var name: String { self == .compact ? "Compact" : "Detailed" }
+}
+
+/// La batería de los audífonos en el estilo compacto (DynamicNotch: `BluetoothBatteryIndicatorStyle`).
+enum HeadphonesBatteryStyle: String, CaseIterable, Identifiable {
+    case percent
+    case circle
+
+    var id: String { rawValue }
+    var name: String { self == .percent ? "Percent" : "Circle" }
 }
 
 /// Face ID en el notch: una tarjeta cuadrada con el escaneo, o el candado y la cara en las alas

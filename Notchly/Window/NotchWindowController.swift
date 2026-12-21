@@ -55,6 +55,8 @@ final class NotchWindowController {
     /// Algo graba la pantalla, o estás en el hotspot del iPhone: van en las alas.
     private let screenRecording = ScreenRecordingMonitor()
     private let hotspot = HotspotMonitor()
+    /// Los audífonos Bluetooth que se conectan.
+    private let headphones = HeadphonesMonitor()
     #if DEBUG
     private var simulationObserver: NSObjectProtocol?
     #endif
@@ -73,6 +75,7 @@ final class NotchWindowController {
         battery.stop()
         screenRecording.stop()
         hotspot.stop()
+        headphones.stop()
         usageLimits.stop()
         capsLock.stop()
         copyMonitor.stop()
@@ -261,6 +264,9 @@ final class NotchWindowController {
             guard let self, self.hotspot.isActive else { return }
             self.model.hotspotChanged(HotspotActivity(battery: level))
         }
+        headphones.onConnect = { [weak self] device in
+            self?.model.showHeadphones(device)
+        }
         updateSystemMonitors()
         usageLimits.onThreshold = { [weak self] notice in
             self?.model.showUsageLimit(notice) ?? false
@@ -352,10 +358,11 @@ final class NotchWindowController {
 
     /// Solo se miran las descargas si se van a mostrar. Va con el mismo temporizador que las teclas,
     /// porque depende de los ajustes.
-    /// Prende o apaga la grabación y el hotspot según Ajustes (se revisa cada segundo).
+    /// Prende o apaga la grabación, el hotspot y los audífonos según Ajustes (se revisa cada segundo).
     private func updateSystemMonitors() {
         if NotchSettings.screenRecording { screenRecording.start() } else { screenRecording.stop() }
         if NotchSettings.hotspot { hotspot.start() } else { hotspot.stop() }
+        if NotchSettings.headphones { headphones.start() } else { headphones.stop() }
     }
 
     private func updateDownloads() {
@@ -486,6 +493,7 @@ final class NotchWindowController {
             model.recordingChanged(model.recordingSince == nil ? Date().addingTimeInterval(-8) : nil)
         case "hotspot":
             model.hotspotChanged(model.hotspot == nil ? HotspotActivity(battery: value.map { Int($0 * 100) } ?? 78) : nil)
+        case "headphones": simulateHeadphones(Int(value ?? 0))
         case "faceid": simulateFaceID(success: true)
         case "faceidfail": simulateFaceID(success: false)
         case "usage80":
@@ -524,6 +532,23 @@ final class NotchWindowController {
         case "agentwaiting": model.agents.onAlert?(AgentAlert(sessionID: "simulated", kind: .waiting))
         default: NSLog("Notchly simulate: evento desconocido «%@»", event)
         }
+    }
+
+    /// Unos audífonos de mentira que se conectan, con la foto que macOS tiene de cada modelo. El valor
+    /// elige cuál (tools/simular-audifonos.sh); el estilo es el de Ajustes.
+    private func simulateHeadphones(_ index: Int) {
+        let samples: [HeadphonesActivity] = [
+            HeadphonesActivity(name: "AirPods Pro", productID: 0x2027, battery: 84),
+            HeadphonesActivity(name: "AirPods Max", productID: 0x201F, colorID: 0x14, battery: 62),
+            HeadphonesActivity(name: "Beats Studio Pro", productID: 0x2017, colorID: 0x01, battery: 41),
+            HeadphonesActivity(name: "AirPods 4", productID: 0x2019, battery: 15),
+            HeadphonesActivity(name: "AirPods", productID: 0x2036, battery: 100),
+            HeadphonesActivity(name: "Sebastian's Beats Studio Pro", productID: 0x2017, colorID: 0x04, battery: nil),
+            HeadphonesActivity(name: "Sony WH-1000XM5", productID: nil, battery: 70),
+        ]
+        var device = samples[min(max(index, 0), samples.count - 1)]
+        device.kind = .from(productID: device.productID, name: device.name)
+        model.showHeadphones(device)
     }
 
     /// Un escaneo de Face ID de mentira con el estilo de Ajustes: busca, pide parpadear y te reconoce

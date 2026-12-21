@@ -28,6 +28,13 @@ struct BatteryNotice: Equatable {
     }
 }
 
+/// Unos audífonos que se acaban de conectar, con el estilo de Ajustes.
+struct HeadphonesNotice: Equatable {
+    var device: HeadphonesActivity
+    var style: HeadphonesStyle
+    var batteryStyle: HeadphonesBatteryStyle
+}
+
 /// Conectada al hotspot de un iPhone. La batería de ese iPhone, si macOS la sabe.
 struct HotspotActivity: Equatable {
     var battery: Int?
@@ -98,13 +105,15 @@ enum DynamicNotchMetrics {
     static let update = Animation.spring(response: 0.48)
     /// Cuánto se queda la batería baja o llena (lo que trae DynamicNotch).
     static let batteryHold: Duration = .seconds(4)
+    /// Cuánto se quedan los audífonos que se conectan (lo que trae DynamicNotch).
+    static let headphonesHold: Duration = .seconds(5)
 }
 
 extension NotchIsland {
     /// Las actividades que vienen de DynamicNotch y se animan como allá.
     var isDynamicNotch: Bool {
         switch self {
-        case .battery, .faceID, .recording, .hotspot: true
+        case .battery, .faceID, .recording, .hotspot, .headphones: true
         default: false
         }
     }
@@ -142,6 +151,14 @@ extension NotchIsland {
             return (grown(style == .timer ? 115 : 60, 0), compact)
         case .hotspot(let style, _):
             return (grown(style == .battery ? 100 : 80, 0), compact)
+        case .headphones(let notice):
+            // BluetoothConnectedNotchContent: la tarjeta mide 95 de alto, no 95 más que el notch.
+            if notice.style == .detailed {
+                return (CGSize(width: base.width + 145, height: max(base.height, 95)), (20, 38))
+            }
+            // DynamicNotch crece 65 con el anillo, porque su SF Symbol es angosto; con la foto (dos AirPods
+            // de lado) el ala izquierda necesita lo mismo que con el porcentaje.
+            return (grown(95, 0), compact)
         default:
             return (base, compact)
         }
@@ -260,6 +277,12 @@ struct DynamicActivityView: View {
             ScreenRecordingNotchView(since: since, style: style)
         case .hotspot(let style, let battery):
             HotspotActiveNotchView(style: style, batteryLevel: battery)
+        case .headphones(let notice):
+            if notice.style == .detailed {
+                HeadphonesDetailedNotchView(notice: notice)
+            } else {
+                HeadphonesCompactNotchView(notice: notice)
+            }
         default:
             EmptyView()
         }
@@ -631,6 +654,194 @@ struct HotspotActiveNotchView: View {
             }
         }
         .font(.system(size: 14))
+    }
+}
+
+// MARK: Audífonos
+
+/// La batería de los audífonos en verde, amarillo o rojo (DynamicNotch).
+private func headphonesTint(_ level: Int) -> Color {
+    if level < 20 { return .red }
+    if level < 50 { return .yellow }
+    return .green
+}
+
+/// `BluetoothCompactNotchView` de DynamicNotch, con la foto del modelo (de macOS) en vez del SF Symbol.
+struct HeadphonesCompactNotchView: View {
+    let notice: HeadphonesNotice
+
+    /// Lo que cabe la foto en el ala izquierda sin meterse bajo el notch físico: el notch crece 95 pt
+    /// (la mitad a cada lado), menos el margen de 13 y 4 de aire.
+    private let wingWidth: CGFloat = 95 / 2 - 13 - 4
+
+    var body: some View {
+        DynamicCompactLayout(leadingPadding: 13, trailingPadding: 14) {
+            HeadphonesArtworkView(device: notice.device, size: 22, symbolSize: 18, maxWidth: wingWidth)
+        } trailing: {
+            switch notice.batteryStyle {
+            case .circle:
+                HeadphonesBatteryRing(level: notice.device.battery, size: 18, lineWidth: 3)
+            case .percent:
+                if let level = notice.device.battery.map({ max(0, min(100, $0)) }) {
+                    // Como el porcentaje del volumen y el brillo en LARP mode (NotchPeekView).
+                    Text("\(level)%")
+                        .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(headphonesTint(level))
+                        .lineLimit(1)
+                        .fixedSize()
+                } else {
+                    Text("---")
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+        }
+        .font(.system(size: 14))
+    }
+}
+
+/// `BluetoothDetailedNotchView` de DynamicNotch: la foto, «Connected» con el nombre y el anillo grande.
+struct HeadphonesDetailedNotchView: View {
+    let notice: HeadphonesNotice
+
+    var body: some View {
+        HStack(spacing: 16) {
+            HeadphonesArtworkView(device: notice.device, size: 40, symbolSize: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Connected")
+                    .lineLimit(1)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.4))
+                MarqueeText(text: notice.device.name, font: .system(size: 15), width: 130)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer()
+            ZStack {
+                HeadphonesBatteryRing(level: notice.device.battery, size: 45, lineWidth: 5)
+                if let level = notice.device.battery.map({ max(0, min(100, $0)) }) {
+                    // La misma letra que el porcentaje en LARP mode (NotchPeekView), al tamaño del anillo.
+                    Text("\(level)")
+                        .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(headphonesTint(level))
+                }
+            }
+        }
+        .padding(.top, 20)
+        .padding(.leading, 38)
+        .padding(.trailing, 36)
+    }
+}
+
+/// La foto que trae macOS de ese modelo y color; si no la tiene, el SF Symbol de DynamicNotch. Entra
+/// con un pequeño salto, un instante después de que el notch empieza a crecer.
+struct HeadphonesArtworkView: View {
+    let device: HeadphonesActivity
+    /// El alto de la foto; las anchas (dos AirPods de lado) pueden ocupar hasta 1,5 veces eso de ancho.
+    let size: CGFloat
+    let symbolSize: CGFloat
+    /// Lo más ancha que puede ser, si hay menos lugar que 1,5 veces el alto.
+    var maxWidth: CGFloat = .infinity
+    @State private var shown = false
+
+    var body: some View {
+        content
+            .frame(maxWidth: min(size * 1.5, maxWidth), maxHeight: size)
+            .fixedSize(horizontal: false, vertical: true)
+            .scaleEffect(shown ? 1 : 0.55)
+            .blur(radius: shown ? 0 : 4)
+            .onAppear {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.62).delay(0.12)) { shown = true }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let id = device.productID, let artwork = HeadphoneArtwork.image(productID: id, colorID: device.colorID) {
+            Image(nsImage: artwork.image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                // Unos audífonos negros sobre el notch negro: una luz detrás para que se vean.
+                .shadow(color: .white.opacity(artwork.isDark ? 0.45 : 0), radius: size * 0.12)
+        } else {
+            Image(systemName: device.symbol)
+                .font(.system(size: symbolSize))
+                .foregroundStyle(.white)
+        }
+    }
+}
+
+/// `BluetoothBatteryIndicatorView` + `CircleIndicatorView` de DynamicNotch. El anillo se llena al entrar.
+struct HeadphonesBatteryRing: View {
+    let level: Int?
+    let size: CGFloat
+    let lineWidth: CGFloat
+    @State private var filled = false
+
+    var body: some View {
+        if let level = level.map({ max(0, min(100, $0)) }) {
+            let tint = headphonesTint(level)
+            ZStack {
+                Circle()
+                    .stroke(tint.opacity(0.2), lineWidth: lineWidth)
+                // El brillo de DynamicNotch, solo en el anillo grande: en el chico (18 pt) el `.shadow`, y
+                // también un `.blur`, se recortaban en un cuadrado verdoso alrededor del anillo.
+                arc(level, tint: tint)
+                    .shadow(color: size >= 30 ? tint.opacity(0.35) : .clear, radius: 5)
+            }
+            .frame(width: size, height: size)
+            .onAppear {
+                withAnimation(.spring(response: 0.9, dampingFraction: 1).delay(0.25)) { filled = true }
+            }
+        } else {
+            Text("---")
+                .foregroundStyle(.white.opacity(0.6))
+        }
+    }
+
+    private func arc(_ level: Int, tint: Color) -> some View {
+        Circle()
+            .trim(from: 0, to: filled ? CGFloat(level) / 100 : 0)
+            .stroke(tint.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+    }
+}
+
+/// Un texto que, si no cabe, se desliza de lado a lado (como `MarqueeText` de DynamicNotch).
+struct MarqueeText: View {
+    let text: String
+    let font: Font
+    let width: CGFloat
+    @State private var textWidth: CGFloat = 0
+    @State private var scrolled = false
+
+    var body: some View {
+        let overflow = max(0, textWidth - width)
+        Text(text)
+            .font(font)
+            .lineLimit(1)
+            .fixedSize()
+            .background {
+                GeometryReader { geo in
+                    Color.clear.onAppear { textWidth = geo.size.width }
+                }
+            }
+            .offset(x: scrolled ? -overflow : 0)
+            .frame(width: width, alignment: .leading)
+            .clipped()
+            .mask {
+                LinearGradient(stops: [.init(color: overflow > 0 ? .clear : .black, location: 0),
+                                       .init(color: .black, location: 0.06),
+                                       .init(color: .black, location: 0.94),
+                                       .init(color: overflow > 0 ? .clear : .black, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+            .onChange(of: textWidth) { _, _ in
+                guard overflow > 0 else { return }
+                // Espera un momento, va hasta el final y vuelve.
+                withAnimation(.linear(duration: Double(overflow) / 30).delay(0.8).repeatForever(autoreverses: true)) {
+                    scrolled = true
+                }
+            }
     }
 }
 

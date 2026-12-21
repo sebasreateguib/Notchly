@@ -72,6 +72,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - **Battery.** When the battery drops below your threshold (20 % by default, 5–50 % in Settings → Activities), the notch grows into a card ("Battery Low 20 %", with a pulsing battery) or a compact capsule ("Low Battery · 20 %"), with an optional sound. It warns you again at 10 %, and also if the battery is already low when Notchly opens. When your Mac reaches 100 % on the charger, a card (the battery, then a MagSafe light turning from orange to green) or the capsule says it's fully charged. They look and move like DynamicNotch: the notch itself grows with its springs and the content blurs in from the notch. Like screen recording and the hotspot, they only show with LARP mode off; with LARP mode on, low battery shows in the wings with its light, as before.
 - **Screen recording.** While something records or shares your screen (⇧⌘5, QuickTime, OBS, a video call), the notch grows a little with a red dot, alone or with the time it has been recording. It wins over music and agents. Only with LARP mode off.
 - **Personal Hotspot.** While your Mac uses your iPhone's hotspot, the notch grows with the hotspot icon, alone, with "On." or with the iPhone's battery, when there's no music or agent to show. Only with LARP mode off.
+- **Headphones.** When AirPods, Beats or other Bluetooth headphones connect, the notch grows for 5 seconds with the headphones and their battery: compact (the battery as a percentage or a ring) or detailed ("Connected", the name and a battery ring). AirPods and Beats show the picture macOS itself has of your model and color, read from your Mac (Notchly ships none of Apple's images); other headphones show an SF Symbol. Shows with LARP mode on or off.
 
 ### Sounds
 - **Mechanical keyboard.** A click for every key you press, in any app, on key down and on key up like a real switch. Five sound packs in the Mechvibes format: Cherry MX Blue, Brown and Red, Creamy and EG Oreo. It needs Input Monitoring; Notchly only listens to which key was pressed, and never records or stores what you type. The sound engine rebuilds itself when the audio output changes (for example, when you put on AirPods).
@@ -379,7 +380,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 | Section | Options |
 |---|---|
 | General | Show in menu bar, glass bottom, notices (volume and brightness, Caps Lock, copy, paste, Shift, song changes, charging, downloads), welcome animation, haptic feedback, LARP mode and its click, notch glass style |
-| Activities | Low battery (style, sound, threshold), full battery (style), screen recording (style), Personal Hotspot (style) |
+| Activities | Low battery (style, sound, threshold), full battery (style), screen recording (style), Personal Hotspot (style), headphones (style, battery) |
 | Music | High-resolution artwork, artwork cache size and **Clear** |
 | Calendar | Show calendar, hide all-day events |
 | Shelf | Clear the shelf |
@@ -434,13 +435,18 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause): now-playing information.
 - [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (MIT): the lock-screen window technique.
 - [Atoll](https://github.com/Ebullioscopic/Atoll) (GPL-3.0): Liquid Glass that can see the lock screen.
-- [DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (GPL-3.0, jackson-storm): the battery, screen recording, hotspot and Face ID activities and their styles. Notchly adapts how it detects screen recording (the window server's screen-watcher notifications), the hotspot (CoreWLAN's last tether device and Sharing's hotspot battery) and the Face ID button on the lock screen that types your password. Unlike DynamicNotch, Notchly's Face ID checks that the face is yours, and draws the Face ID animation instead of shipping Apple's videos.
+- [DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (GPL-3.0, jackson-storm): the battery, screen recording, hotspot, headphones and Face ID activities and their styles. Notchly adapts how it detects screen recording (the window server's screen-watcher notifications), the hotspot (CoreWLAN's last tether device and Sharing's hotspot battery) and the Face ID button on the lock screen that types your password. For headphones, Notchly shows the picture macOS has of each model instead of an SF Symbol, and reads the battery, model and color straight from IOBluetooth. Unlike DynamicNotch, Notchly's Face ID checks that the face is yours, and draws the Face ID animation instead of shipping Apple's videos.
 - [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. The **Tendedero** style is adapted from its line: the rope drawn edge to edge, the glass frames, the aluminium clips, its measurements, and bringing the line down by resting the pointer in the middle of the menu bar, beside the notch. Thanks to Alejandro Buján for making it open source. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
 - [Codenotch](https://github.com/vinzdg/codenotch) (MIT, © 2026 Vinz): the Settings window, adapted from its own: the dark panel, the sidebar, its measurements, colors, buttons and transitions. License in [ThirdPartyLicenses/Codenotch-MIT.txt](ThirdPartyLicenses/Codenotch-MIT.txt).
 
 ### Fonts
 
 - [Playwrite US Trad](https://github.com/TypeTogether/Playwrite) (SIL Open Font License 1.1, © 2023 The Playwrite Project Authors): the handwriting of the welcome animation. License in [ThirdPartyLicenses/PlaywriteUSTrad-OFL.txt](ThirdPartyLicenses/PlaywriteUSTrad-OFL.txt).
+
+### 3D models
+
+- "AirPods 4" by [Falah3D](https://sketchfab.com/3dFalah) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), taken as `Notchly/Resources/AirPods/airpods-4.usdz` from [Liquid Notch](https://github.com/fellipegoncalvesleite/liquid-notch), unchanged.
+- Studio lighting "Studio Small 08" from [Poly Haven](https://polyhaven.com) (CC0), `Notchly/Resources/AirPods/studio.hdr`.
 
 ### Sounds
 

@@ -18,6 +18,8 @@ targets:
       - path: Notchly
         excludes:
           - "**/.gitkeep"
+          # El modelo 3D de los AirPods 4 (y su luz) aún no se usa: no va en la app.
+          - "Resources/AirPods/**"
       # Iconos de los agentes (assets/<agente>.svg): se copian a Notchly.app/Contents/Resources/assets.
       - path: assets
         type: folder
@@ -32,6 +34,7 @@ targets:
         NSRemindersFullAccessUsageDescription: "Notchly shows your reminders next to your calendar in the notch."
         NSDownloadsFolderUsageDescription: "Notchly shows the files you download in the notch."
         NSCameraUsageDescription: "Notchly uses the camera to recognize your face when you tap Face ID on the lock screen. Nothing leaves your Mac."
+        NSBluetoothAlwaysUsageDescription: "Notchly shows your AirPods and other headphones in the notch when they connect, with their battery."
     entitlements:
       path: Notchly/Notchly.entitlements
       properties:

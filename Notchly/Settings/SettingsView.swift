@@ -208,7 +208,7 @@ enum SettingsPane: CaseIterable, Hashable {
     var subtitle: LocalizedStringKey {
         switch self {
         case .general: "Customize the notch, its alerts, and LARP mode."
-        case .activities: "Configure battery, screen recording, and hotspot indicators."
+        case .activities: "Configure battery, screen recording, hotspot, and headphone indicators."
         case .music: "Manage artwork quality and the artwork cache."
         case .calendar: "Choose which events appear in the notch."
         case .shelf: "Manage what you keep in the notch shelf."
