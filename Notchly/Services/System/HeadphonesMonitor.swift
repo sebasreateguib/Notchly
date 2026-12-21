@@ -94,8 +94,26 @@ final class HeadphonesMonitor: NSObject {
         connected = []
     }
 
-    @objc private func deviceConnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        guard let address = device.addressString, !connected.contains(address) else { return }
+    // IOBluetooth puede avisar desde un hilo de CoreBluetooth, no siempre desde el principal: los dos
+    // avisos son `nonisolated` y pasan al hilo principal. Si exigieran el principal, Swift cerraría la app.
+    @objc private nonisolated func deviceConnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        nonisolated(unsafe) let device = device
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.handleConnect(device) }
+        }
+    }
+
+    @objc private nonisolated func deviceDisconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        nonisolated(unsafe) let device = device
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.handleDisconnect(device) }
+        }
+    }
+
+    private func handleConnect(_ device: IOBluetoothDevice) {
+        // Sin `connectNotification`, se detuvo mientras el aviso venía en camino.
+        guard connectNotification != nil,
+              let address = device.addressString, !connected.contains(address) else { return }
         connected.insert(address)
         watchDisconnect(device)
         guard Self.isAudio(device) else { return }
@@ -115,7 +133,7 @@ final class HeadphonesMonitor: NSObject {
         }
     }
 
-    @objc private func deviceDisconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+    private func handleDisconnect(_ device: IOBluetoothDevice) {
         guard let address = device.addressString else { return }
         connected.remove(address)
         batteryTasks.removeValue(forKey: address)?.cancel()
