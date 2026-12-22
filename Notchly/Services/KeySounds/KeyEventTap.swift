@@ -93,6 +93,8 @@ final class KeyEventTap: @unchecked Sendable {
     }
 
     fileprivate func receive(_ type: CGEventType, _ event: CGEvent) {
+        // Lo que escribe el dictado no es una tecla tuya.
+        if event.getIntegerValueField(.eventSourceUserData) == TextTyper.eventMark { return }
         let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
         switch type {
         case .keyDown:

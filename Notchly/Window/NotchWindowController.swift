@@ -76,6 +76,7 @@ final class NotchWindowController {
         screenRecording.stop()
         hotspot.stop()
         headphones.stop()
+        DictationService.shared.stop()
         usageLimits.stop()
         capsLock.stop()
         copyMonitor.stop()
@@ -267,6 +268,9 @@ final class NotchWindowController {
         headphones.onConnect = { [weak self] device in
             self?.model.showHeadphones(device)
         }
+        DictationService.shared.onChange = { [weak self] phase in
+            self?.model.dictationChanged(phase)
+        }
         updateSystemMonitors()
         usageLimits.onThreshold = { [weak self] notice in
             self?.model.showUsageLimit(notice) ?? false
@@ -358,11 +362,12 @@ final class NotchWindowController {
 
     /// Solo se miran las descargas si se van a mostrar. Va con el mismo temporizador que las teclas,
     /// porque depende de los ajustes.
-    /// Prende o apaga la grabación, el hotspot y los audífonos según Ajustes (se revisa cada segundo).
+    /// Prende o apaga la grabación, el hotspot, los audífonos y el dictado según Ajustes (se revisa cada segundo).
     private func updateSystemMonitors() {
         if NotchSettings.screenRecording { screenRecording.start() } else { screenRecording.stop() }
         if NotchSettings.hotspot { hotspot.start() } else { hotspot.stop() }
         if NotchSettings.headphones { headphones.start() } else { headphones.stop() }
+        DictationService.shared.update()
     }
 
     private func updateDownloads() {
@@ -494,6 +499,13 @@ final class NotchWindowController {
         case "hotspot":
             model.hotspotChanged(model.hotspot == nil ? HotspotActivity(battery: value.map { Int($0 * 100) } ?? 78) : nil)
         case "headphones": simulateHeadphones(Int(value ?? 0))
+        case "dictation":  // transcribe el audio de `defaults write com.notchly.Notchly dictationTestFile`,
+                           // sin escribirlo en ninguna app: lo deja en un .txt al lado
+            let file = URL(fileURLWithPath: UserDefaults.standard.string(forKey: "dictationTestFile") ?? "")
+            Task {
+                let text = await DictationService.shared.simulate(file: file, isSlow: value == 1)
+                try? text.write(to: file.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+            }
         case "faceid": simulateFaceID(success: true)
         case "faceidfail": simulateFaceID(success: false)
         case "usage80":

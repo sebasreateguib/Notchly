@@ -10,6 +10,9 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  SpeechModel:   # el modelo de voz del dictado (Parakeet Ultra, con FluidAudio)
+    path: Packages/SpeechModel
 targets:
   Notchly:
     type: application
@@ -24,6 +27,8 @@ targets:
       - path: assets
         type: folder
         buildPhase: resources
+    dependencies:
+      - package: SpeechModel
     info:
       path: Notchly/Info.plist
       properties:
@@ -34,6 +39,7 @@ targets:
         NSRemindersFullAccessUsageDescription: "Notchly shows your reminders next to your calendar in the notch."
         NSDownloadsFolderUsageDescription: "Notchly shows the files you download in the notch."
         NSCameraUsageDescription: "Notchly uses the camera to recognize your face when you tap Face ID on the lock screen. Nothing leaves your Mac."
+        NSMicrophoneUsageDescription: "Notchly listens only while you hold the dictation key, and turns your voice into text on this Mac. Nothing leaves your Mac."
         NSBluetoothAlwaysUsageDescription: "Notchly shows your AirPods and other headphones in the notch when they connect, with their battery."
     entitlements:
       path: Notchly/Notchly.entitlements
@@ -42,6 +48,8 @@ targets:
         com.apple.security.personal-information.calendars: true
         # Face ID: con Hardened Runtime, la cámara también necesita su entitlement.
         com.apple.security.device.camera: true
+        # Dictado: lo mismo con el micrófono.
+        com.apple.security.device.audio-input: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.notchly.Notchly

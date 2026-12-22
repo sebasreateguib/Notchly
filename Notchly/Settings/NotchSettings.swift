@@ -396,6 +396,28 @@ enum NotchSettings {
             .flatMap(ClotheslineStyle.init) ?? .wire
     }
 
+    /// Dictado: mantener una tecla, hablar y que el texto se escriba donde está el cursor. Apagado de
+    /// fábrica: pide el micrófono y bajar el modelo.
+    static let dictationEnabledKey = "dictation"
+    static let dictationDefault = false
+    static let dictationHotKeyKey = "dictationKey"
+    /// El doble tic al empezar a escuchar (DictationSound).
+    static let dictationSoundKey = "dictationSound"
+    static let dictationSoundDefault = true
+    /// Palabras que el modelo tiene que reconocer bien, separadas por comas.
+    static let dictationWordsKey = "dictationWords"
+    static let dictationWordsDefault = "commit, push, pull request, branch, merge, main, rebase, deploy, GitHub, README, Claude, Codex, SwiftUI, Notchly"
+
+    static var dictation: Bool { bool(dictationEnabledKey, dictationDefault) }
+    static var dictationSound: Bool { bool(dictationSoundKey, dictationSoundDefault) }
+    static var dictationKey: DictationKey { style(dictationHotKeyKey, .rightCommand) }
+    static var dictationWords: [String] {
+        (UserDefaults.standard.string(forKey: dictationWordsKey) ?? dictationWordsDefault)
+            .split(whereSeparator: { $0 == "," || $0.isNewline })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
     private static func bool(_ key: String, _ fallback: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
     }

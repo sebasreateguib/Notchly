@@ -12,6 +12,7 @@ import SwiftUI
 /// - **Nivel**: la línea de luz del volumen, el brillo y la carga.
 /// - **Aviso**: Caps Lock, copiar, pegar, Shift y silencio (NoticeLight.swift).
 /// - **Bienvenida**: al abrir la app, un destello recorre el contorno de la tarjeta (NoticeLight.swift).
+/// - **Dictado**: la luz que se mueve con tu voz (DictationNotchView.swift).
 /// - **Límite de uso**: la luz del color del aviso recorre la tarjeta del límite de un agente.
 /// Todo solo con el light mode prendido (Ajustes → General); apagado, el notch se ve sin luces.
 struct NotchEffectsView: View {
@@ -43,6 +44,12 @@ struct NotchEffectsView: View {
                        radii: model.level == nil ? GlowRadii(model.radii) : GlowRadii(NotchGeometry.closedRadii),
                        width: screen.width,
                        resize: model.shapeAnimation)
+        // El dictado: mientras dura, la luz del agente se apaga y queda solo la suya.
+        DictationGlowLayer(phase: model.state == .closed && model.isPeekShown ? model.dictation : nil,
+                           notch: model.bodySize,
+                           radii: GlowRadii(model.radii),
+                           width: screen.width,
+                           resize: model.shapeAnimation)
         // Los avisos de un instante y la bienvenida: la luz recorre el contorno del notch ensanchado.
         let welcome = model.showsWelcome && model.state == .closed
         let glowShape = GlowShape(size: welcome ? model.bodySize : model.levelGlowSize,
