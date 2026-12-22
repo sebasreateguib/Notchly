@@ -5,12 +5,16 @@ import SwiftUI
 // alrededor (DictationGlowView).
 
 /// Los colores y el texto de cada momento.
+@MainActor
 extension DictationPhase {
+    /// Al escuchar se turnan dos textos: uno en cada dictado.
     var message: String {
         switch self {
-        case .listening: "I'm listening…"
+        case .listening: DictationService.turn % 2 == 0 ? "Go ahead…" : "I'm all ears…"
         case .transcribing: "Writing…"
-        case .failed: "Didn't work"
+        case .failed: "Lost you there"
+        case .notUnderstood: "Didn't catch that"
+        case .noMicrophone: "Can't hear you"
         }
     }
 
@@ -19,7 +23,7 @@ extension DictationPhase {
         switch self {
         case .listening: Color(red: 0.85, green: 0.35, blue: 0.75)
         case .transcribing: Color(red: 1, green: 0.62, blue: 0.16)
-        case .failed: Color(red: 1, green: 0.27, blue: 0.24)
+        case .failed, .notUnderstood, .noMicrophone: Color(red: 0.96, green: 0.45, blue: 0.40)
         }
     }
 
@@ -31,7 +35,7 @@ struct DictationNotchView: View {
     let phase: DictationPhase
 
     var body: some View {
-        DynamicCompactLayout(leadingPadding: 20, trailingPadding: 13) {
+        DynamicCompactLayout(leadingPadding: 18, trailingPadding: 13) {
             TypedMessage(phase: phase)
                 .id(phase)
                 .transition(.identity)
@@ -108,7 +112,7 @@ struct DictationFlame: View {
         switch phase {
         case .listening: 1.7 + 5.8 * DictationMeter.shared.level(at: date)
         case .transcribing: 3.6
-        case .failed: 2.6
+        case .failed, .notUnderstood, .noMicrophone: 2.6
         }
     }
 
@@ -116,7 +120,7 @@ struct DictationFlame: View {
     private static func colors(_ phase: DictationPhase) -> (outer: SIMD3<Double>, core: SIMD3<Double>) {
         switch phase {
         case .listening, .transcribing: ([0.86, 0.40, 0.09], [1, 0.77, 0.45])
-        case .failed: ([0.70, 0.10, 0.08], [1, 0.52, 0.45])
+        case .failed, .notUnderstood, .noMicrophone: ([0.62, 0.22, 0.18], [0.98, 0.64, 0.57])
         }
     }
 
@@ -174,7 +178,7 @@ struct DictationFlame: View {
 /// - **Escuchando**: los colores del arcoíris se deslizan por el borde y, bajo el notch, la luz se abomba
 ///   con tu voz.
 /// - **Transcribiendo** (solo si tarda): naranja, que nace en el centro y se abre hacia los lados.
-/// - **Falló**: rojo, en todo el contorno.
+/// - **Falló**: coral y a media luz, en todo el contorno: avisa sin alarmar.
 struct DictationGlowLayer: View {
     let phase: DictationPhase?
     let notch: CGSize
@@ -274,6 +278,7 @@ private struct DictationGlowCanvas: View, Animatable {
 
     private func draw(_ graphics: inout GraphicsContext, _ phase: DictationPhase, reach: Double, strength: Double) {
         guard strength > 0.01 else { return }
+        let strength = phase.isFailure ? strength * 0.55 : strength
         let outline = EdgeGlowView.outline(width: width, notch: notch, radii: radii)
         let line = reach >= 0.5 ? outline : outline.trimmedPath(from: 0.5 - reach, to: 0.5 + reach)
         let shading = shading(phase)

@@ -8,8 +8,14 @@ enum DictationPhase: Equatable {
     case listening
     /// Solo se ve si tarda.
     case transcribing
-    /// No hubo micrófono o el modelo falló.
+    /// El micrófono no arrancó o el modelo falló.
     case failed
+    /// Falta el permiso del micrófono: intentar de nuevo no sirve.
+    case noMicrophone
+    /// Se oyó tu voz, pero no salió ningún texto.
+    case notUnderstood
+
+    var isFailure: Bool { self == .failed || self == .noMicrophone || self == .notUnderstood }
 }
 
 /// Qué tan fuerte suena tu voz, de 0 a 1, para la llama y la luz del notch. Las medidas llegan unas 15 veces
@@ -53,6 +59,8 @@ final class DictationService {
     }
 
     static let shared = DictationService()
+    /// Cuenta los dictados, para turnar los textos del notch.
+    private(set) static var turn = 0
 
     private(set) var modelState: ModelState = SpeechModel.isDownloaded ? .ready : .missing
     /// `nil`: no hay dictado, el notch vuelve a lo suyo.
@@ -159,11 +167,12 @@ final class DictationService {
                 AVCaptureDevice.requestAccess(for: .audio) { _ in }
             } else {
                 session += 1
-                fail()
+                fail(.noMicrophone)
             }
             return
         }
         session += 1
+        Self.turn += 1
         isBusy = true
         isRecording = true
         let session = session
@@ -218,15 +227,32 @@ final class DictationService {
             let text = try await model.transcribe(samples, words: NotchSettings.dictationWords,
                                                   language: Locale.current.language.languageCode?.identifier)
             guard session == self.session else { return }
+            guard !text.isEmpty else { return finishEmpty(samples) }
             phase = nil
             // El espacio final separa este dictado del siguiente.
-            if !text.isEmpty { await TextTyper.type(text + " ") }
+            await TextTyper.type(text + " ")
             isBusy = false
         } catch {
             guard session == self.session else { return }
             NSLog("Notchly dictado: %@", String(describing: error))
             fail()
         }
+    }
+
+    /// No salió texto: si hablaste, el notch lo dice; si te quedaste callado, se recoge y ya.
+    private func finishEmpty(_ samples: [Float]) {
+        guard !Self.hasVoice(samples) else { return fail(.notUnderstood) }
+        isBusy = false
+        phase = nil
+    }
+
+    /// Al menos 0.3 s por encima de −40 dB: más que el ruido de un cuarto, el doble tic o una tecla.
+    private static func hasVoice(_ samples: [Float]) -> Bool {
+        let window = Int(SpeechModel.sampleRate * 0.05)
+        let loud = stride(from: 0, to: samples.count - window, by: window).count { start in
+            samples[start..<start + window].reduce(0) { $0 + $1 * $1 } / Float(window) > 1e-4
+        }
+        return loud >= 6
     }
 
     /// Transcribir toma una décima: el notch sigue como estaba y se recoge con el texto. Solo si tarda más
@@ -252,20 +278,32 @@ final class DictationService {
         scheduleUnload()
     }
 
-    private func fail() {
+    private func fail(_ failure: DictationPhase = .failed) {
         limitTask?.cancel()
         isRecording = false
         isBusy = false
-        phase = .failed
+        phase = failure
         let session = session
         Task {
             await recorder.stop()
             try? await Task.sleep(for: .seconds(1.6))
-            if session == self.session, phase == .failed { phase = nil }
+            if session == self.session, phase == failure { phase = nil }
         }
     }
 
     #if DEBUG
+    /// Como si algo fallara al segundo de empezar; sin permiso del micrófono, ni empieza.
+    func simulateFailure(_ failure: DictationPhase) async {
+        session += 1
+        guard failure != .noMicrophone else { return fail(failure) }
+        Self.turn += 1
+        DictationMeter.shared.reset()
+        phase = .listening
+        DictationSound.playStart()
+        try? await Task.sleep(for: .seconds(1))
+        fail(failure)
+    }
+
     /// Transcribe un archivo como si lo hubieras dictado y devuelve el texto, sin escribirlo. `isSlow`: como un
     /// dictado muy largo, que tarda en transcribirse.
     func simulate(file: URL, isSlow: Bool) async -> String {
@@ -273,6 +311,7 @@ final class DictationService {
               let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length)),
               (try? audio.read(into: buffer)) != nil, let data = buffer.floatChannelData?[0] else { return "sin audio" }
         let samples = Array(UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)))
+        Self.turn += 1
         phase = .listening
         DictationSound.playStart()
         for step in 0..<45 {
@@ -286,7 +325,7 @@ final class DictationService {
         if isSlow { try? await Task.sleep(for: .seconds(1.6)) }
         let text = (try? await model.transcribe(samples, words: NotchSettings.dictationWords, language: "es")) ?? "falló"
         writing.cancel()
-        phase = nil
+        if text.isEmpty { finishEmpty(samples) } else { phase = nil }
         scheduleUnload()
         return text
     }

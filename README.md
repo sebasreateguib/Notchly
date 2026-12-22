@@ -79,6 +79,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - Hold the right ⌘ key (or the right ⌥), talk, and let go: Notchly types what you said where your cursor is, in any app. While you talk, a small flame of dots in the notch moves with your voice. With LARP mode on, a rainbow light also swells under the notch as you speak. Pressing another key while you hold it cancels, so shortcuts keep working.
 - It runs on your Mac with **Parakeet Ultra**, in 25 European languages. The model is about 630 MB and is downloaded once, from Settings → Dictation.
 - A short double tick tells you it's listening. You can turn it off.
+- If something goes wrong, the notch says so: it can't use the microphone, the dictation failed, or it heard you but got no words.
 - Tell it the words it should get right, like names or programming terms.
 - Off by default. It needs the Microphone and Accessibility permissions.
 

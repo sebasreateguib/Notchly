@@ -506,6 +506,7 @@ final class NotchWindowController {
                 let text = await DictationService.shared.simulate(file: file, isSlow: value == 1)
                 try? text.write(to: file.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
             }
+        case "dictationfail": Task { await DictationService.shared.simulateFailure(value == 1 ? .noMicrophone : value == 2 ? .notUnderstood : .failed) }
         case "faceid": simulateFaceID(success: true)
         case "faceidfail": simulateFaceID(success: false)
         case "usage80":
