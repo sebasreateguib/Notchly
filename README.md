@@ -8,16 +8,17 @@ Notchly turns the MacBook notch into a live, Dynamic Island–style surface. It 
 
 Notchly is a personal, open-source project. It is free and not for sale.
 
+## Demo
+
+⚠️ **Flashing lights:** near the end, an album's animated artwork flickers quickly.
+
+<!-- VIDEO: arrastra aquí notchly-demo.mp4 desde el editor de GitHub -->
+
+*Recorded with sample data: the agents, events, files and repositories are made up, and the lock and face scan are simulated.*
+
 ## Features
 
-The clips below use sample data: the agents, events, files and repositories are made up, and the lock and face scan are simulated.
-
 ### The notch
-
-<p align="center">
-  <img src="assets/demo/everyday.webp" width="800" alt="The notch showing volume, brightness, headphones, the calendar, the file shelf, GitHub activity and both clothesline styles">
-</p>
-
 - **Smooth open and close.** Hover over the notch and it swells, then opens into a panel. The spring timings were measured frame by frame from reference videos. Content fades out before the shape moves and fades back in as it settles.
 - **Live activity wings.** While music plays or an agent works, small "wings" appear on both sides of the closed notch.
 - **Areas.** The open notch has separate areas for Music, Calendar, Shelf, Agents and GitHub. Switch between them with the icons on either side of the notch, or swipe sideways with two fingers.
@@ -29,11 +30,6 @@ The clips below use sample data: the agents, events, files and repositories are 
 - **LARP mode.** Look like a 10x dev while your agents do the work: notices, levels and agent activity are drawn with lines of light around the notch. Off, the notch shows everything Dynamic Island–style, without lights. It's in Settings → General.
 
 ### Music
-
-<p align="center">
-  <img src="assets/demo/music.webp" width="800" alt="A new song starts: the notch grows with its title, then opens into the player">
-</p>
-
 - Shows what's playing in **Apple Music** and **Spotify**. Other sources, such as videos in a browser, are ignored.
 - Album artwork, title, artist, a progress bar you can drag with the time played and left, play/pause, next and previous.
 - The **···** button shows shuffle, repeat and **Open app**. The device button picks where the sound plays (speakers, headphones, a display).
@@ -88,10 +84,6 @@ The clips below use sample data: the agents, events, files and repositories are 
 
 ### Dictation
 
-<p align="center">
-  <img src="assets/demo/dictation.webp" width="800" alt="A rainbow light swells under the notch while someone dictates, and the sentence appears in a text field">
-</p>
-
 - Hold the right ⌘ key (or the right ⌥), talk, and let go: Notchly types what you said where your cursor is, in any app. While you talk, a small flame of dots in the notch moves with your voice. With LARP mode on, a rainbow light also swells under the notch as you speak. Pressing another key while you hold it cancels, so shortcuts keep working.
 - It runs on your Mac with **Parakeet Ultra**, in 25 European languages. The model is about 630 MB and is downloaded once, from Settings → Dictation.
 - A short double tick tells you it's listening. You can turn it off.
@@ -105,16 +97,6 @@ The clips below use sample data: the agents, events, files and repositories are 
 - **Quiet when locked.** Nothing plays while your Mac is locked or the display is asleep, and the brightness macOS raises by itself when you open the lid doesn't click.
 
 ### Lock screen
-
-<details>
-<summary><b>Watch it</b> (⚠️ flashing lights: this album's animated artwork flickers quickly)</summary>
-
-<p align="center">
-  <img src="assets/demo/lockscreen.webp" width="800" alt="The lock screen with full-screen animated artwork, synced lyrics, and Face ID unlocking from the notch">
-</p>
-
-</details>
-
 - While music is playing, locking your Mac shows the artwork full screen with playback controls. The art, animated or static, is shown whole as a square as tall as the screen, and continues to the sides as a mirror image that gets blurrier toward the edges. With animated artwork, the sides move with the video.
 - **Animated artwork.** The looping video Apple Music has for some albums plays on the lock screen (needs high-resolution artwork).
 - **Lyrics.** Synced lyrics in a column on the right, highlighting the line (and word) being sung, like Apple Music. They come from [LRCLIB](https://lrclib.net); not every song has them.
@@ -125,11 +107,6 @@ The clips below use sample data: the agents, events, files and repositories are 
 - This isn't the iPhone's Face ID. Your Mac's camera has no depth sensor, and macOS doesn't give apps secure face recognition, so it compares Vision's image feature prints of your face. Someone who looks a lot like you, or a video of you, might get in. Typing the password needs Accessibility.
 
 ### AI agents
-
-<p align="center">
-  <img src="assets/demo/agents.webp" width="800" alt="Claude Code asks a question that is answered from the notch and finishes with a burst of light; then the list of agents and the Claude usage panel">
-</p>
-
 Notchly shows what your coding agents are doing, live, without leaving what you're working on.
 
 - **Supported agents:** Claude Code, Codex, Cursor, GitHub Copilot CLI, OpenCode and Oh My Pi (OMP). See each agent's section below for what it can do in the notch: all of them show their steps and tell you when they finish, and the ones whose hooks allow it also ask for permission and show their questions in the notch.
