@@ -12,7 +12,7 @@ Notchly is a personal, open-source project. It is free and not for sale.
 
 ⚠️ **Flashing lights:** near the end, an album's animated artwork flickers quickly.
 
-<!-- VIDEO: arrastra aquí notchly-demo.mp4 desde el editor de GitHub -->
+https://github.com/user-attachments/assets/82c9cf7f-8297-4ce0-98eb-2db253fc0a71
 
 *Recorded with sample data: the agents, events, files and repositories are made up, and the lock and face scan are simulated.*
 
