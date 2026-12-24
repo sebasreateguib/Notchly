@@ -146,6 +146,8 @@ private struct FaceIDSetupSheet: View {
     @State private var isChecking = false
     @State private var error: String?
     @State private var enrollment = FaceEnrollment()
+    /// Ya está guardada: se ve el visto un momento antes de pasar al último paso.
+    @State private var isFaceSaved = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -191,24 +193,16 @@ private struct FaceIDSetupSheet: View {
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .frame(height: 40)
-            ZStack {
+            FaceScanRing(progress: enrollment.progress, isSeeing: enrollment.isSeeing, isDone: isFaceSaved) {
                 CameraPreview(session: enrollment.scanner.captureSession)
-                    .clipShape(Circle())
-                Circle()
-                    .stroke(.white.opacity(0.15), lineWidth: 6)
-                Circle()
-                    .trim(from: 0, to: enrollment.progress)
-                    .stroke(Color.green, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.smooth(duration: 0.3), value: enrollment.progress)
             }
-            .frame(width: 220, height: 220)
             if let error {
                 Text(error).foregroundStyle(.red).font(.callout).multilineTextAlignment(.center)
             }
             HStack {
                 Button("Cancel") { done(false) }
                     .keyboardShortcut(.cancelAction)
+                    .disabled(isFaceSaved)
                 Spacer()
             }
         }
@@ -218,7 +212,11 @@ private struct FaceIDSetupSheet: View {
             enrollment.stop()
             if FaceIDVault.save(password: password, template: template) {
                 password = ""
-                step = .saved
+                isFaceSaved = true
+                Task {
+                    try? await Task.sleep(for: .seconds(1.4))
+                    withAnimation(.smooth(duration: 0.3)) { step = .saved }
+                }
             } else {
                 error = "Couldn't save to your keychain."
             }
@@ -279,6 +277,9 @@ private final class FaceEnrollment {
     private(set) var template: FaceTemplate?
     private(set) var message = "Look at the camera"
     private var lastPrint = Date.distantPast
+    /// Hay una sola cara, de frente y cerca.
+    private(set) var isSeeing = false
+    private var lastSeen = Date.distantPast
 
     static let target = 30
 
@@ -296,14 +297,19 @@ private final class FaceEnrollment {
 
     private func handle(_ sample: FaceSample) {
         guard template == nil else { return }
-        if sample.faceCount > 1 {
-            message = "Only you should be in front of the camera"
-            return
-        }
         guard let print = sample.print else {
-            message = sample.faceCount == 0 ? "Look at the camera" : "Face the camera, a little closer"
+            // Un cuadro suelto sin cara no cuenta: el anillo y el texto parpadearían.
+            guard Date().timeIntervalSince(lastSeen) > 0.4 else { return }
+            isSeeing = false
+            message = switch sample.faceCount {
+            case 0: "Look at the camera"
+            case 1: "Face the camera, a little closer"
+            default: "Only you should be in front of the camera"
+            }
             return
         }
+        lastSeen = Date()
+        isSeeing = true
         message = "Move your head slowly in a circle"
         guard Date().timeIntervalSince(lastPrint) >= 0.2 else { return }
         lastPrint = Date()
