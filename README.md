@@ -18,6 +18,16 @@ https://github.com/user-attachments/assets/82c9cf7f-8297-4ce0-98eb-2db253fc0a71
 
 *Recorded with sample data: the agents, events, files and repositories are made up, and the lock and face scan are simulated.*
 
+### Without LARP mode
+
+This is how Notchly looks out of the box: volume, brightness, charging, Caps Lock, copy, low battery and downloads, with no lights.
+
+<p align="center"><img src="assets/demo/without-larp-mode.webp" width="800" alt="The notch showing volume, brightness, charging, Caps Lock, copy, low battery and download notices without LARP mode"></p>
+
+### Settings
+
+<p align="center"><img src="assets/demo/settings.webp" width="600" alt="A tour of the Settings window: General, Activities, Clothesline, Dictation, Lock Screen and Agents"></p>
+
 ## Features
 
 ### The notch
