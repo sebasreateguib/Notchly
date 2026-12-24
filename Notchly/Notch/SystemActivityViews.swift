@@ -113,7 +113,7 @@ extension NotchIsland {
     /// Las actividades que vienen de DynamicNotch y se animan como allá.
     var isDynamicNotch: Bool {
         switch self {
-        case .battery, .faceID, .recording, .hotspot, .headphones: true
+        case .battery, .faceID, .recording, .hotspot, .headphones, .dictation: true
         default: false
         }
     }
@@ -159,6 +159,9 @@ extension NotchIsland {
             // DynamicNotch crece 65 con el anillo, porque su SF Symbol es angosto; con la foto (dos AirPods
             // de lado) el ala izquierda necesita lo mismo que con el porcentaje.
             return (grown(95, 0), compact)
+        case .dictation:
+            // El texto y la llama, a cada lado del notch físico; «Didn't catch that» es el que más ocupa.
+            return (grown(244, 0), compact)
         default:
             return (base, compact)
         }
@@ -283,6 +286,8 @@ struct DynamicActivityView: View {
             } else {
                 HeadphonesCompactNotchView(notice: notice)
             }
+        case .dictation(let phase):
+            DictationNotchView(phase: phase)
         default:
             EmptyView()
         }

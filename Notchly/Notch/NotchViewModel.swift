@@ -254,6 +254,8 @@ final class NotchViewModel {
         if let faceID, faceID.isShown { return .faceID(faceID) }
         // La bienvenida sale en los dos modos.
         if showsWelcome { return .welcome }
+        // El dictado gana a los avisos: mientras el micrófono está prendido, tiene que verse.
+        if let dictation { return .dictation(dictation) }
         // Batería baja o llena (DynamicNotch): solo sin LARP mode, que ya avisa con sus alas y su luz.
         if let batteryNotice, !isLightMode { return .battery(batteryNotice) }
         // Los audífonos que se conectan salen en los dos modos: es un aviso corto, como la batería.
@@ -450,9 +452,9 @@ final class NotchViewModel {
     var recordingStyle = NotchSettings.screenRecordingStyle
     var hotspotStyle = NotchSettings.hotspotStyle
 
-    /// La grabación, el hotspot o Face ID: mantienen el notch con alas (o con su tarjeta).
+    /// La grabación, el hotspot, Face ID o el dictado: mantienen el notch con alas (o con su tarjeta).
     private var hasSystemActivity: Bool {
-        (!isLightMode && (recordingSince != nil || hotspot != nil)) || faceID?.isShown == true
+        (!isLightMode && (recordingSince != nil || hotspot != nil)) || faceID?.isShown == true || dictation != nil
     }
 
     func showBatteryNotice(_ notice: BatteryNotice) {
@@ -490,6 +492,19 @@ final class NotchViewModel {
             try? await Task.sleep(for: DynamicNotchMetrics.headphonesHold)
             guard !Task.isCancelled else { return }
             self?.dismissActivity { self?.headphonesNotice = nil }
+        }
+    }
+
+    /// Estás dictando (DictationService).
+    private(set) var dictation: DictationPhase?
+
+    func dictationChanged(_ phase: DictationPhase?) {
+        if phase != nil, dictation == nil {
+            presentActivity { dictation = phase }
+        } else if phase == nil {
+            dismissActivity { dictation = nil }
+        } else {
+            withAnimation(DynamicNotchMetrics.update) { dictation = phase }
         }
     }
 
@@ -1106,7 +1121,8 @@ final class NotchViewModel {
     var edgeGlow: NotchEdgeGlow? {
         // `isLevelShown` y no `level == nil`: `level` sigue puesto mientras la forma se recoge, y la luz
         // del agente tiene que volver en cuanto la del nivel empieza a irse, no un segundo después.
-        guard NotchSettings.edgeGlowEnabled, !isGreeting, state == .closed, !isLevelShown, agents.isActive,
+        guard NotchSettings.edgeGlowEnabled, !isGreeting, state == .closed, !isLevelShown, dictation == nil,
+              agents.isActive,
               let session = agents.current else { return nil }
         // Con varios proveedores la luz usa el azul de Notchly. Si alguno te espera, late en amarillo.
         let mixed = agents.isMixedTeam

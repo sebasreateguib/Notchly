@@ -74,6 +74,15 @@ Notchly is a personal, open-source project. It is free and not for sale.
 - **Personal Hotspot.** While your Mac uses your iPhone's hotspot, the notch grows with the hotspot icon, alone, with "On." or with the iPhone's battery, when there's no music or agent to show. Only with LARP mode off.
 - **Headphones.** When AirPods, Beats or other Bluetooth headphones connect, the notch grows for 5 seconds with the headphones and their battery: compact (the battery as a percentage or a ring) or detailed ("Connected", the name and a battery ring). AirPods and Beats show the picture macOS itself has of your model and color, read from your Mac (Notchly ships none of Apple's images); other headphones show an SF Symbol. Shows with LARP mode on or off.
 
+### Dictation
+
+- Hold the right ⌘ key (or the right ⌥), talk, and let go: Notchly types what you said where your cursor is, in any app. While you talk, a small flame of dots in the notch moves with your voice. With LARP mode on, a rainbow light also swells under the notch as you speak. Pressing another key while you hold it cancels, so shortcuts keep working.
+- It runs on your Mac with **Parakeet Ultra**, in 25 European languages. The model is about 630 MB and is downloaded once, from Settings → Dictation.
+- A short double tick tells you it's listening. You can turn it off.
+- If something goes wrong, the notch says so: it can't use the microphone, the dictation failed, or it heard you but got no words.
+- Tell it the words it should get right, like names or programming terms.
+- Off by default. It needs the Microphone and Accessibility permissions.
+
 ### Sounds
 - **Mechanical keyboard.** A click for every key you press, in any app, on key down and on key up like a real switch. Five sound packs in the Mechvibes format: Cherry MX Blue, Brown and Red, Creamy and EG Oreo. It needs Input Monitoring; Notchly only listens to which key was pressed, and never records or stores what you type. The sound engine rebuilds itself when the audio output changes (for example, when you put on AirPods).
 - **Level click.** A soft notch, like a lamp dimmer, each time the volume or brightness light moves (LARP mode).
@@ -125,13 +134,13 @@ Notchly shows what your coding agents are doing, live, without leaving what you'
 
 - A Mac with a notch, running **macOS 14** or later. On screens without a notch, Notchly draws a simulated one at the top center.
 - macOS 26 for the Liquid Glass bottom.
-- To build it: Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and CMake.
+- To build it: Xcode 26+, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and CMake.
 
 ## Building
 
 ```sh
 brew install xcodegen cmake       # once
-git submodule update --init       # fetches mediaremote-adapter (music)
+git submodule update --init       # fetches mediaremote-adapter (music) and FluidAudio (dictation)
 xcodegen                          # generates Notchly.xcodeproj from project.yml
 open Notchly.xcodeproj            # then ⌘R
 ```
@@ -386,6 +395,7 @@ python3 tools/simular-necesita.py codex pregunta   # an agent that needs you: cl
 | Shelf | Clear the shelf |
 | Clothesline | On/off, style (steel wire or Tendedero), color, what hangs (screenshots, text, links), keep screenshots off the Desktop, clear saved items |
 | Keyboard | Mechanical keyboard sounds, sound pack, Input Monitoring permission |
+| Dictation | On/off, key to hold, sound, speech model, words to get right, Microphone and Accessibility permissions |
 | Lock Screen | Artwork on the lock screen, lyrics, animated artwork and its cache, preview, Face ID (set up, delete, require a blink, style), mini player glass style |
 | Agents | Which events open the notch (finished, needs you, failed), sound, working indicator, light effects, permissions from the notch, usage limit warnings, limits from your account, status line connection |
 | GitHub | Show GitHub, account and **Refresh** |
@@ -397,12 +407,14 @@ Everything runs on your Mac:
 - **Agent events** stay on a local Unix socket that only your user can access. Nothing is sent anywhere.
 - **Calendar events and reminders** are read with EventKit, after you grant access. They're only changed when you press **+** or complete a reminder.
 - **Keyboard sounds** only listen to which key was pressed to pick its sound. Nothing you type is recorded or stored.
+- **Dictation** (off by default) turns on the microphone only while you hold the key. Your voice stays in memory, becomes text on your Mac and is discarded.
 - **Face ID** (off until you set it up) keeps your password and your face's feature prints in your login keychain, encrypted with a key that never leaves this Mac's Secure Enclave, so a copy of the keychain is useless on another Mac. (Intel Macs without a T2 chip have no Secure Enclave: there, only the keychain's own encryption protects them.) The camera only turns on while you set it up or after you tap the Face ID button, and no image is saved.
 - **Network requests** happen only for features you can turn off:
   - **High-resolution artwork** sends the song's title and artist to Apple's iTunes Search API (Settings → Music).
   - **Animated artwork** is downloaded from music.apple.com, which tells Apple what album is playing (Settings → Lock Screen).
   - **Lyrics** send the title, artist, album and length of the song to lrclib.net (Settings → Lock Screen).
   - **GitHub contributions and repositories** are requested by the GitHub CLI with your own session, only when you open that area and at most every 15 minutes. Notchly never sees your token; it keeps the last answer in its cache folder, readable only by your user (Settings → GitHub).
+  - **The dictation model** is downloaded once from Hugging Face, when you press Download (Settings → Dictation).
   - **Limits from your account** (off by default) ask Anthropic or ChatGPT how much you've used, at most every 5 minutes (Settings → Agents → Usage).
 
 ## How it works
@@ -419,8 +431,10 @@ Notchly/
 ├── Window/       notch panel, private Spaces, lock-screen window
 ├── Notch/        shape, animations, view model, wings
 ├── Activities/   Music, Calendar, Shelf, Clothesline, Lock Screen, Agents and GitHub views
-├── Services/     now playing, calendar, shelf and clothesline storage, GitHub, agent socket and sessions, usage, keyboard sounds
+├── Services/     now playing, calendar, shelf and clothesline storage, GitHub, agent socket and sessions, usage, keyboard sounds, dictation
 └── Settings/     settings window and preference keys
+Packages/
+└── SpeechModel/  the speech model for dictation, on top of FluidAudio
 assets/           app icon, agent icons, fonts and sounds (copied into the app at build time)
 tools/            hook helper, build scripts and the agent simulator
 ```
@@ -438,6 +452,11 @@ Notchly uses code or techniques from these open-source projects, under their lic
 - [DynamicNotch](https://github.com/jackson-storm/DynamicNotch) (GPL-3.0, jackson-storm): the battery, screen recording, hotspot, headphones and Face ID activities and their styles. Notchly adapts how it detects screen recording (the window server's screen-watcher notifications), the hotspot (CoreWLAN's last tether device and Sharing's hotspot battery) and the Face ID button on the lock screen that types your password. For headphones, Notchly shows the picture macOS has of each model instead of an SF Symbol, and reads the battery, model and color straight from IOBluetooth. Unlike DynamicNotch, Notchly's Face ID checks that the face is yours, and draws the Face ID animation instead of shipping Apple's videos.
 - [Tendedero](https://github.com/alejandrobujan/tendedero) (MIT, © 2026 Alejandro Buján): the clothesline for screenshots and copied text, and how it keeps screenshots off the Desktop. The **Tendedero** style is adapted from its line: the rope drawn edge to edge, the glass frames, the aluminium clips, its measurements, and bringing the line down by resting the pointer in the middle of the menu bar, beside the notch. Thanks to Alejandro Buján for making it open source. License in [ThirdPartyLicenses/Tendedero-MIT.txt](ThirdPartyLicenses/Tendedero-MIT.txt).
 - [Codenotch](https://github.com/vinzdg/codenotch) (MIT, © 2026 Vinz): the Settings window, adapted from its own: the dark panel, the sidebar, its measurements, colors, buttons and transitions. License in [ThirdPartyLicenses/Codenotch-MIT.txt](ThirdPartyLicenses/Codenotch-MIT.txt).
+- [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache-2.0, Fluid Inference): runs the speech model for dictation. License in [ThirdPartyLicenses/FluidAudio-Apache-2.0.txt](ThirdPartyLicenses/FluidAudio-Apache-2.0.txt).
+
+### Speech model
+
+- [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream, based on [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), in the [Core ML version](https://huggingface.co/FluidInference/parakeet-ultra-coreml) by Fluid Inference. It isn't included in the app; it's downloaded from Hugging Face.
 
 ### Fonts
 
@@ -458,7 +477,7 @@ Notchly uses code or techniques from these open-source projects, under their lic
 These apps inspired parts of Notchly's design. No code was taken from them; Notchly only studied how they look and move:
 
 - [Droppy](https://getdroppy.app): the notch animations (measured frame by frame), the music player and the agents card.
-- Glance: the light burst when an agent finishes and the glowing outline of the notch.
+- [Glance](https://joinglance.app): the light burst when an agent finishes, the glowing outline of the notch and the dictation animation.
 - Canopy: the lock-screen mini player and its glass.
 - Alcove: the clear glass look that inspired Canopy's.
 - [Coucou](https://github.com/Louis-CFM/coucou): connecting coding agents through hooks and answering their permission requests.

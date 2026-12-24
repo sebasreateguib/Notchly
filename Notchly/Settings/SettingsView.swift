@@ -162,6 +162,7 @@ struct SettingsView: View {
         case .shelf: ShelfSettings()
         case .clothesline: ClotheslineSettings()
         case .keyboard: KeyboardSettings()
+        case .dictation: DictationSettings()
         case .lockScreen: LockScreenSettings()
         case .agents: AgentSettings()
         case .github: GitHubSettings()
@@ -171,7 +172,7 @@ struct SettingsView: View {
 }
 
 enum SettingsPane: CaseIterable, Hashable {
-    case general, activities, music, calendar, shelf, clothesline, keyboard, lockScreen, agents, github, about
+    case general, activities, music, calendar, shelf, clothesline, keyboard, dictation, lockScreen, agents, github, about
 
     var title: LocalizedStringKey {
         switch self {
@@ -182,6 +183,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .shelf: "Shelf"
         case .clothesline: "Clothesline"
         case .keyboard: "Keyboard"
+        case .dictation: "Dictation"
         case .lockScreen: "Lock Screen"
         case .agents: "Agents"
         case .github: "GitHub"
@@ -198,6 +200,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .shelf: "tray.full.fill"
         case .clothesline: "photo.fill.on.rectangle.fill"
         case .keyboard: "keyboard.fill"
+        case .dictation: "mic.fill"
         case .lockScreen: "lock.fill"
         case .agents: "brain.fill"
         case .github: "square.grid.3x3.fill"
@@ -214,6 +217,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .shelf: "Manage what you keep in the notch shelf."
         case .clothesline: "Set how screenshots, notes, and links hang on the line."
         case .keyboard: "Pick a keyboard sound pack and adjust its volume."
+        case .dictation: "Talk and Notchly types it for you, in any app."
         case .lockScreen: "Configure the player, lyrics, and Face ID."
         case .agents: "Manage agent alerts, indicators, and usage settings."
         case .github: "Show your contributions and repositories in the notch."
