@@ -229,13 +229,14 @@ enum JSONScan {
         }
     }
 
-    /// Las claves de un objeto que empieza en `openIndex`: cada una con el rango de su valor.
-    private static func members(of bytes: [UInt8], objectAt openIndex: Int) -> [(key: String, value: Range<Int>)] {
-        var result: [(String, Range<Int>)] = []
+    /// Las claves de un objeto que empieza en `openIndex`: cada una con dónde empieza y el rango de su valor.
+    static func members(of bytes: [UInt8], objectAt openIndex: Int) -> [(key: String, start: Int, value: Range<Int>)] {
+        var result: [(String, Int, Range<Int>)] = []
         var i = openIndex + 1
         while true {
             while i < bytes.count, isSpace(bytes[i]) || bytes[i] == UInt8(ascii: ",") { i += 1 }
             guard i < bytes.count, bytes[i] == quote, let keyEnd = endOfString(in: bytes, from: i) else { break }
+            let start = i
             let key = String(decoding: bytes[(i + 1)..<(keyEnd - 1)], as: UTF8.self)
             i = keyEnd
             while i < bytes.count, isSpace(bytes[i]) { i += 1 }
@@ -243,7 +244,21 @@ enum JSONScan {
             i += 1
             while i < bytes.count, isSpace(bytes[i]) { i += 1 }
             guard let end = endOfValue(in: bytes, from: i) else { break }
-            result.append((key, i..<end))
+            result.append((key, start, i..<end))
+            i = end
+        }
+        return result
+    }
+
+    /// Los elementos de una lista que empieza en `openIndex`.
+    static func elements(of bytes: [UInt8], arrayAt openIndex: Int) -> [Range<Int>] {
+        var result: [Range<Int>] = []
+        var i = openIndex + 1
+        while true {
+            while i < bytes.count, isSpace(bytes[i]) || bytes[i] == UInt8(ascii: ",") { i += 1 }
+            guard i < bytes.count, bytes[i] != UInt8(ascii: "]"), let end = endOfValue(in: bytes, from: i), end > i
+            else { break }
+            result.append(i..<end)
             i = end
         }
         return result

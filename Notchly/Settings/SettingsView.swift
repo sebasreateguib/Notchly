@@ -219,7 +219,7 @@ enum SettingsPane: CaseIterable, Hashable {
         case .keyboard: "Pick a keyboard sound pack and adjust its volume."
         case .dictation: "Talk and Notchly types it for you, in any app."
         case .lockScreen: "Configure the player, lyrics, and Face ID."
-        case .agents: "Manage agent alerts, indicators, and usage settings."
+        case .agents: "Connect your agents and manage their alerts, indicators, and usage."
         case .github: "Show your contributions and repositories in the notch."
         case .about: "Version, source code, and credits."
         }
@@ -848,6 +848,7 @@ private struct AgentSettings: View {
 
     var body: some View {
         Form {
+            AgentConnectionsSection()
             Section {
                 Toggle(isOn: $alertDone) {
                     Text("When a task finishes")
@@ -1004,6 +1005,114 @@ private struct AgentSettings: View {
             statuslineError = error.localizedDescription
         }
         statuslineStatus = ClaudeStatuslineConnector.status()
+    }
+}
+
+/// Los agentes que hay en esta Mac, cada uno con su botón para conectarlo (ver `AgentConnector`).
+private struct AgentConnectionsSection: View {
+    @State private var statuses: [AgentKind: AgentConnector.Status] = [:]
+    @State private var errors: [AgentKind: String] = [:]
+    /// Los que se conectaron o desconectaron ahora: su fila dice qué falta hacer en el agente.
+    @State private var changed: Set<AgentKind> = []
+
+    private var installed: [AgentKind] {
+        AgentConnector.supported.filter { statuses[$0, default: .notInstalled] != .notInstalled }
+    }
+
+    var body: some View {
+        Section {
+            ForEach(installed, id: \.self) { agent in
+                HStack(spacing: 10) {
+                    AgentGlyph(agent: agent, state: .idle, size: 18)
+                        .frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name(of: agent))
+                        Text(errors[agent] ?? subtitle(for: agent))
+                            .font(.subheadline)
+                            .foregroundStyle(errors[agent] == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    control(for: agent)
+                }
+            }
+            if installed.isEmpty {
+                Text("No agents found on this Mac. Install one, open it once, and come back.")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Your agents")
+        } footer: {
+            Text("Works with Claude Code, Codex, Cursor, Copilot CLI, OpenCode and OMP. Connect adds Notchly to the agent's own hooks or extensions and leaves everything else as it was; if the file already existed, a copy is kept next to it. Disconnect removes only what belongs to Notchly.")
+        }
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func name(of agent: AgentKind) -> String {
+        switch agent {
+        case .claude: "Claude Code"
+        case .copilot: "Copilot CLI"
+        default: agent.displayName
+        }
+    }
+
+    @ViewBuilder
+    private func control(for agent: AgentKind) -> some View {
+        switch statuses[agent, default: .notInstalled] {
+        case .notConnected: Button("Connect") { change(agent, connect: true) }
+        case .outdated:
+            HStack {
+                Button("Disconnect") { change(agent, connect: false) }
+                Button("Update") { change(agent, connect: true) }
+            }
+        case .connected: Button("Disconnect") { change(agent, connect: false) }
+        case .notInstalled, .unreadable: EmptyView()
+        }
+    }
+
+    private func subtitle(for agent: AgentKind) -> String {
+        switch statuses[agent, default: .notInstalled] {
+        case .notInstalled: ""
+        case .unreadable(let path): "Can't read ~/\(path). Check that it's valid JSON."
+        case .outdated: "Connected, but something is missing or from another version. Update it."
+        case .notConnected where changed.contains(agent):
+            agent == .codex
+                ? "Disconnected. Codex may ask you to review your other hooks again."
+                : "Disconnected. Sessions that are already open may need a restart."
+        case .notConnected: "Not connected."
+        case .connected where agent == .codex:
+            changed.contains(agent)
+                ? "Almost done: run /hooks in Codex, trust Notchly's hooks and start a new session."
+                : "Connected. If it doesn't show up, run /hooks in Codex and trust Notchly's hooks."
+        case .connected: changed.contains(agent) ? "Connected. Start a new session to see it in the notch." : "Connected."
+        }
+    }
+
+    private func change(_ agent: AgentKind, connect: Bool) {
+        errors[agent] = nil
+        do {
+            let connector = AgentConnector()
+            if connect {
+                guard FileManager.default.isExecutableFile(atPath: connector.helper) else {
+                    errors[agent] = "Notchly's helper isn't installed yet. Restart Notchly and try again."
+                    return
+                }
+                try connector.connect(agent)
+            } else {
+                try connector.disconnect(agent)
+            }
+            changed.insert(agent)
+        } catch {
+            errors[agent] = error.localizedDescription
+        }
+        refresh()
+    }
+
+    private func refresh() {
+        let connector = AgentConnector()
+        for agent in AgentConnector.supported { statuses[agent] = connector.status(of: agent) }
     }
 }
 

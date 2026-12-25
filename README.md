@@ -171,6 +171,15 @@ Notchly lives in the menu bar (the mascot icon), not in the Dock. Use it to open
 
 ## Connecting your agents
 
+Open **Settings → Agents**. **Your agents** lists the ones installed on your Mac (Claude Code, Codex, Cursor, Copilot CLI, OpenCode and OMP): press **Connect** on each one you want in the notch, then start a new session in it. In Codex, also run `/hooks` and trust Notchly's hooks.
+
+- Connect only adds Notchly's own hooks or extension. Everything else in the file, including its order and formatting, stays as it was.
+- If the file already existed, a copy is kept next to it, ending in `.notchly-hooks-backup`.
+- **Disconnect** removes only what belongs to Notchly, including hooks you added by hand. **Update** appears when something is missing or comes from another version.
+- Nothing is connected until you press the button.
+
+The rest of this section explains what gets added, in case you'd rather do it by hand.
+
 Agents talk to Notchly through their hooks. The command hooks run a tiny helper, `notchly-hook`, which forwards the event to Notchly over a local socket. The helper is built with the app and copied to a fixed path every time Notchly starts:
 
 ```
